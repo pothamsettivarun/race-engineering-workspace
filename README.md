@@ -12,9 +12,16 @@
 
 I used the workstation to compare a baseline and five setup revisions for the Corvette Z06 GT3.R at Indianapolis Road Course. The best recorded lap went from **1:25.400 to 1:23.267**, with changes in temperature and fuel across the development sessions. In a closer comparison at **43.89 °C** track temperature and within **0.012 L** of starting fuel, v1 was **0.533 s** quicker than the baseline.
 
-![Stint lap comparison showing the recorded v5 and baseline laps at Indianapolis and their segment deltas](docs/media/indy-best-lap.png)
+<p align="center">
+  <a href="docs/media/indy-gps-map.png"><img src="docs/media/indy-gps-map.png" width="400" alt="Indianapolis Road Course GPS map over aerial imagery with all 14 corners labeled and Turn 11 selected"></a>
+  <a href="docs/media/indy-turn-11.png"><img src="docs/media/indy-turn-11.png" width="378" alt="Turn 11 driving lines with blue v5 and white baseline markers at the same lap distance and a five-meter scale"></a>
+</p>
 
-[See the setup changes, matched-lap screenshot, and measured CSV sample](examples/indy-8-hour/README.md).
+**Turn 11** · At 68% of the lap, the two recorded positions are **2.73 m apart**. The blue line is v5 lap 28 and the white line is baseline lap 10. Across the Turn 11 segment, v5 was **0.110 s quicker**. The aerial photo gives context and can differ from the simulator surface.
+
+[Open the full telemetry worksheet at Turn 4](docs/media/indy-best-lap.png) · [Explore the Indianapolis case study and measured data](examples/indy-8-hour/README.md)
+
+*Aerial imagery from [USGS, USDA and The National Map](https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer).*
 
 ## Work through a race weekend
 

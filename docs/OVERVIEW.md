@@ -1336,6 +1336,12 @@ When valid position data is available, both laps are drawn geographically at the
 - Exit positioning
 - Use of available track width
 
+At Indianapolis, selecting Turn 11 moves the close-up to 68% of the lap. The blue v5 marker and white baseline marker are **2.73 m apart** at that point. Move the cursor over a trace to follow the two cars through the rest of the corner.
+
+![The recorded driving lines for Indianapolis Turn 11, with markers at the same lap distance](media/indy-turn-11.png)
+
+[View the circuit map](media/indy-gps-map.png) · [Inspect the data for these laps](../examples/indy-8-hour/README.md) · [USGS and USDA aerial imagery](https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer)
+
 GPS separation is a visual engineering aid. It cannot establish surveyed pavement boundaries or exact tire placement.
 
 ### 11.8 Aerial photography integration

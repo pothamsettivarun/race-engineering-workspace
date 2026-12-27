@@ -42,6 +42,21 @@ class OverviewTests(unittest.TestCase):
                              for title in re.findall(r'^#+ (.+)', body, re.M)]
                     self.assertTrue(f'id="{fragment}"' in body or fragment in slugs, link)
 
+    def test_readme_map_and_driving_lines(self):
+        home = read('README.md')
+        images = re.findall(r'<img src="([^"]+)"[^>]+alt="([^"]+)"', home)
+        self.assertIn('GPS map', ' '.join(alt for _, alt in images))
+        self.assertIn('driving lines', ' '.join(alt for _, alt in images))
+        for path, alt in images:
+            self.assertTrue(alt.strip())
+            self.assertIn(f'href="{path}"', home)
+            with (ROOT / path).open('rb') as image:
+                self.assertEqual(image.read(8), b'\x89PNG\r\n\x1a\n')
+        with (ROOT / 'examples/indy-8-hour/best-lap-segments.csv').open(encoding='utf8', newline='') as source:
+            t11 = next(row for row in csv.DictReader(source) if row['segment'] == 'T11')
+        gain = float(t11['baseline_elapsed_s']) - float(t11['v5_elapsed_s'])
+        self.assertIn(f'{gain:.3f} s quicker', home)
+
     def test_published_times_match_all_included_laps(self):
         times = defaultdict(list)
         with (ROOT / 'examples/indy-8-hour/setup-laps.csv').open(encoding='utf8', newline='') as csv_file:
