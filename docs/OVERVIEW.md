@@ -1,0 +1,2352 @@
+# Stint application overview
+
+**[Project home](../README.md) · [Driver and engineer guide](GUIDE.md) · [Acceptance record](../REMOTE_ACCEPTANCE.md) · [Backlog](../FUTURE.md)**
+
+This reference follows the application on `main`. It covers the data behind each screen, how calculations work, and where an engineer needs to make a judgment. Section 23 separates future work from implemented features. Section 24 distinguishes software checks from simulator testing.
+
+| Race operations | Engineering analysis | Workspace and evidence |
+| --- | --- | --- |
+| [1. Worksheets and workflows](#section-1) | [10. Circuit calibration](#section-10) | [19. Workstation controls](#section-19) |
+| [2. Live timing and telemetry](#section-2) | [11. Lap comparison](#section-11) | [20. Reports and storage](#section-20) |
+| [3. Fuel management](#section-3) | [12. Pace and lap quality](#section-12) | [21. Case studies](#section-21) |
+| [4. Race strategy](#section-4) | [13. Conditions](#section-13) | [22. Architecture](#section-22) |
+| [5. Remote pit control](#section-5) | [14. Setup inspection](#section-14) | [23. Limitations and plans](#section-23) |
+| [6. Journal and recovery](#section-6) | [15. Compare Stints](#section-15) | [24. Verification](#section-24) |
+| [7. Spotter](#section-7) | [16. Local findings](#section-16) | [25. A complete session](#section-25) |
+| [8. Recordings and import](#section-8) | [17. AI investigations](#section-17) |   |
+| [9. Telemetry charts](#section-9) | [18. Engineering library](#section-18) |   |
+
+<a id="section-1"></a>
+
+## 1. Application overview
+
+Stint has ten primary worksheets, each serving a different part of the engineering process.
+
+| Worksheet | Primary purpose |
+|---|---|
+| **Live** | Real-time race monitoring, strategy, pit control, and race history |
+| **Spotter** | Focused monitoring of a spectated car, including HUD-based fuel recognition |
+| **Telemetry** | Detailed analysis of individual laps and driving inputs |
+| **Lap comparison** | Corner-by-corner comparison between any two compatible recordings |
+| **Stint** | Pace consistency, lap progression, and data-quality management |
+| **Conditions** | Environmental conditions and track-state analysis |
+| **Compare Stints** | Setup experiment evaluation across separate sessions |
+| **Setup** | Inspection of the actual recorded garage configuration |
+| **Engineer** | Engineering briefs, automated findings, and AI interpretation |
+| **Library** | Private engineering knowledge and reference management |
+
+The application supports three main workflows.
+
+- **During a race**, it functions as a live pitwall and strategy workstation.
+- **During setup development**, it functions as a telemetry analysis and controlled experimentation platform.
+- **After a session**, it functions as an engineering debrief and knowledge-management system.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-2"></a>
+
+## 2. Live — Real-time race engineering
+
+The Live worksheet is essentially a race engineer's workstation connected directly to iRacing's SDK.
+
+It operates independently of completed telemetry recordings. You can open Stint, enter an iRacing session, and begin monitoring without importing anything.
+
+### 2.1 Live telemetry connection
+
+The application automatically detects and connects to the simulator.
+
+| Capability | Implementation |
+|---|---|
+| SDK collection frequency | 20 Hz |
+| Browser update frequency | 10 Hz |
+| Rolling telemetry history | 60 seconds |
+| Stale-data threshold | 2 seconds |
+| Automatic reconnection | Supported |
+| Background collection | Supported |
+| Session-change detection | Supported |
+| Driver-change detection | Supported |
+| Replay detection | Supported |
+
+The connection displays the current session status, circuit, car, session type, elapsed time, remaining time, and age of the latest telemetry.
+
+If the simulator disconnects or stops producing fresh data, Stint suspends predictions and pit commands.
+
+It also detects duplicate simulator updates so a frozen feed cannot continuously masquerade as fresh telemetry.
+
+### 2.2 Multiclass live timing
+
+The timing tower provides a continuously updated overview of the field.
+
+- Overall position
+- Class position
+- Car number
+- Driver name
+- Team or class
+- Gap to the leader
+- Lap deficit
+- Last lap time
+- Best lap time
+- Current pit-road status
+- Number of observed pit visits
+- Reason for retirement, when available
+
+You can filter the timing tower by class, which is particularly useful in multiclass endurance racing.
+
+During races, classification gaps come from the simulator. During practice and qualifying, the displayed performance gap is calculated against the fastest recorded lap.
+
+Your own car and the currently selected car receive separate highlighting.
+
+The SDK can publish the last lap time after the completed-lap counter advances. Treat field lap history and derived pace as provisional when the two updates disagree.
+
+### 2.3 Interactive live track map
+
+The live map displays competitors around the circuit using their reported lap progress.
+
+- Numbered car markers
+- Player-car highlighting
+- Selected-car highlighting
+- Pit-road indicators
+- Class filtering
+- Start/finish reference
+- Numbered corner labels where supported
+- Synchronized selection between timing and map
+
+Selecting a competitor in the timing tower selects the same competitor on the map, and vice versa.
+
+The map uses recorded GPS geometry from matching telemetry recordings or built-in circuit profiles.
+
+When no suitable geometry exists, Stint falls back to a labeled lap-progress diagram. Importing a matching GPS-enabled recording can populate the circuit outline for future sessions.
+
+Pit-road cars remain projected onto the recorded circuit path. Separate pit-lane geometry is currently unavailable.
+
+### 2.4 Individual competitor monitoring
+
+Selecting another car exposes additional information.
+
+- Current driver and team
+- Completed laps
+- Track-relative gap
+- Lap difference relative to your car
+- Four most recently observed laps
+- Three most recent observed pit visits
+- Pit-entry times
+- Pit-road durations
+- Partial pit-visit warnings
+
+The application also identifies the six nearest competitors to your car on the circuit.
+
+This allows an engineer to distinguish race position from physical proximity, particularly when handling lapped traffic, faster classes, or pit-cycle differences.
+
+Competitor fuel quantities and pedal inputs are unavailable through this implementation.
+
+### 2.5 Live vehicle telemetry
+
+A rolling telemetry dashboard displays the previous 60 seconds of player-car data.
+
+#### Graphs
+
+- Vehicle speed
+- Throttle application
+- Brake application
+- Steering-wheel angle
+
+#### Additional instruments
+
+- Current gear
+- Engine RPM
+- Delta to best lap
+- Brake bias
+- Traction control setting
+- ABS setting
+- Oil temperature
+- Water temperature
+
+The graphs continuously scroll as new data arrives, allowing an engineer to investigate a recent mistake, braking inconsistency, unusual steering movement, or unexpected loss of pace.
+
+The underlying collector also reads additional available channels, including oil pressure, fuel pressure, engine warning flags, and pit-speed-limiter state.
+
+### 2.6 Race operations dashboard
+
+The operations panel consolidates information relevant to managing the car during an event.
+
+- Current driver
+- Elapsed fuel stint
+- Elapsed driver stint
+- Pit-lane availability
+- Driving or pit-road state
+- Pit-stall occupancy
+- Active servicing
+- Remaining towing time
+- Personal incident count
+- Team incident count
+- Mandatory repair time
+- Optional repair time
+- Selected pit services
+- Selected refueling quantity
+
+Fuel stints and driver stints are tracked independently.
+
+For example, a driver change can begin a new driver stint, while a drive-through without refueling does not reset the fuel stint.
+
+### 2.7 Tire monitoring
+
+The application collects available tire information for all four corners.
+
+| Measurement | Coverage |
+|---|---|
+| Left-side tire temperature | All four tires |
+| Middle tire temperature | All four tires |
+| Right-side tire temperature | All four tires |
+| Wear measurements | Left, middle, and right channels collected where available |
+| Cold tire pressure | All four tires |
+| Last observed update | Tracked |
+
+The current dashboard displays a temperature triplet, a remaining-wear reading, and cold pressure for each tire.
+
+Stint explicitly identifies these as **pit-updated readings**. Cold pressure represents the garage setting.
+
+This distinction matters because the dashboard cannot provide continuous on-track tire surface temperatures or instantaneous hot pressures from those channels.
+
+### 2.8 Live weather and track conditions
+
+- Track temperature
+- Crew-reported track temperature
+- Ambient air temperature
+- Wind speed
+- Wind direction
+- Relative humidity
+- Precipitation
+- Track wetness
+
+Track wetness is translated into readable categories ranging from dry through extremely wet.
+
+Changes in precipitation and wetness can trigger alerts.
+
+### 2.9 Race flags and warnings
+
+**Recognized race flags**
+
+- Green
+- Yellow
+- Waving yellow
+- Red
+- Blue
+- White
+- Checkered
+- Debris
+- Full-course caution
+- Black flag
+- Disqualification
+- Repair required
+- One lap to green
+- Five laps remaining
+- Ten laps remaining
+- Race-start sequence
+
+Engine-related warnings include water temperature, fuel pressure, oil pressure, oil temperature, and engine stall.
+
+**Other alert types**
+
+- Incident increases
+- Low fuel
+- Fuel entering reserve
+- Upcoming planned pit stops
+- Upcoming driver changes
+- Driver-change detection
+- Pit exit
+- Rain changes
+- Wetness changes
+- Telemetry interruption
+- Connection recovery
+
+Alerts are timestamped and categorized by severity.
+
+Sound is initially disabled. Once enabled, warning and critical alerts use different tones.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-3"></a>
+
+## 3. Live fuel management
+
+Fuel management is a substantial subsystem of its own.
+
+It calculates consumption from observed laps, maintains multiple estimation methods, applies reserves, and supplies the strategy simulator.
+
+### 3.1 Three independent consumption models
+
+| Model | Calculation | Minimum evidence |
+|---|---|---|
+| Last lap | Fuel consumed on the latest completed eligible lap | 1 eligible latest lap |
+| Session average | Total eligible fuel consumption divided by eligible lap count | 1 eligible lap |
+| Last 5 median | Median consumption of up to five recent eligible laps | 3 eligible laps |
+
+Each method also maintains a corresponding representative lap pace.
+
+You can select which method drives the primary strategy calculations.
+
+The last-lap method is the default.
+
+If the latest lap is excluded, its consumption becomes unavailable. Stint preserves that distinction instead of silently substituting an earlier lap.
+
+### 3.2 Automatic fuel-data filtering
+
+**Reasons to exclude a fuel sample**
+
+- Pit-lane activity
+- Refueling
+- Off-track excursions
+- Incident increases
+- Caution or red-flag conditions
+- Replay activity
+- Missing laps
+- Incomplete initial laps
+- Telemetry discontinuities
+- Missing eligibility channels
+- Invalid or nonpositive fuel consumption
+
+This prevents a refueling lap or disrupted lap from corrupting the representative consumption estimate.
+
+Session-average totals persist across collector restarts and extend beyond the live in-memory lap buffer.
+
+### 3.3 Fuel projections
+
+- Fuel remaining
+- Permitted tank capacity
+- Consumption in liters per lap
+- Laps until empty
+- Laps available above reserve
+- Estimated driving time above reserve
+- Latest viable pit lap
+- Estimated remaining race distance
+- Total fuel required to finish
+- Additional fuel required
+- Fractional tank loads required
+- Minimum fuel-only stop count
+
+The calculations account for the fraction of the current lap already completed.
+
+#### Core calculations
+
+$$
+\text{Laps to empty}=\frac{\text{Fuel remaining}}{\text{Fuel consumption per lap}}
+$$
+
+$$
+\text{Usable range}=\max\left(0,\frac{F}{B}-R\right)
+$$
+
+$$
+\text{Latest pit lap}=\left\lfloor P+\text{Usable range}\right\rfloor
+$$
+
+**Formula inputs**
+
+- $F$ is remaining fuel in liters.
+- $B$ is consumption in liters per lap.
+- $R$ is the selected reserve in laps.
+- $P$ is total completed laps plus current lap progress.
+
+#### Example
+
+| Input | Value |
+|---|---:|
+| Current progress | 20.4 laps |
+| Fuel remaining | 36 L |
+| Consumption | 3 L/lap |
+| Reserve | 1 lap |
+| Laps to empty | 12 |
+| Usable range | 11 laps |
+| Latest pit target | After lap 31 |
+
+The reserve is configurable, with one lap as the default.
+
+### 3.4 Race-duration handling
+
+- Fixed-lap races
+- Timed races
+- Simulator-provided race limits
+- Manually specified total race laps
+- Manually specified total race duration
+- Practice and testing sessions with hypothetical race targets
+
+Timed-race calculations include an additional finish lap.
+
+The model does not count future pit-stop time as guaranteed fuel savings.
+
+Testing sessions can still display consumption and range without a race target. Finish requirements and stop-count estimates require a target.
+
+Electric cars receive an energy indication where available, while the combustion-engine fuel strategy is suspended.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-4"></a>
+
+## 4. Live strategy simulator
+
+The Strategy workspace allows you to build, compare, and manage multiple race plans.
+
+### 4.1 Configurable race assumptions
+
+**Configurable inputs**
+
+| Parameter | Purpose |
+|---|---|
+| Fuel calculation basis | Selects the representative consumption model |
+| Fuel reserve | Defines minimum desired remaining range |
+| Total race laps | Sets a lap-based finish |
+| Total race minutes | Sets a time-based finish |
+| Representative pace | Overrides observed lap pace |
+| Representative fuel burn | Overrides observed consumption |
+| Permitted tank capacity | Models fuel-capacity restrictions |
+| Pit-lane loss | Time lost entering and exiting the pits |
+| Refueling rate | Liters delivered per second |
+| Tire-service duration | Time required for tire changes |
+| Driver-change duration | Time required for a driver swap |
+| Service concurrency | Determines which services overlap |
+
+Manual overrides remain distinguishable from measured values.
+
+The simulator also checks entered fuel capacity against the simulator's permitted maximum.
+
+### 4.2 Automatically generated strategies
+
+Stint generates three categories of candidate strategies where possible.
+
+#### Longest fuel stints
+
+Extends each stint toward its fuel-limited maximum while retaining the selected reserve.
+
+#### Evenly spaced stops
+
+Attempts to distribute the remaining race distance evenly across the required number of stints.
+
+#### One additional stop
+
+Evaluates a strategy with one more stop than the longest-stint candidate.
+
+Each suggestion calculates the fuel required to reach the following stop or finish with the specified reserve.
+
+Suggestions initially retain the current driver and assume no tire service. You can copy them into editable scenarios.
+
+### 4.3 Custom strategy scenarios
+
+You can create, rename, edit, copy, and delete strategy scenarios.
+
+**Stop details**
+
+- Absolute race lap after which to pit
+- Fuel quantity to add
+- Tire replacement selection
+- Driver assignment
+
+| Resource | Maximum |
+|---|---:|
+| Drivers in roster | 20 |
+| Editable scenarios | 12 |
+| Stops per scenario | 100 |
+| Race duration | 24 hours |
+| Race distance | 10,000 laps |
+
+### 4.4 Pit-service time modeling
+
+The application supports concurrent and sequential servicing.
+
+**Concurrent service**
+
+$$
+T_{\text{stop}}=T_{\text{lane}}+\max(T_{\text{fuel}},T_{\text{tires}},T_{\text{driver}})
+$$
+
+**Sequential service**
+
+$$
+T_{\text{stop}}=T_{\text{lane}}+T_{\text{fuel}}+T_{\text{tires}}+T_{\text{driver}}
+$$
+
+Fuel-service time is calculated from the requested fuel quantity and refueling rate.
+
+This allows the engineer to evaluate whether taking tires or changing drivers adds time under the applicable service rules.
+
+Missing timing inputs prevent complete timing estimates and ranking.
+
+### 4.5 Driver scheduling
+
+The strategy planner includes a driver roster with individual constraints.
+
+**Driver constraints**
+
+- Name
+- Earliest availability
+- Latest availability
+- Maximum continuous stint duration
+- Minimum total driving requirement
+
+You can add the current driver directly from iRacing and assign teammates to upcoming stops.
+
+The model combines observed driving time with projected future driving time.
+
+- Driver unavailable when a stint begins
+- Driver becoming unavailable before a stint ends
+- Excessive continuous driving time
+- Insufficient total driving time
+- Missing current-driver roster assignment
+- Missing service information needed to validate availability
+
+Driving before the collector connected and unobserved intervals are not credited.
+
+### 4.6 Strategy feasibility checks
+
+Every candidate runs through a deterministic simulation.
+
+- Fuel reserve violations
+- Tank overfilling
+- Invalid fuel capacity
+- Duplicate stop laps
+- Incorrect stop ordering
+- Stops at or beyond the finish
+- Driver availability violations
+- Driver stint-limit violations
+- Missing timing inputs
+
+Each scenario receives a feasibility result, explanatory warnings, and a projected timeline.
+
+### 4.7 Strategy ranking and results
+
+- Remaining number of stops
+- Estimated race completion time
+- Total projected pit loss
+- Fuel remaining at the finish
+- Minimum fuel margin above reserve
+- Individual stop arrival times
+- Fuel before and after each stop
+- Service duration
+- Assigned drivers
+- Tire-service schedule
+- Projected driver totals
+
+Feasible scenarios with complete timing inputs are ranked by projected completion time.
+
+### 4.8 Pit-rejoin prediction
+
+Stint estimates where the car may rejoin after its next stop.
+
+It uses observed competitor pace, competitor lap progress, the projected stop arrival, and the expected pit loss.
+
+- Estimated class position after rejoining
+- Number of observed class competitors considered
+- Nearby competitors
+- Estimated time gaps to those competitors
+
+The model assumes rivals continue at representative pace and make no intervening pit stops.
+
+**This is a constant-pace projection.** Weather evolution, tire degradation, safety-car probability, rival strategies, traffic delays, and dynamic pace changes are outside the current model.
+
+### 4.9 Active strategy and reminders
+
+A feasible scenario can be saved as the active strategy.
+
+**Pitwall reminders**
+
+- Planned next stop
+- Fuel quantity
+- Estimated stop loss
+- Upcoming driver change
+- Pit-stop reminders
+
+Approaching the planned stop within one lap triggers the relevant reminder.
+
+Scheduled pit selections require an explicit application command.
+
+> [!WARNING]
+> In this version, generated strategies are recalculated as the race progresses. Check the stop lap, fuel and feasibility before every call. Passing a scheduled lap can remove that stop from the forecast even if the car stayed out.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-5"></a>
+
+## 5. Remote pitwall and simulator control
+
+One of Stint's most significant features is its ability to support an engineer operating from a separate computer.
+
+### 5.1 Private remote access
+
+The remote pitwall uses Tailscale Serve and a dedicated local gateway.
+
+| Component | Default configuration |
+|---|---|
+| Local workstation | `127.0.0.1:8765` |
+| Remote gateway | `127.0.0.1:8766` |
+| Private HTTPS endpoint | Port `8443` |
+| Allowed identities | Up to 32 |
+| Designated remote engineers | 1 |
+| Simultaneous remote streams | 8 |
+
+Remote access starts disabled.
+
+The local administrator can configure allowed accounts, display names, roles, the HTTPS address, and remote availability.
+
+The application displays recently connected users and their roles.
+
+A supplied PowerShell helper configures the private endpoint, checks for conflicting services, and supports disabling the endpoint while preserving unrelated Serve configurations.
+
+### 5.2 User permissions
+
+| Capability | Local operator | Remote engineer | Remote viewer |
+|---|:---:|:---:|:---:|
+| Live timing | ✓ | ✓ | ✓ |
+| Live telemetry | ✓ | ✓ | ✓ |
+| Track map | ✓ | ✓ | ✓ |
+| Strategy monitoring | ✓ | ✓ | ✓ |
+| Race history | ✓ | ✓ | ✓ |
+| Save race strategies | ✓ | ✓ | — |
+| Apply authorized pit selections | ✓ | ✓ | — |
+| Enable pit-control authority | ✓ | — | — |
+| Manage remote users | ✓ | — | — |
+| Import recordings | ✓ | — | — |
+| Engineering library | ✓ | — | — |
+| AI configuration | ✓ | — | — |
+| Spotter worksheet | ✓ | — | — |
+
+Remote strategy editing includes revision checks to prevent one engineer or browser from unknowingly overwriting another browser's newer plan.
+
+### 5.3 Actual iRacing pit control
+
+Once enabled locally, Stint can send next-stop selections to iRacing.
+
+#### Fuel controls
+
+- Fuel quantity in whole liters
+- Begin fueling checkbox
+- Clear previously selected fuel quantity
+- Enable or disable Auto Fuel when supported
+- Configure Auto Fuel margin
+- Display remaining fuel and estimated range
+
+#### Tire controls
+
+- Replace left-front tire
+- Replace right-front tire
+- Replace left-rear tire
+- Replace right-rear tire
+- Set individual tire pressures in kPa
+- Select an available tire compound
+- Display existing cold-pressure settings
+- Highlight pressure changes
+- Show previous pressure values
+
+Changing tire compound automatically selects all four tires.
+
+#### Additional services
+
+- Windshield tear-off
+- Fast repair
+- Remaining fast-repair availability
+- Load next planned stop
+- Restore the draft from actual simulator selections
+
+Loading the planned stop rounds the fuel requirement upward to whole liters and fills in the applicable tire selections.
+
+The operator must then choose **Apply to car**.
+
+### 5.4 Command confirmation system
+
+Stint compares submitted selections against subsequent simulator telemetry.
+
+Every command progresses through one of the following states.
+
+| Status | Meaning |
+|---|---|
+| Pending | Waiting for dispatch or simulator feedback |
+| Confirmed | Requested observable selections match subsequent SDK data |
+| Partially applied | Only part of the request was confirmed |
+| Unconfirmed | The request was dispatched without sufficient confirmation |
+| Failed | Authorization, dispatch, session, or other requirements failed |
+
+Commands have a two-second confirmation window.
+
+The controller also checks for pressure clamping, changes made manually in the simulator, and outdated drafts.
+
+It does not automatically retry partial commands or overwrite subsequent manual changes.
+
+### 5.5 Pit-control safeguards
+
+**Reasons Stint can block a request**
+
+- Pit control has not been locally authorized.
+- The request comes from an unauthorized identity.
+- Telemetry is stale.
+- The simulator is in replay.
+- The driver is absent.
+- The car is in its pit stall.
+- Active servicing is underway.
+- Required channels are unavailable.
+- The driver, car, or session has changed.
+- Simulator selections changed since the draft was prepared.
+- Another command remains pending.
+
+Authorization is revoked when Stint restarts, the session changes, the driver changes, remote access is disabled, or the designated engineer changes.
+
+### 5.6 In-simulator private confirmation
+
+After confirmation, Stint can send the driver a private iRacing chat message. The message can include these details.
+
+- The identity of the operator
+- Fuel quantity
+- Tire selections
+- Tire pressures
+- Compound
+- Tear-off selection
+- Fast-repair selection
+
+Chat delivery is tracked independently of pit-command confirmation.
+
+### 5.7 Previously completed simulator validation
+
+**Two-PC Practice test**
+
+- Chevrolet Corvette Z06 GT3.R
+- Indianapolis Road Course
+- Private Tailscale connection
+- Remote engineer authorization
+- 50 liters of fuel
+- Left-front and left-rear tires
+
+Subsequent SDK observations confirmed the selections.
+
+A separate parked-car test covered individual pressures, dry and wet compounds, tear-off, fast repair, and private chat confirmation.
+
+**Race-mode Auto Fuel remains unverified in the simulator.** Its margin macro has no corresponding SDK readback and requires a black-box check.
+
+[Remote simulator acceptance documentation](../REMOTE_ACCEPTANCE.md)
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-6"></a>
+
+## 6. Live race history and recovery
+
+Stint maintains persistent race records so engineers can reconstruct an event after it happens.
+
+### 6.1 Saved race journal
+
+- Player laps
+- Player fuel consumption
+- Lap eligibility and exclusion reasons
+- Competitor laps
+- Pit-road visits
+- Pit durations
+- Fuel stints
+- Driver changes
+- Environmental conditions
+- Alerts
+- Strategy revisions
+- Connection gaps
+- Pit-control authorization
+- Pit commands
+- Command outcomes
+- Private confirmation delivery
+
+### 6.2 History browser
+
+The History worksheet allows you to select previous live sessions and inspect their records.
+
+- Session selection
+- Session status
+- Saved player-lap table
+- Fuel consumption history
+- Observed pit counts
+- Strategy revision counts
+- Event-type filtering
+- Chronological journal
+- Loading older entries
+- Uncovered-interval warnings
+
+### 6.3 Automatic recovery
+
+The collector creates checkpoints every 15 seconds and when significant events occur.
+
+Environmental observations are journaled approximately every ten seconds.
+
+**Recoverable data for a matching unfinished session**
+
+- Previous race plan
+- Lap history
+- Fuel consumption totals
+- Pit history
+- Stint history
+- Driver-time totals
+- Previous alerts
+
+The period between the last saved observation and reconnection is recorded as an uncovered interval.
+
+Live charts retain a rolling window. Detailed post-session telemetry still requires disk logging and an `.ibt` recording.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-7"></a>
+
+## 7. Spotter — Dedicated spectator workstation
+
+Spotter is a separate worksheet designed around following a single car while spectating an iRacing session.
+
+It addresses a particularly useful endurance-racing problem where the spotter can see information in the simulator's HUD that is unavailable through the normal player telemetry channels.
+
+### 7.1 Camera-based car tracking
+
+Spotter automatically follows the car selected by iRacing's camera.
+
+If the camera target is unavailable, it attempts to fall back to the player car.
+
+- Driver name
+- Car number
+- Vehicle model
+- Car class
+- Class position
+- Current lap
+- Gap to the overall leader
+- Last lap
+- Best lap
+- Track or pit status
+- Remaining session time
+- Recent lap history
+- Leader's latest pace
+- Most recent complete pit-road duration
+- Available player or team incident count
+
+The collector distinguishes a normal-speed spectator camera near live session time from historical replay playback.
+
+### 7.2 Fuel recognition through screen capture
+
+Spotter includes a local optical character recognition system.
+
+1. Select **Share iRacing window**.
+2. Choose the simulator window.
+3. Draw a rectangle around the fuel widget.
+4. Include the fuel heading, remaining quantity, tank capacity, and usage rows.
+5. Confirm the selected area.
+6. Allow automatic recognition or manually refresh it.
+
+Only the selected crop is passed to the local recognition endpoint.
+
+The recognition system uses Windows' OCR engine through PowerShell.
+
+- Remaining fuel
+- Tank capacity
+- Last-lap consumption
+- Session-average consumption
+- Displayed measurement unit
+
+Both liters and US gallons are supported, with conversion to liters for calculations.
+
+### 7.3 Frozen-frame and stale-reading detection
+
+Treat the capture as experimental until you have checked it against the simulator clock and fuel display.
+
+- Automatic refresh approximately every five seconds
+- Manual refresh
+- Fuel-reading age
+- Fuel-source identification
+- Stale-reading warnings
+- Tank-capacity consistency checks
+- Camera-target change detection
+- Session-change detection
+- Rejection of unavailable window frames
+- Detection of unchanged fuel readings
+
+HUD fuel projections require the displayed fuel quantity to change before the capture is considered live.
+
+Repeated identical readings do not continually refresh the timestamp.
+
+| Reading source | Validity period |
+|---|---:|
+| HUD recognition | 18 seconds |
+| Manual entry | 120 seconds |
+
+Automatic HUD recognition is restricted to the tracked player/team car.
+
+This mechanism reduces the risk of relying on a frozen simulator capture. Its actual screen-capture reliability still needs end-to-end verification.
+
+### 7.4 Manual fuel entry
+
+**Manual inputs**
+
+- Fuel remaining
+- Average consumption per lap
+
+Stint checks the entered values against available tank capacity and requires live lap-position information.
+
+### 7.5 Spotter pit-window calculator
+
+The spotter can enter a desired pit lap and fuel reserve.
+
+- Laps to empty
+- Projected fuel remaining upon pit arrival
+- Latest pit lap retaining the reserve
+- Required average consumption to reach the selected stop
+- Whether projected arrival fuel falls below reserve
+
+The selected target lap is remembered by the browser.
+
+This is particularly useful for communicating fuel-saving targets to the driver during an endurance stint.
+
+[Spotter interface](../web/spotter.js) · [Fuel recognition implementation](../spotter_fuel.py)
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-8"></a>
+
+## 8. Telemetry recording and session management
+
+### 8.1 Native iRacing telemetry import
+
+Stint reads original iRacing `.ibt` files directly.
+
+- Automatic detection of the standard iRacing telemetry directory
+- OneDrive Documents telemetry directories
+- Custom directories through `IRACING_TELEMETRY_DIR`
+- Manual file selection
+- Refreshing the available file list
+- File-size display
+- Modification timestamps
+- Sorting by newest recording
+- Browser uploads up to 1 GB
+
+The detected-folder list displays up to 100 recent recordings.
+
+Recently modified local files are temporarily rejected to reduce the risk of importing a recording that is still being written.
+
+### 8.2 Native binary parser
+
+The application has its own iRacing disk-telemetry parser.
+
+- Telemetry file headers
+- Recording timestamps
+- Sampling frequency
+- Channel definitions
+- Native data types
+- Channel units
+- Sample offsets
+- Session metadata
+- Vehicle information
+- Circuit information
+- Setup metadata
+- Environmental information
+
+It validates file boundaries, sample counts, channel layouts, mandatory channels, and invalid numerical data.
+
+Incomplete or corrupted recordings are rejected when they cannot be interpreted reliably.
+
+### 8.3 Original recording preservation
+
+Imported files are retained using SHA-256 content identifiers.
+
+- Preservation of original numerical values
+- Duplicate recording storage reuse
+- File-integrity verification
+- Reproducible measurements
+- Original-sample access for AI
+- Accurate cross-recording comparisons
+
+The source `.ibt` file is left untouched.
+
+If a retained recording is unexpectedly modified, original-evidence access is disabled when integrity verification fails.
+
+### 8.4 Attaching older recordings
+
+Older summary-only sessions can be upgraded by attaching their original recording.
+
+**Compatibility checks for attached recordings**
+
+- Car
+- Circuit
+- Configuration
+- Recording time
+- Sampling frequency
+- Setup
+- Simulator build
+- Channel metadata
+- Lap boundaries
+- Existing chart traces
+
+A successful attachment preserves the existing engineering brief and investigation history.
+
+### 8.5 Session browser
+
+**Recording list**
+
+- Circuit name
+- Setup label
+- Best eligible lap
+- Usable lap count
+- Recording filename
+- Import timestamp
+
+Selecting a recording loads its associated telemetry, setup, conditions, findings, and engineering history.
+
+The browser remembers the previously selected run.
+
+### 8.6 Recoverable session removal
+
+Imported sessions can be removed through a confirmation dialog.
+
+Stint preserves a recoverable copy of the session and its associated saved data under `data/removed-runs`.
+
+Original telemetry remains preserved, including recordings shared by multiple imports.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-9"></a>
+
+## 9. Telemetry — Detailed lap analysis
+
+The Telemetry worksheet is the main post-session data-analysis environment.
+
+Its purpose is to investigate precisely what the car and driver were doing around a lap.
+
+### 9.1 Lap selection and overlays
+
+- A primary lap
+- A reference lap
+- No reference lap
+
+The fastest eligible lap is selected automatically when loading a run, with another eligible lap chosen as the initial reference when available.
+
+The lap selectors distinguish selected, reference, fastest, flagged, and excluded laps.
+
+Keyboard navigation is supported.
+
+### 9.2 Available telemetry charts
+
+| Channel | Display unit | Application |
+|---|---|---|
+| Speed | km/h | Corner speed, braking, acceleration |
+| Throttle | % | Application timing and modulation |
+| Brake | % | Braking points, peak pressure, release |
+| Steering-wheel angle | Degrees | Steering demand and corrections |
+| Yaw rate | Degrees/s | Vehicle rotation |
+| Lateral acceleration | m/s² | Cornering acceleration |
+| Longitudinal acceleration | m/s² | Braking and acceleration performance |
+| Fuel level | Liters | Fuel progression |
+| Ride heights | Millimeters | Platform movement at each corner |
+| Time delta | Seconds | Time gained or lost |
+
+Speed, throttle, brake, an additional selectable channel, and time delta form the main chart stack.
+
+The ride-height selection displays four individual traces for the selected lap.
+
+- LF
+- RF
+- LR
+- RR
+
+### 9.3 Synchronized chart inspection
+
+Moving the cursor across a chart updates the other linked charts at the same lap-distance percentage.
+
+- Shared crosshair
+- Simultaneous channel values
+- Selected and reference values
+- Circuit-position marker
+- Current corner identification
+- Distance-percentage readout
+
+For example, you can inspect exactly where reduced braking coincided with increased steering demand and a change in time delta.
+
+### 9.4 Original-sample chart statistics
+
+| Symbol | Measurement |
+|---|---|
+| ▼ | Minimum |
+| ▲ | Maximum |
+| ◆ | Arithmetic average |
+
+Statistics update with the visible distance range.
+
+They are calculated independently for the displayed laps or channels using the retained original samples.
+
+- Valid sample count
+- Invalid sample count
+- Calculation method
+- Interpolation details where applicable
+- Display units
+- Lap eligibility
+
+The normal telemetry charts use up to approximately 1,400 display samples per lap to maintain responsiveness. Fast suspension events can be missing from the line even when the original-sample extrema in the header capture them.
+
+Measurements and statistics retain access to the original sampling resolution.
+
+### 9.5 Time-delta analysis
+
+The application aligns laps by distance around the track.
+
+$$
+\Delta t(d)=t_{\text{selected}}(d)-t_{\text{reference}}(d)
+$$
+
+- Positive delta means the selected lap is slower.
+- Negative delta means the selected lap is faster.
+- A rising delta indicates time loss.
+- A falling delta indicates time gain.
+
+Only complete laps support elapsed-time comparison.
+
+### 9.6 Circuit navigation
+
+- Recorded GPS outline
+- Start/finish marker
+- Numbered corners where validated
+- Current chart cursor position
+- Selectable corner references
+- Zone buttons
+- Corner-focused chart zoom
+- Full-lap reset
+
+Selecting a corner focuses the telemetry charts on that section.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-10"></a>
+
+## 10. Corner mapping and circuit calibration
+
+Stint contains a configuration-specific corner mapping system.
+
+### 10.1 Built-in validated circuits
+
+| Circuit | Track ID | Configuration | Numbered corners |
+|---|---:|---|---|
+| Indianapolis Motor Speedway | 448 | Road Course | T1–T14 |
+| Watkins Glen International | 434 | Boot | T1–T11 |
+
+Watkins Glen additionally includes the Bus Stop as a separate named lap-comparison section.
+
+- Reference map sources
+- Source checksums
+- GPS geometry
+- Travel direction
+- Corner numbering
+- Entry distances
+- Reference distances
+- Exit distances
+- Revision identifiers
+
+### 10.2 Automatic driving-zone detection
+
+When a validated track profile is unavailable, Stint can generate approximate driving zones.
+
+**Detection inputs**
+
+- Absolute steering-wheel angle above 18 degrees
+- Brake application above 10%
+- Grouping of nearby active regions
+- Minimum zone-length filtering
+- Additional approach and exit distance
+
+These regions are labeled as estimated zones.
+
+They allow useful analysis at other tracks, including Daytona, without inventing official corner numbers.
+
+### 10.3 Corner-map editor
+
+You can create and revise numbered maps through the interface.
+
+- Entry percentage
+- Reference percentage
+- Exit percentage
+
+These can be adjusted numerically or by dragging handles on the circuit map.
+
+- Adding corners
+- Assigning sequential turn numbers
+- Entering a reference-map title
+- Supplying a source URL
+- Confirming the numbering against the source
+- Saving profile revisions
+- Resetting to a built-in profile
+
+Corner reference points are approximate navigation anchors. They do not automatically establish the car's physical apex.
+
+The application also checks recorded GPS geometry against existing profiles to detect configuration mismatches.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-11"></a>
+
+## 11. Lap comparison — Cross-recording analysis
+
+This is one of the most technically developed areas of Stint.
+
+It allows you to compare two specific laps from separate recordings, including different setup revisions or drivers.
+
+![Stint comparing Corvette baseline and v5 laps at Indianapolis](media/indy-best-lap.png)
+
+*Recorded Indianapolis comparison. See the [full example](../examples/indy-8-hour/README.md) for the matched laps and CSV measurements.*
+
+### 11.1 Independent recording selection
+
+The comparison contains two independent slots.
+
+- Selected recording and lap
+- Reference recording and lap
+
+Each slot supports importing a new recording, selecting an existing recording, or attaching a missing original.
+
+The selections are independent of the main Telemetry worksheet and are remembered locally.
+
+- Car
+- Circuit configuration
+- Recording date
+- Starting fuel
+- Track temperature
+- Ambient temperature
+- Exclusion warnings
+
+### 11.2 Compatibility validation
+
+Both recordings must use the same track ID and configuration.
+
+Different cars are permitted with a warning.
+
+The comparison requires complete laps and original recordings.
+
+It rejects alignment when it detects invalid distance progression, backward movement, large sampling gaps, or invalid lap boundaries.
+
+Complete flagged laps remain available for deliberate inspection.
+
+### 11.3 Automatic corner and straight segmentation
+
+The application divides the entire circuit into non-overlapping corners and straights.
+
+1. A saved comparison map.
+2. A confirmed circuit profile.
+3. Automatic steering and brake detection.
+4. A manually edited draft.
+
+Straights automatically fill the gaps between corner definitions.
+
+Sections that cross the start/finish line can be represented as one combined segment.
+
+The entire lap is accounted for exactly once.
+
+### 11.4 Time gained and lost by segment
+
+Every segment receives a selected time, reference time, and signed difference.
+
+- Largest time losses
+- Largest time gains
+- Largest absolute differences
+- Circuit order
+
+The segment times must reconcile to the full-lap difference.
+
+$$
+\sum_{i=1}^{n}\Delta t_i=\Delta t_{\text{lap}}
+$$
+
+The segment calculations use original timestamps aligned at common distance boundaries.
+
+### 11.5 Detailed segment measurements
+
+Selecting an individual segment opens a measurement table.
+
+| Measurement | Selected | Reference | Difference |
+|---|:---:|:---:|:---:|
+| Segment time | ✓ | ✓ | ✓ |
+| Entry speed | ✓ | ✓ | ✓ |
+| Exit speed | ✓ | ✓ | ✓ |
+| Minimum speed | ✓ | ✓ | ✓ |
+| Maximum speed | ✓ | ✓ | ✓ |
+| Maximum brake application | ✓ | ✓ | ✓ |
+| Braking duration | ✓ | ✓ | ✓ |
+| Coasting duration | ✓ | ✓ | ✓ |
+| Full-throttle duration | ✓ | ✓ | ✓ |
+| Original sample count | ✓ | ✓ | — |
+
+The pedal-duration definitions are explicit.
+
+- Braking requires more than 5% brake.
+- Coasting requires both pedals below 2%.
+- Full throttle requires more than 95% throttle.
+
+### 11.6 Cross-recording telemetry overlays
+
+- Speed
+- Throttle
+- Brake
+- Steering
+- Cumulative time delta
+
+You can zoom into a segment or manually enter a distance-percentage range.
+
+Shared cursor movement updates both laps, the corresponding map locations, and the driving-line close-up.
+
+### 11.7 GPS driving-line comparison
+
+When valid position data is available, both laps are drawn geographically at the same scale.
+
+- Selected driving line
+- Reference driving line
+- Independent line visibility
+- Pan
+- Zoom
+- Fit circuit
+- Highlighted selected segment
+- Shared cursor location
+- Driving-line close-up
+- Distance scale in meters
+- Path separation at equal lap progress
+- Whole-segment fit
+
+**Differences to investigate**
+
+- Corner-entry positioning
+- Turn-in location
+- Minimum-speed location
+- Corner radius
+- Exit positioning
+- Use of available track width
+
+GPS separation is a visual engineering aid. It cannot establish surveyed pavement boundaries or exact tire placement.
+
+### 11.8 Aerial photography integration
+
+The application can overlay the recorded driving lines onto georeferenced aerial imagery.
+
+The current implementation uses USGS/USDA NAIP imagery for the continental United States.
+
+- Circuit-wide aerial imagery
+- Detailed corner close-ups
+- Geographic alignment
+- Local image caching
+- Offline reuse
+- Source attribution
+- Retry after failed downloads
+- GPS-only fallback
+
+The imagery request uses the circuit's geographic bounding box. Original lap samples are not uploaded to the imagery service.
+
+Real-world pavement and curbs can differ from the simulator's representation.
+
+### 11.9 Editable comparison segments
+
+Engineers can customize the segmentation independently of the numbered analysis map.
+
+- Rename segment
+- Add corner
+- Delete corner
+- Adjust start and end percentages
+- Drag boundary handles
+- Define finish-crossing sections
+- Apply changes temporarily
+- Save for the current track configuration
+- Reset to the original mapping
+
+Up to 100 corner zones are supported, with overlapping definitions rejected.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-12"></a>
+
+## 12. Stint — Pace consistency and lap quality
+
+The Stint worksheet evaluates the entire recorded run.
+
+### 12.1 Session summary
+
+- Fastest eligible lap
+- Median eligible lap
+- Sample standard deviation
+- Fastest-to-slowest spread
+- Number of usable laps
+- Total recorded lap segments
+- Initial track temperature
+- Best-lap identity
+
+Median pace is especially useful during setup development because a single exceptionally fast or slow lap has less influence on the result.
+
+### 12.2 Lap progression
+
+The progression graph plots eligible lap times throughout the run.
+
+**Patterns worth investigating**
+
+- Warm-up behavior
+- Increasing confidence
+- Inconsistent pace
+- Progressive slowdown
+- Potential late-stint performance changes
+- Outlier laps
+
+The graph cannot independently establish whether a slowdown came from tires, fuel, traffic, conditions, or driving.
+
+### 12.3 Lap table
+
+- Inclusion checkbox
+- Lap number
+- Lap time
+- Starting fuel
+- Track temperature
+- Eligibility status
+- Exclusion reason
+
+You can manually exclude otherwise eligible laps affected by traffic, mistakes, or unrepresentative conditions.
+
+Changing eligibility updates the run summary, findings, and applicable comparisons.
+
+### 12.4 Automatic lap filtering
+
+**Automatic checks**
+
+- Partial laps
+- Outlaps
+- Discontinuous laps
+- Abnormally short segments
+- Telemetry gaps
+- Pit-lane activity
+- Off-track activity
+- Incident-count increases
+- Backward clock movement
+- Session changes
+- Lap-counter resets
+
+Flagged laps cannot be manually promoted into the clean-lap population.
+
+#### Timing-line edge cases
+
+A tiny negative lap-distance value at the line can exclude a timed lap and its neighbor. Check the lap counter, wrap, session time and the delayed simulator lap result before drawing setup conclusions. Never discard pit, incident or discontinuity evidence just to recover a time.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-13"></a>
+
+## 13. Conditions — Environmental analysis
+
+The Conditions worksheet provides historical environmental context for each recording.
+
+### 13.1 Recorded environmental data
+
+| Channel | Information |
+|---|---|
+| Air temperature | Ambient temperature |
+| Track temperature | Recorded track temperature |
+| Crew track temperature | Separate crew-reported measurement |
+| Wind speed | Wind magnitude |
+| Wind direction | Recorded direction |
+| Relative humidity | Atmospheric humidity |
+| Precipitation | Rain intensity |
+| Track wetness | Surface wetness category |
+
+Available channels retain starting, ending, minimum, and maximum measurements.
+
+The interface displays condition cards and identifies unavailable channels explicitly.
+
+### 13.2 Environmental timelines
+
+- Temperature channels over elapsed session time
+- Wind speed over elapsed session time
+- Track wetness over elapsed session time
+
+These can help determine whether two nominally comparable runs experienced significantly different conditions.
+
+### 13.3 Session metadata
+
+- Sky conditions
+- Track rubber state
+- Simulator build
+- Recorded session weather values
+- Session type
+
+Recorded telemetry and session metadata remain separately identified.
+
+### 13.4 Manual context
+
+**Manual condition notes**
+
+- Tire age
+- Traffic
+- New or used tires
+- Track evolution
+- Unusual weather
+- Driver observations
+- Other experimental differences
+
+The comparison engine warns when manual context requires review.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-14"></a>
+
+## 14. Setup — Garage configuration inspection
+
+Stint extracts the car setup stored in the telemetry's session metadata.
+
+This allows you to inspect actual recorded values instead of relying entirely on setup filenames.
+
+The available settings depend on the car. The following groups illustrate the range of recorded fields.
+
+#### Tires and alignment
+
+- Starting pressures
+- Hot-pressure readouts
+- Temperature readings
+- Tread remaining
+- Camber
+- Toe
+
+#### Suspension and platform
+
+- Spring rates
+- Torsion bars
+- Pushrod lengths
+- Ride heights
+- Heave springs
+- Anti-roll bars
+- Corner weights
+- Cross weight
+- Suspension deflections
+
+#### Dampers
+
+- Low-speed compression
+- Low-speed rebound
+- High-speed compression
+- High-speed rebound
+- Other available damper adjustments
+
+#### Aerodynamics
+
+- Rear wing
+- Aero balance
+- Aero calculator reference heights
+- Lift-to-drag calculations
+- Other car-specific aero settings
+
+#### Drivetrain and electronics
+
+- Differential preload
+- Differential ramp angles
+- Clutch plate settings
+- Traction-control adjustments
+- ABS adjustments
+- Brake bias
+- Brake migration
+- Fuel load
+- Other exposed driver controls
+
+The application dynamically flattens and groups the nested setup structure in the recording. Its coverage depends on the vehicle and simulator metadata.
+
+A setup snapshot may represent the configuration at the end of logging. Stint cannot guarantee that every lap was driven with every value shown in that snapshot.
+
+There is currently no dedicated `.sto` editor, HTML setup-sheet importer, or automatic garage setup writer.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-15"></a>
+
+## 15. Compare Stints — Setup experiment evaluation
+
+Compare Stints evaluates whether an engineering experiment produced a meaningful observed improvement.
+
+You select the current run and a baseline run.
+
+### 15.1 Pace comparison
+
+- Best lap
+- Median pace
+- Best-lap difference
+- Median-pace difference
+- Sample variation
+- Number of eligible laps
+
+The displayed sign convention is current minus baseline.
+
+### 15.2 Automated condition checks
+
+The comparison looks for factors that could compromise the validity of an experiment.
+
+| Comparison factor | Warning threshold |
+|---|---:|
+| Track temperature | Difference greater than 2°C |
+| Ambient temperature | Difference greater than 2°C |
+| Wind speed | Difference greater than 1 m/s |
+| Track wetness | Any category difference |
+| Median starting lap fuel | Difference greater than 3 L |
+| Car | Different identity |
+| Circuit | Different identity |
+| Configuration | Different layout |
+| Simulator build | Different build |
+| Development objective | Different objective |
+
+It also checks for material environmental changes within either session.
+
+Traffic, tire age, and driver adaptation remain manual considerations.
+
+### 15.3 Automatic setup differences
+
+Every decoded setup field is compared between recordings.
+
+Changed fields display the full setting path and previous/current values.
+
+The interface separates candidate adjustable settings from recognized garage readouts and calculated values, including tire temperatures, hot pressures, tread readings, corner weights, ride heights, suspension deflections, and aero-calculator outputs.
+
+This is particularly useful when two setups carry identical names but contain different values.
+
+### 15.4 Automated experiment verdict
+
+The local engine applies a simple decision process.
+
+| Situation | Result |
+|---|---|
+| Insufficient usable data | Cannot compare |
+| Fewer than three eligible laps in either run | Preliminary observation |
+| Median difference within the larger observed standard deviation | Repeat experiment |
+| Faster median beyond that variation | Observed pace improvement |
+| Slower median beyond that variation | Observed pace regression |
+
+The variation check is a heuristic. It does not perform a formal statistical significance test or establish causation.
+
+### 15.5 Cross-run speed overlay
+
+The worksheet overlays the fastest eligible lap from each recording.
+
+This provides a quick view of where the new setup may have gained or lost speed.
+
+The separate Lap comparison worksheet provides the deeper corner-level investigation.
+
+### 15.6 Human engineering verdict
+
+The engineer can save an explicit experiment decision.
+
+- Not yet evaluated
+- Keep the change
+- Revert the change
+- Inconclusive — repeat test
+
+A free-text explanation records confidence, compromises, and planned follow-up work.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-16"></a>
+
+## 16. Engineer — Local engineering intelligence
+
+The Engineer worksheet combines the driver's subjective feedback with measured telemetry and documented setup changes.
+
+It functions with or without a connected AI model.
+
+### 16.1 Engineering brief
+
+**Saved brief**
+
+| Field | Purpose |
+|---|---|
+| Run/setup label | Identifies the experimental configuration |
+| Development objective | Defines the intended performance target |
+| Setup vision | Describes desired vehicle behavior |
+| Driver feedback | Records handling symptoms and confidence |
+| Supplemental settings | Captures missing or manually confirmed garage values |
+| Baseline changes | Records what was adjusted |
+
+**Development objectives**
+
+- **Endurance** — sustained pace and confidence.
+- **Sprint** — pace and confidence over shorter runs.
+- **Hotlap** — peak lap performance.
+
+The local findings engine includes specific endurance guidance, while all three objectives are available to the AI interpretation layer.
+
+### 16.2 Project-specific engineering briefs
+
+Stint can automatically populate an objective and setup vision for a matching development project.
+
+**Profile matching**
+
+- Car
+- Circuit
+- Track configuration
+
+This prevents an Indianapolis Corvette development brief from being automatically applied to an unrelated vehicle or circuit.
+
+### 16.3 Deterministic local findings
+
+Saving the brief recalculates local findings.
+
+These findings use programmed rules and measured data without requiring an AI connection.
+
+#### Insufficient baseline data
+
+Identifies sessions without enough representative clean laps and recommends additional testing.
+
+#### Pace consistency
+
+Calculates the observed median and standard deviation to establish the baseline performance range.
+
+#### Coasting detection
+
+Identifies a lap containing more than two seconds of coasting, defined as both pedals below 2% while traveling above approximately 18 km/h.
+
+#### Driver-reported understeer
+
+**Example feedback**
+
+- Understeer
+- Push
+- Wash
+
+Where an appropriate adjustable front anti-roll bar is detected, it can suggest a conditional one-increment softer test for sustained midcorner understeer.
+
+#### Driver-reported oversteer
+
+**Example feedback**
+
+- Oversteer
+- Loose
+- Unstable
+- Snap
+
+It recommends isolating the corner and phase before selecting a chassis adjustment.
+
+#### Fixed-setup constraints
+
+Detects fixed-setup sessions and warns that garage adjustments may be locked.
+
+#### Missing setup information
+
+Requests actual settings when the recording contains no usable snapshot and the engineer has supplied no manual settings.
+
+#### Endurance validation
+
+Recommends representative long-run testing after successful short-run experiments.
+
+Every finding is structured around four elements.
+
+1. Evidence
+2. Interpretation
+3. Next experiment
+4. Success criteria
+
+The local engine is deliberately conservative and has a limited catalog of engineering rules.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-17"></a>
+
+## 17. AI race engineer
+
+The optional AI integration substantially expands Stint's interpretation capabilities.
+
+### 17.1 Supported AI connections
+
+| Connection | Authentication |
+|---|---|
+| ChatGPT subscription | Local Codex app-server |
+| OpenAI API | Separately supplied API key |
+
+- ChatGPT browser sign-in
+- Existing Codex authentication
+- Model discovery and selection
+- Default model selection
+- Login cancellation
+- Connection-status refresh
+- API model configuration
+- API key entry
+
+The API key is retained in server memory for the current session.
+
+The provider selection is explicit. A failed subscription connection does not automatically switch to separately billed API usage.
+
+### 17.2 Question scopes
+
+The user can ask about three different scopes.
+
+#### Whole run
+
+> What is limiting my sustained pace, and which setup change should I test next?
+
+#### Selected corners
+
+> Compare braking and rotation through T1, T7, and T12 across the clean laps.
+
+Multiple numbered corners and ranges such as T8–T10 are supported when a validated map exists.
+
+#### Selected chart region
+
+Suitable for investigating a specific portion of the selected telemetry lap.
+
+> Why am I losing time through this braking and throttle transition?
+
+The application checks explicitly named turns against the selected scope and rejects conflicting selections.
+
+### 17.3 Information supplied to the AI
+
+**Potential inputs to an investigation**
+
+- Vehicle information
+- Circuit and configuration
+- Simulator build
+- Recorded setup
+- Driver feedback
+- Development objectives
+- Condition summaries
+- Lap metrics
+- Pace statistics
+- Local findings
+- Corner definitions
+- Selected baseline comparison
+- Recent conversation
+- Matching private-library excerpts
+- Original numerical telemetry sections requested by the model
+
+The complete `.ibt` file remains local.
+
+### 17.4 Full-resolution telemetry tools
+
+The AI has three dedicated read-only evidence tools.
+
+| Tool | Function |
+|---|---|
+| `list_evidence` | Lists runs, laps, channels, units, and calculated measurements |
+| `read_samples` | Retrieves consecutive original telemetry samples |
+| `read_knowledge` | Retrieves relevant engineering reference excerpts |
+
+The model can request specific laps, channels, corners, distance ranges, and recorded time ranges.
+
+Original numerical samples retain their recorded precision and indices.
+
+This makes it possible to investigate channels beyond the standard dashboard's displayed traces when those channels are present in the IBT.
+
+Potential examples include individual shock velocities, shock deflections, wheel-speed channels, and other supported scalar measurements.
+
+### 17.5 Automated corner measurements
+
+Before answering, the investigation engine calculates original-sample measurements across eligible laps.
+
+- Corner entry
+- Minimum-speed location
+- Corner exit
+- Braking onset
+- Peak braking
+- Brake release
+- Time from peak braking to release
+- Throttle pickup after brake peak
+- Sustained throttle events
+- Sustained near-full-throttle events
+- Pedal overlap
+- Steering demand
+- Yaw rate
+- Lateral acceleration
+- Longitudinal acceleration
+- Fuel at entry and exit
+- Telemetry quality warnings
+
+The engine uses explicit event thresholds and can distinguish short transient events from sustained events.
+
+Named-corner sample requests can include up to two seconds of approach and exit context.
+
+### 17.6 Representative lap selection
+
+**Representative laps**
+
+- First two eligible laps
+- Last two eligible laps
+- Fastest eligible lap
+- Lap closest to median pace
+- Explicitly selected eligible lap
+
+This helps support investigations into early-versus-late balance, consistency, and performance differences.
+
+### 17.7 Investigation limits
+
+The current implementation sets explicit evidence budgets.
+
+| Limit | Value |
+|---|---:|
+| Evidence tool calls | 24 |
+| Total returned tool evidence | 128 KiB |
+| Maximum page size | 16 KiB |
+| Maximum original samples per page | 256 |
+| Requested scalar channels per sample request | 16 |
+| Question length | 5,000 characters |
+| Initial prompt budget | 180,000 bytes |
+
+These limits make focused engineering questions particularly valuable.
+
+An investigation may calculate measurements across every eligible lap while inspecting only a subset of the underlying raw samples.
+
+### 17.8 Inspection coverage and traceability
+
+Every new AI answer includes an inspection record.
+
+- Original recordings involved
+- Recording identifiers
+- Corner-map revisions
+- Calculated lap coverage
+- Measurements supplied to the model
+- Original sample pages supplied
+- Channels inspected
+- Sample counts
+- Distance ranges
+- Evidence identifiers
+- Incomplete pages
+- Investigation-budget limitations
+
+Supporting telemetry links return you to the appropriate recording, lap, and distance range.
+
+This allows you to evaluate the numerical evidence behind an AI recommendation.
+
+### 17.9 Investigation management
+
+AI questions run as background jobs.
+
+- Progress reporting
+- Cancellation
+- Status recovery after browser refresh
+- Saved investigation history
+- Partial coverage retention after failure
+- Interrupted-job identification after server restart
+- Prevention of duplicate active investigations for the same run
+
+AI responses are retained with the corresponding session, alongside the question, model, timestamp, and retrieved sources.
+
+Responses support formatted headings, tables, lists, links, emphasis, and other Markdown elements.
+
+### 17.10 Engineering safeguards
+
+**Topics that require extra evidence**
+
+- Tire wear
+- Axle slip
+- Bottoming
+- Damping adequacy
+- Understeer and oversteer causation
+- Setup adjustment direction
+- Available garage ranges
+- Driver variation
+- Fuel differences
+- Weather differences
+- Fixed-setup constraints
+
+The AI is instructed to distinguish measurements, driver reports, hypotheses, and sourced guidance.
+
+The Codex integration creates an ephemeral read-only investigation and restricts ordinary shell, editing, browsing, connector, and delegation capabilities.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-18"></a>
+
+## 18. Library — Private engineering knowledge
+
+The Library worksheet allows you to build a private collection of engineering references that the AI can retrieve during an investigation.
+
+### 18.1 Supported manual ingestion
+
+- Setup notes
+- Vehicle manuals
+- Engineering explanations
+- Driver debriefs
+- Technical articles
+- Video transcripts
+- Personal research
+- Team procedures
+
+The interface accepts pasted text, `.txt`, and `.md` files.
+
+**Source information**
+
+- Source title
+- Source URL
+- Version information
+- Timestamp information
+- Source text
+
+You can expand imported entries to inspect the actual text available to the engineer.
+
+### 18.2 Dedicated source importer
+
+The project contains a specialized importer for these references.
+
+| Reference | Imported material |
+|---|---|
+| Chevrolet Corvette Z06 GT3.R manual V2 | Text from 24 PDF pages |
+| The Ultimate Car Setup Guide for Beginners | Timestamped automatic captions |
+| The Comprehensive Guide to Adjusting Ride Heights on iRacing | Timestamped automatic captions |
+| The only iRacing setup guide you will need | Timestamped automatic captions |
+
+The importer preserves provenance, including source URLs, page numbers, timestamps, and relevant caveats.
+
+### 18.3 Knowledge retrieval
+
+**How retrieval works**
+
+- Extracts relevant keywords from the engineering question.
+- Incorporates driver feedback and setup vision.
+- Expands selected terminology such as ARB.
+- Scores matching source excerpts.
+- Gives additional weighting to manual material.
+- Filters incompatible car-specific sources.
+- Excludes unavailable or incomplete source entries.
+- Diversifies results across relevant documents.
+
+Up to five initial matching excerpts can accompany a question, with additional focused retrieval available through the AI's knowledge tool.
+
+Manufacturer or vehicle-specific documentation is prioritized over general setup guidance.
+
+The current retrieval system is keyword-based. General-purpose PDF diagram analysis, visual video interpretation, and automatic ingestion of arbitrary research material remain outside the implemented workflow.
+
+[Engineering source documentation](../SOURCES.md)
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-19"></a>
+
+## 19. Workstation interface and usability
+
+The application uses a dark race-engineering interface with high-contrast chart colors and a desktop-oriented worksheet layout.
+
+### 19.1 Navigation
+
+- Import telemetry
+- Connect AI
+- Export report
+- Selected lap
+- Reference lap
+- Full lap
+- Browser visibility
+- Map visibility
+- Run information
+- Recording refresh
+
+A bottom status bar communicates the active session, selected lap, distance range, recording status, and AI activity.
+
+### 19.2 Adjustable workspace
+
+- Resizable recording browser
+- Resizable circuit-map panel
+- Collapsible side panels
+- Keyboard-adjustable dividers
+- Independent scrolling areas
+- Responsive mobile layouts
+- Keyboard-accessible lap selectors
+- Keyboard-accessible map markers
+- Automatic chart resizing
+
+**Preferences remembered in this browser**
+
+- Active worksheet
+- Last recording
+- Browser width
+- Map width
+- Collapsed panels
+- Lap comparison selections
+- Spotter target lap
+
+### 19.3 Run information dialog
+
+- Original filename
+- Circuit
+- Car
+- Configuration
+- Recording timestamp
+- Development project
+- Setup vision
+- Best lap
+- Median pace
+- Lap variation
+- Usable lap count
+- Track temperature
+- Evidence-resolution guidance
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-20"></a>
+
+## 20. Reporting and data storage
+
+### 20.1 Export report
+
+Stint can export a structured JSON report for the selected imported session.
+
+- Session metadata
+- Setup information
+- Lap durations
+- Lap metrics
+- Eligibility information
+- Run summaries
+- Environmental information
+- Driver notes
+- Engineering feedback
+- Experiment decisions
+- Local findings
+- Saved AI history
+- Associated investigation records
+
+Dense per-lap chart traces are omitted from the report.
+
+A formatted PDF engineering report and general-purpose CSV export interface are currently absent.
+
+### 20.2 Local storage architecture
+
+The application stores most persistent information under the project's `data` directory.
+
+| Directory | Contents |
+|---|---|
+| `data/recordings` | Retained original IBT files |
+| `data/runs` | Compressed analyzed session records |
+| `data/index` | Recording browser summaries |
+| `data/removed-runs` | Recoverable removed sessions |
+| `data/live-sessions` | Race history, journals, and checkpoints |
+| `data/library` | Indexed engineering references |
+| `data/sources` | Imported reference material |
+| `data/ai-jobs` | Investigation status and coverage |
+| `data/track-profiles` | Custom numbered circuit profiles |
+| `data/comparison-segments` | Saved comparison boundaries |
+| `data/track-outlines` | Cached GPS circuit geometry |
+| `data/track-imagery` | Cached aerial photographs |
+
+Other stored configuration includes AI provider preferences, development project definitions, and remote-access settings.
+
+The application uses atomic file replacement for important saved state and keeps bounded live-memory buffers for endurance use.
+
+### 20.3 External data dependencies
+
+| Feature | External connection required |
+|---|---|
+| Completed telemetry analysis | No |
+| Local engineering findings | No |
+| Live simulator monitoring | No internet connection required by Stint |
+| Fuel calculations | No |
+| Strategy simulation | No |
+| Local Spotter OCR | No |
+| Existing cached aerial imagery | No |
+| New aerial imagery | Yes |
+| Connected AI interpretation | Yes |
+| Remote pitwall | Tailscale connectivity |
+| Dedicated source downloads | Yes |
+
+The workspace runs locally. A cloud-synced project folder may replicate recordings and settings according to your sync preferences. Keep private data outside public commits.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-21"></a>
+
+## 21. Real-world examples of what Stint has already demonstrated
+
+### Indianapolis 8 Hour — Corvette GT3
+
+The included engineering case study documents six setup configurations.
+
+| Setup | Eligible laps | Best lap | Median lap |
+|---|---:|---:|---:|
+| Baseline | 13 | 1:25.400 | 1:26.067 |
+| V1 | 9 | 1:25.167 | 1:25.417 |
+| V2 | 11 | 1:25.133 | 1:25.283 |
+| V3 | 7 | 1:25.017 | 1:25.167 |
+| V4 | 16 | 1:24.550 | 1:24.767 |
+| V5 | 26 | 1:23.267 | 1:23.867 |
+
+**Observed best-lap improvement — 2.133 seconds.**
+
+**Largest recorded corner gains**
+
+| Corner | Time gained |
+|---|---:|
+| T4 | 0.224 s |
+| T9 | 0.216 s |
+| T13 | 0.205 s |
+
+All 17 corner and straight segments reconcile to the total lap difference.
+
+The baseline and final validation sessions had substantially different track temperatures and fuel conditions.
+
+A closer-matched comparison between Baseline and V1 produced the following measurements.
+
+| Measurement | Baseline | V1 |
+|---|---:|---:|
+| Lap | 7 | 7 |
+| Starting fuel | 86.455 L | 86.444 L |
+| Track temperature | 43.889°C | 43.889°C |
+| Lap time | 1:25.817 | 1:25.283 |
+
+The observed improvement was **0.533 seconds** using the original unrounded times.
+
+Both roll stiffness and rear compression changed in V1. This lap pair cannot isolate what either adjustment contributed.
+
+![Stint comparing lap 7 on the baseline and V1 at matched track temperature and similar starting fuel](media/indy-matched.png)
+
+[Indianapolis engineering case study](../examples/indy-8-hour/README.md)
+
+---
+
+### Summit Point and the Ford Escort
+
+The [Capitol Offense case study](../examples/live-pitwall/README.md) describes a separate timing and refueling board for the #333 Ford Escort at the 24 Hours of Lemons. Its worked example shows how consumption uncertainty changes the call for a crew preparing to refuel. Race Monitor and manual lap entry belong to that project.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-22"></a>
+
+## 22. Technical architecture
+
+Stint is built as a local browser-based application.
+
+| Layer | Technology |
+|---|---|
+| Backend | Python |
+| Numerical analysis | NumPy |
+| Session metadata | PyYAML |
+| Simulator integration | pyirsdk |
+| Frontend | Vanilla JavaScript, HTML, CSS |
+| Telemetry charts | SVG and Canvas |
+| Live streaming | Server-Sent Events |
+| Recording storage | Original binary IBT |
+| Analyzed session storage | Compressed JSON |
+| Race journal | JSON Lines |
+| AI integration | Codex app-server and OpenAI Responses API |
+| Remote access | Tailscale Serve |
+| Screen recognition | Windows OCR and PowerShell |
+| Aerial imagery | USGS/USDA NAIP |
+
+The application has no separate frontend build requirement or mandatory cloud-hosted database.
+
+**Source map**
+
+| File | Responsibility |
+|---|---|
+| [server.py](../server.py) | Application server, API, storage, AI orchestration |
+| [telemetry.py](../telemetry.py) | Native IBT parsing |
+| [analysis.py](../analysis.py) | Lap analysis, findings, setup comparisons |
+| [live.py](../live.py) | Simulator collection and race history |
+| [live_fuel.py](../live_fuel.py) | Fuel calculations |
+| [live_strategy.py](../live_strategy.py) | Race simulation and strategy ranking |
+| [pit_control.py](../pit_control.py) | Simulator selections and confirmation |
+| [remote.py](../remote.py) | Remote access and permissions |
+| [lap_comparison.py](../lap_comparison.py) | Cross-recording lap measurements |
+| [corner_map.py](../corner_map.py) | Circuit calibration and validation |
+| [evidence.py](../evidence.py) | Original-sample AI evidence |
+| [codex_bridge.py](../codex_bridge.py) | ChatGPT subscription integration |
+| [web/app.js](../web/app.js) | Main workstation interface |
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-23"></a>
+
+## 23. Current limitations and planned features
+
+The following capabilities are either documented in the backlog or absent from the current implementation.
+
+| Capability | Current status |
+|---|---|
+| Replay and video synchronization | Planned |
+| Automatic telemetry-folder watching | Planned |
+| Automatic run bookkeeping | Planned |
+| Direct Mu `.ld` ingestion | Planned |
+| Direct `.sto` editing and generation | Unavailable |
+| General HTML setup-sheet ingestion | Unavailable |
+| Advanced baseline-repeatability modeling | Planned |
+| Automated driver-versus-setup hypothesis testing | Planned |
+| Setup development branches and rollback | Planned |
+| Cross-stint regression detection | Planned |
+| Experiment prioritization by benefit and uncertainty | Planned |
+| Voice engineering debriefs | Planned |
+| Live AI race engineer | Planned |
+| Automatic execution of scheduled pit commands | Planned |
+| Racing-PC handovers | Planned |
+| Individual team-driver preference profiles | Planned |
+| General PDF and video visual interpretation | Planned |
+| Automatic knowledge freshness checks | Planned |
+| AI validation against engineer-reviewed cases | Planned |
+| Dynamic tire degradation modeling | Unavailable |
+| Weather forecasting | Unavailable |
+| Rival fuel and strategy inference | Unavailable |
+| Global race-strategy optimization | Unavailable |
+| Race-mode Auto Fuel simulator validation | Outstanding |
+| Spotter end-to-end capture verification | Outstanding |
+
+[Current development backlog](../FUTURE.md)
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-24"></a>
+
+## 24. Verification and simulator acceptance
+
+The [automated test workflow](../.github/workflows/tests.yml) runs the Python suite and the published Indianapolis measurements on Windows and Linux. The same two checks work without a simulator.
+
+```sh
+python -m unittest discover -s tests -v
+python examples/indy-8-hour/summarize.py
+```
+
+| Check | Evidence | What remains outside the check |
+| --- | --- | --- |
+| Binary parser and telemetry calculations | Generated recordings, original-sample comparisons and segment sums | A given driver’s lap validity or setup causality |
+| Fuel, race strategy and pit control | Controlled SDK frames, numerical scenarios, command and readback tests | Actual simulator service and race-only options |
+| Browser workflows | [Browser checks](../tests) cover desktop, mobile, local and private views | Windows HUD capture under real display modes |
+| Long sessions | [Eight-hour collector test](../tests/validate_live_endurance.py) and [remote workload](../tests/validate_remote_endurance.py) | Behavior on a specific racing PC and internet connection |
+| Circuit profiles | [Indianapolis](../tests/validate_indy.py) and [Watkins Glen](../tests/validate_watkins.py) validate against local recordings and reference documents | A fresh clone does not include private IBTs or reference PDFs |
+
+See the [operator guide](GUIDE.md#developer-commands) for extra prerequisites. Only the [simulator acceptance record](../REMOTE_ACCEPTANCE.md) describes an actual two-PC test. The recorded fuel and tire test was in Practice. Race Auto Fuel activation, margin verification in the black box and live HUD capture still need a simulator.
+
+[Back to contents](#stint-application-overview)
+
+---
+
+<a id="section-25"></a>
+
+## 25. A complete engineering session
+
+1. **Establish a baseline.** Choose a car and layout, record the garage settings and note the handling concern. Log a representative run.
+2. **Check the evidence.** Import the finished IBT. Review the lap exclusions, fuel and conditions before choosing a reference.
+3. **Locate the difference.** Compare two compatible laps, rank segment losses and inspect the corresponding steering, pedal and speed traces. Verify important peaks against original samples.
+4. **Choose an experiment.** Use the setup differences and driver feedback to propose one controlled change. Record the expected effect, risks and a measurable success criterion.
+5. **Repeat and decide.** Reproduce the conditions, compare the new stint with the baseline, and record whether to keep, revert or repeat the change. Keep uncertainty visible when multiple variables moved.
+6. **Prepare the race.** Use representative consumption and measured service times to compare plans. Confirm all simulator selections with the driver and reconcile the actual stop afterward.
+
+Return to the [project home](../README.md) or the [step-by-step guide](GUIDE.md).

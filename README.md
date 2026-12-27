@@ -2,9 +2,11 @@
 
 [![Tests](https://github.com/pothamsettivarun/race-engineering-workspace/actions/workflows/tests.yml/badge.svg)](https://github.com/pothamsettivarun/race-engineering-workspace/actions/workflows/tests.yml)
 
-This portfolio covers my local race engineering workstation used for iRacing endurance setup development, and a separate Live Pitwall built for a 24 Hours of Lemons race. During a simulated race, it shows multiclass timing, fuel range, and the next viable pit window. After a stint, it compares two laps corner by corner from the original telemetry.
+**Stint** is my local iRacing workstation for endurance racing and setup development. During a race I can follow the field, estimate how far the fuel will go and plan the next stop. After a run I can open the original recording, find the corners that account for a lap-time change and check how fuel, weather and setup differed.
 
-**[Indy 8 Hour case study](examples/indy-8-hour/README.md) · [Live Pitwall case study](examples/live-pitwall/README.md) · [Run the workstation](#run-the-workstation) · [How it works](#how-it-works) · [Simulator validation](REMOTE_ACCEPTANCE.md)**
+**[Full application overview · 25 sections](docs/OVERVIEW.md)** &nbsp;·&nbsp; [Install Stint](#run-the-workstation) &nbsp;·&nbsp; [Driver and engineer guide](docs/GUIDE.md) &nbsp;·&nbsp; [Simulator validation](REMOTE_ACCEPTANCE.md)
+
+This repository also includes two worked examples, [my Indianapolis 8 Hour setup program](examples/indy-8-hour/README.md) and [a separate Live Pitwall for the 24 Hours of Lemons](examples/live-pitwall/README.md).
 
 ## Indianapolis 8 Hour setup development
 
@@ -13,6 +15,21 @@ I used the workstation to compare a baseline and five setup revisions for the Co
 ![Stint lap comparison showing the recorded v5 and baseline laps at Indianapolis and their segment deltas](docs/media/indy-best-lap.png)
 
 [See the setup changes, matched-lap screenshot, and measured CSV sample](examples/indy-8-hour/README.md).
+
+## Work through a race weekend
+
+Stint has [ten worksheets](docs/OVERVIEW.md#section-1). The links below open the corresponding parts of the full reference.
+
+| Question | Where to look |
+| --- | --- |
+| Who’s ahead, and how fast are they going? | [Live](docs/OVERVIEW.md#section-2) shows multiclass timing, track position, lap history and player telemetry. [Spotter](docs/OVERVIEW.md#section-7) follows a spectated car. Its optional HUD fuel reader is experimental. |
+| Can we make one more lap? | [Fuel](docs/OVERVIEW.md#section-3) estimates range after a reserve. [Strategy](docs/OVERVIEW.md#section-4) compares stop laps, service times and driver schedules under stated pace and burn assumptions. |
+| Can a teammate run the pitwall? | [Remote access](docs/OVERVIEW.md#section-5) gives a private viewer or engineer access. The driver arms pit control locally. The [journal](docs/OVERVIEW.md#section-6) records events, coverage gaps and command outcomes. |
+| Where did the lap time change? | [Import an IBT](docs/OVERVIEW.md#section-8), inspect [Telemetry](docs/OVERVIEW.md#section-9) and use [Lap comparison](docs/OVERVIEW.md#section-11) to reconcile the lap delta against [calibrated corners or distance segments](docs/OVERVIEW.md#section-10). |
+| Did the setup help? | Review [Stint](docs/OVERVIEW.md#section-12) and [Conditions](docs/OVERVIEW.md#section-13), inspect the recorded [Setup](docs/OVERVIEW.md#section-14), then [Compare Stints](docs/OVERVIEW.md#section-15) with the differences in fuel, environment and lap quality visible. |
+| What should we test next? | [Engineer](docs/OVERVIEW.md#section-16) produces local findings. Optional [AI investigations](docs/OVERVIEW.md#section-17) can use selected evidence and references from the [Library](docs/OVERVIEW.md#section-18). |
+
+For a walkthrough from the first practice run to the debrief, follow [a complete engineering session](docs/OVERVIEW.md#section-25). The reference also covers [controls](docs/OVERVIEW.md#section-19), [reports and storage](docs/OVERVIEW.md#section-20), [case studies](docs/OVERVIEW.md#section-21), [architecture](docs/OVERVIEW.md#section-22), [limitations](docs/OVERVIEW.md#section-23) and [verification](docs/OVERVIEW.md#section-24).
 
 ## Live Pitwall at Summit Point
 
@@ -34,26 +51,26 @@ python -m venv .venv
 
 On macOS or Linux, use `python3` to create the environment and `.venv/bin/python` for the last two commands. Stint opens at [localhost:8765](http://127.0.0.1:8765). Import a completed iRacing `.ibt` under **Import telemetry**, or open **Live** with iRacing running on Windows. Follow the [driver and engineer guide](docs/GUIDE.md) for telemetry logging, race strategy, and private remote access.
 
-## What you can do
+### Try it without a simulator
 
-| Workflow | What Stint does |
-| --- | --- |
-| **Monitor a race** | Samples the iRacing SDK at 20 Hz and streams browser snapshots at 10 Hz. Follow class positions, lap and pit history, player traces, and fuel from eligible laps. |
-| **Plan a stint** | Compare stop laps, fuel loads, service time, and driver schedules against reserve and stint constraints. The model uses constant-pace and constant-consumption projections. |
-| **Compare two laps** | Align native samples by lap distance, rank time gained or lost by segment, and inspect pedal traces, corner speeds, and GPS driving lines. The segment deltas reconcile to the total lap delta. |
-| **Work with a remote engineer** | Give a teammate private access via Tailscale Serve. The driver enables pit control locally, and Stint checks SDK telemetry to determine whether the requested selections took effect. |
+Run `python examples/indy-8-hour/summarize.py` to reproduce the published Indianapolis results from the included CSV files. For the interactive worksheets, import your own completed recording. The repository excludes private recordings, setups and workspace data. Live SDK collection and pit commands require iRacing on Windows.
 
 ## How it works
 
 ```mermaid
 flowchart LR
     SDK["iRacing SDK"] --> Live["Live collector"]
+    Live --> Spotter["Spectator timing"]
     Live --> Strategy["Fuel and strategy"]
     Live --> Journal["Race journal"]
     Live -->|"Server-sent events"| Browser["Local pitwall"]
     IBT["Original IBT recordings"] --> Parser["Bounds-checked binary parser"]
     Parser --> Compare["Distance-aligned lap comparison"]
     Compare --> Browser
+    Parser --> Analysis["Stint, conditions and setup"]
+    Analysis --> Browser
+    Analysis --> Brief["Local engineering brief"]
+    Brief --> Browser
     Engineer["Remote engineer"] --> Serve["Private Tailscale Serve"]
     Serve --> Gateway["Loopback gateway"]
     Gateway --> Control["Locally armed pit control"]
@@ -61,7 +78,7 @@ flowchart LR
     Live -->|"Telemetry readback"| Control
 ```
 
-- **Separate source data from display data.** Originals are stored by SHA-256. Timing and extrema use native samples while the browser receives reduced traces. Invalid gaps and backward progress prevent alignment.
+- **Trace measurements to the original.** Stint identifies recordings by SHA-256. Lap comparisons use native samples and reject invalid gaps or backward progress. Reduced charts can hide brief peaks, so check the underlying measurements for short events.
 - **Keep the live state bounded.** In-memory traces and event buffers have fixed limits. A local journal and atomic checkpoints support session recovery and mark coverage gaps after a restart.
 - **Confirm commands against observed state.** Pit changes require a current driver, fresh data, and local authorization. Later SDK observations distinguish confirmed, partial, and unconfirmed results. Driver and session changes disarm control.
 
@@ -76,4 +93,8 @@ python -m unittest discover -s tests -v
 python examples/indy-8-hour/summarize.py
 ```
 
-A [two-PC iRacing acceptance test](REMOTE_ACCEPTANCE.md) confirmed remote fuel and tire selections against simulator readback. The validation notes also document the eight-hour endurance load check and the 64-car workload.
+A [two-PC iRacing test](REMOTE_ACCEPTANCE.md) confirmed remote fuel and tire selections in Practice. Race-mode Auto Fuel and live HUD capture still need simulator verification. The [verification guide](docs/OVERVIEW.md#section-24) separates those checks from the automated tests, simulated eight-hour runs and 64-car workload.
+
+## Documentation
+
+The [full overview](docs/OVERVIEW.md) describes the features on `main`. The [operator guide](docs/GUIDE.md) explains how to use them. The [backlog](FUTURE.md) tracks future work. When a milestone changes a workflow, calculation, limit or acceptance result, update the corresponding overview section and guide in the same change. Keep this page focused on the workflows someone can use today.
