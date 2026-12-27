@@ -56,6 +56,8 @@ def render_page(root, filename):
         page = page.replace('{{LIVE_PANEL}}', (root/'web'/'live-panel.html').read_text(encoding='utf-8'))
     if '{{LAP_COMPARISON_PANEL}}' in page:
         page = page.replace('{{LAP_COMPARISON_PANEL}}', (root/'web'/'lap-comparison.html').read_text(encoding='utf-8'))
+    if '{{SPOTTER_PANEL}}' in page:
+        page = page.replace('{{SPOTTER_PANEL}}', (root/'web'/'spotter.html').read_text(encoding='utf-8'))
     return page.encode('utf-8')
 
 

@@ -1,0 +1,87 @@
+<section class="tab-panel live-sheet" id="tab-spotter" hidden>
+  <header class="live-toolbar">
+    <strong id="spotter-timing-status" class="stale" role="status">Waiting for iRacing</strong>
+    <span id="spotter-venue"></span>
+    <span class="spotter-clock">Remaining <strong id="spotter-clock">—</strong></span>
+  </header>
+  <div class="spotter-body">
+    <header class="live-pane">
+      <h2 id="spotter-driver">Waiting for a car</h2>
+      <p id="spotter-car" class="quiet"></p>
+    </header>
+    <dl class="spotter-strip">
+      <div><dt>Class position</dt><dd id="spotter-position">—</dd></div>
+      <div><dt>Lap</dt><dd id="spotter-lap">—</dd></div>
+      <div><dt>Gap to leader</dt><dd id="spotter-gap">—</dd></div>
+      <div><dt>Last lap</dt><dd id="spotter-last-lap">—</dd></div>
+      <div><dt>Best lap</dt><dd id="spotter-best-lap">—</dd></div>
+      <div><dt>Track status</dt><dd id="spotter-track-status">—</dd></div>
+    </dl>
+    <div class="spotter-grid">
+      <section class="live-pane" aria-labelledby="spotter-fuel-heading">
+        <div class="live-pane-heading">
+          <h2 id="spotter-fuel-heading">Fuel</h2>
+          <span id="spotter-fuel-source" class="quiet">Waiting for a reading</span>
+        </div>
+        <div class="spotter-fuel-total"><strong id="spotter-remaining">—</strong><span id="spotter-capacity">L</span></div>
+        <meter id="spotter-tank-meter" aria-label="Fuel remaining" min="0" max="96" value="0" hidden></meter>
+        <dl class="spotter-strip spotter-mini">
+          <div><dt>Last lap</dt><dd id="spotter-burn-last">—</dd></div>
+          <div><dt>Session average</dt><dd id="spotter-burn-avg">—</dd></div>
+          <div><dt>Laps to empty</dt><dd id="spotter-range">—</dd></div>
+        </dl>
+        <div class="live-actions">
+          <button id="spotter-share" type="button" class="primary">Share iRacing window</button>
+          <button id="spotter-refresh-fuel" type="button" disabled>Refresh fuel</button>
+          <label class="live-check"><input id="spotter-auto-refresh" type="checkbox" checked> Auto refresh</label>
+        </div>
+        <p id="spotter-capture-status" role="status" class="quiet">Share the simulator and select the Fuel widget once. Stint reads the crop locally.</p>
+        <details id="spotter-capture-settings" hidden>
+          <summary>Select fuel widget</summary>
+          <p class="quiet">Drag around the left Fuel widget, including the heading and both usage rows.</p>
+          <canvas id="spotter-capture-preview" aria-label="iRacing window preview"></canvas>
+          <div class="live-actions">
+            <button id="spotter-use-crop" type="button" disabled>Use selected area</button>
+            <button id="spotter-preview-refresh" type="button">Refresh preview</button>
+          </div>
+        </details>
+        <details>
+          <summary>Enter fuel manually</summary>
+          <form id="spotter-manual-form" class="spotter-inputs">
+            <label>Fuel remaining (L)<input id="spotter-manual-fuel" type="number" min="0" max="250" step="any" required></label>
+            <label>Average burn (L/lap)<input id="spotter-manual-burn" type="number" min="0.1" max="50" step="any" required></label>
+            <button type="submit">Use reading</button>
+          </form>
+          <p id="spotter-manual-status" class="quiet" role="status"></p>
+        </details>
+        <section class="spotter-projection" aria-labelledby="spotter-projection-heading">
+          <h2 id="spotter-projection-heading">Pit window</h2>
+          <div class="spotter-inputs">
+            <label>Box after lap<input id="spotter-target-lap" type="number" min="1" max="10000" step="1" placeholder="e.g. 28"></label>
+            <label>Reserve (laps)<input id="spotter-reserve" type="number" min="0" max="5" step="0.25" value="1"></label>
+          </div>
+          <dl class="spotter-strip spotter-mini">
+            <div><dt>Fuel at pit lap</dt><dd id="spotter-pit-fuel">—</dd></div>
+            <div><dt>Latest lap with reserve</dt><dd id="spotter-latest-pit">—</dd></div>
+            <div><dt>Burn target</dt><dd id="spotter-burn-target">—</dd></div>
+          </dl>
+          <p id="spotter-projection-status" class="quiet">Estimates use the measured fuel and lap position at the time of the reading.</p>
+        </section>
+      </section>
+      <section class="live-pane" aria-labelledby="spotter-laps-heading">
+        <div class="live-pane-heading">
+          <h2 id="spotter-laps-heading">Recent laps</h2><span id="spotter-incidents" class="quiet"></span>
+        </div>
+        <div class="live-table-scroll">
+          <table class="live-timing spotter-table">
+            <thead><tr><th scope="col">Lap</th><th scope="col">Time</th></tr></thead>
+            <tbody id="spotter-recent-laps"><tr><td colspan="2">Waiting for lap timing</td></tr></tbody>
+          </table>
+        </div>
+        <p id="spotter-leader-pace" class="quiet"></p>
+        <p id="spotter-pit-visits" class="quiet"></p>
+      </section>
+    </div>
+    <video id="spotter-capture-video" autoplay muted playsinline hidden></video>
+  </div>
+</section>

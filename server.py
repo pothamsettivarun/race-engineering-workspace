@@ -32,6 +32,7 @@ from live import LiveService
 from live_maps import cache_run
 from remote import RemoteGateway, render_page
 from pit_control import PitError
+from spotter_fuel import read_fuel_image
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'data'
@@ -544,14 +545,16 @@ class Handler(BaseHTTPRequestHandler):
                 run['findings'] = findings(load_run(run['id']))
                 self.reply(run)
             else:
-                filename = {'/': 'index.html', '/app.js': 'app.js', '/live.js': 'live.js',
+                filename = {'/': 'index.html', '/spotter': 'index.html', '/spotter.js': 'spotter.js',
+                            '/app.js': 'app.js', '/live.js': 'live.js',
                             '/live-controls.js': 'live-controls.js', '/lap-comparison.js': 'lap-comparison.js', '/style.css': 'style.css'}.get(url.path)
                 if not filename:
                     self.reply({'error': 'Not found.'}, 404)
                     return
                 content = render_page(ROOT, filename) if filename.endswith('.html') else (ROOT / 'web' / filename).read_bytes()
                 self.send_response(200)
-                self.send_header('Content-Type', 'text/javascript; charset=utf-8' if filename.endswith('.js') else {'index.html': 'text/html; charset=utf-8', 'style.css': 'text/css; charset=utf-8'}[filename])
+                mime = {'.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css'}
+                self.send_header('Content-Type', mime[Path(filename).suffix] + '; charset=utf-8')
                 self.send_header('Content-Length', str(len(content)))
                 self.send_header('X-Content-Type-Options', 'nosniff')
                 self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
@@ -593,7 +596,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply({'id': run['id']})
                 return
             body = self.body()
-            if url.path == '/api/live/plan':
+            if url.path == '/api/spotter/fuel':
+                self.reply(read_fuel_image(body))
+            elif url.path == '/api/live/plan':
                 if type(body.get('revision')) is not int:
                     raise PitError('The current plan revision is required. Refresh before saving.', 400)
                 self.reply(self.server.live.update_plan(body.get('plan'), body.get('session_id'), body['revision']))

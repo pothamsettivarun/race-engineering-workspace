@@ -170,11 +170,11 @@ function clearRunWorkspace(){
   for(const id of ['browser-laps','channel-browser','charts','stint-summary','stint-chart','lap-table','condition-cards','condition-charts','condition-metadata','comparison','setup-snapshot','findings','ai-history','track-map','zones','summary','lap-select','reference-select','baseline-select'])$(id).innerHTML='';
   $('notes-form').reset();$('question-form').reset();$('manual-conditions').value='';$('verdict-notes').value='';
   $('export-button').hidden=true;$('session-caption').textContent='';$('session-caption').title='';$('workspace-status').textContent='Open an .ibt recording';
-  $('info-dialog').close();$('map-dialog').close();setRunControls(false);renderLapPickers();activateWorksheet('live');
+  $('info-dialog').close();$('map-dialog').close();setRunControls(false);renderLapPickers();activateWorksheet(worksheet==='spotter'?'spotter':'live');
 }
 function setRunControls(enabled){
   for(const id of ['info-button','attach-recording','edit-map-button','save-conditions','save-verdict','reference-select','lap-select','reset-zoom'])$(id).disabled=!enabled;
-  document.querySelectorAll('[data-tab]').forEach(b=>b.disabled=!enabled&&!['live','library','lap-comparison'].includes(b.dataset.tab));
+  document.querySelectorAll('[data-tab]').forEach(b=>b.disabled=!enabled&&!['live','spotter','library','lap-comparison'].includes(b.dataset.tab));
 }
 $('confirm-remove-run').onclick=async()=>{
   const button=$('confirm-remove-run'),id=$('remove-run-dialog').dataset.run;button.disabled=true;
@@ -328,7 +328,10 @@ async function doImport(action,label){if(state.importBusy)return;const compariso
 $('import-button').onclick=openImport;$('empty-import').onclick=openImport;$('refresh-files').onclick=refreshFiles;$('refresh-runs').onclick=()=>refreshRuns().catch(e=>notice(e.message,true));
 document.querySelectorAll('.close-dialog').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 $('upload-file').onchange=()=>{const file=$('upload-file').files[0];if(file)doImport(()=>api(`/api/upload?name=${encodeURIComponent(file.name)}${state.attachId?'&attach='+state.attachId:''}`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file}),file.name);};
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>activateWorksheet(b.dataset.tab));
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
+ if(location.pathname==='/spotter'||['#live','#spotter'].includes(location.hash))history.replaceState(null,'',b.dataset.tab==='spotter'?'/#spotter':'/');
+ activateWorksheet(b.dataset.tab);
+});
 $('lap-select').onchange=()=>{state.lap=Number($('lap-select').value);renderTelemetry();};
 $('reference-select').onchange=()=>{state.reference=$('reference-select').value===''?null:Number($('reference-select').value);renderTelemetry();};
 $('channel-select').onchange=renderTelemetry;$('reset-zoom').onclick=()=>{state.zoom=[0,100];renderTelemetry();};
@@ -350,7 +353,7 @@ $('ai-config-form').onsubmit=async event=>{event.preventDefault();try{const prev
 $('question-form').onsubmit=submitInvestigation;
 async function boot(){
  const statusTask=api('/api/status').then(status=>{state.status=status;updateAIStatus();if(state.run)renderProject();}).catch(()=>{$('ai-status').textContent='AI status unavailable';});
- try{await refreshRuns();const last=localStorage.getItem('stint.lastRun');if(last&&state.runs.some(r=>r.id===last))await loadRun(last);else if(state.runs.length)await loadRun(state.runs[0].id);if(!state.run){$('empty').hidden=true;$('workspace').hidden=false;clearRunWorkspace();}if(location.hash==='#live')activateWorksheet('live');}
+ try{await refreshRuns();const last=localStorage.getItem('stint.lastRun');if(last&&state.runs.some(r=>r.id===last))await loadRun(last);else if(state.runs.length)await loadRun(state.runs[0].id);if(!state.run){$('empty').hidden=true;$('workspace').hidden=false;clearRunWorkspace();}if(location.hash==='#live')activateWorksheet('live');else if(location.pathname==='/spotter'||location.hash==='#spotter')activateWorksheet('spotter');}
  catch(error){$('empty').hidden=true;$('workspace').hidden=false;activateWorksheet('live');notice(error.message,true);}
  await statusTask;
 }
@@ -434,10 +437,11 @@ function validateQuestionScope(question,scope){
 // Desktop worksheet shell. Persist only presentation preferences in local storage.
 let worksheet='telemetry',browserTab='sessions',layoutPrefs={browser:220,map:240,browserCollapsed:false,mapCollapsed:false},shellResizeTimer;
 try{layoutPrefs={...layoutPrefs,...JSON.parse(localStorage.getItem('stint.layout')||'{}')};worksheet=localStorage.getItem('stint.worksheet')||'telemetry';}catch{}
+if(location.pathname==='/spotter'||location.hash==='#spotter')worksheet='spotter';
 function persistLayout(){localStorage.setItem('stint.layout',JSON.stringify(layoutPrefs));}
 function applyLayout(){
  document.body.classList.toggle('lap-comparison-mode',worksheet==='lap-comparison');
- document.body.classList.toggle('live-mode',worksheet==='live');
+ document.body.classList.toggle('live-mode',worksheet==='live'||worksheet==='spotter');
  const mobile=innerWidth<=700;
  const available=Math.max(180,innerWidth-450);
  const bw=Math.max(160,Math.min(Number(layoutPrefs.browser)||220,Math.min(360,available*.5)));
@@ -451,14 +455,15 @@ function applyLayout(){
  for(const [id,value] of [['browser-splitter',bw],['map-splitter',mw]]){$(id).setAttribute('aria-valuenow',Math.round(value));$(id).setAttribute('aria-valuemin',id==='browser-splitter'?160:180);$(id).setAttribute('aria-valuemax',id==='browser-splitter'?360:400);}
 }
 function activateWorksheet(name){
- if(!state.run&&state.runs.length&&!['live','library','lap-comparison'].includes(name)){loadRun(state.runs[0].id).then(()=>{if(state.run)activateWorksheet(name);});return;}
+ if(!state.run&&state.runs.length&&!['live','spotter','library','lap-comparison'].includes(name)){loadRun(state.runs[0].id).then(()=>{if(state.run)activateWorksheet(name);});return;}
  if(!document.querySelector(`[data-tab="${name}"]`))name='telemetry';worksheet=name;
  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
  document.querySelectorAll('.tab-panel').forEach(p=>p.hidden=p.id!==`tab-${name}`);
  localStorage.setItem('stint.worksheet',name);applyLayout();if(state.run){if(name==='telemetry')renderTelemetry();else if(name==='stint')renderStint();else if(name==='conditions')renderConditions();}scheduleCharts();
  if(window.LivePitwall)window.LivePitwall.activate(name==='live');
+ window.Spotter?.activate(name==='spotter');
  window.LapComparison?.activate(name==='lap-comparison');
- if(!state.run&&name!=='live'&&name!=='library'&&name!=='lap-comparison')notice('Import a completed .ibt recording to use this worksheet.');else if(name==='live')notice('');
+ if(!state.run&&!['live','spotter','library','lap-comparison'].includes(name))notice('Import a completed .ibt recording to use this worksheet.');else if(name==='live'||name==='spotter')notice('');
 }
 function scheduleCharts(){clearTimeout(shellResizeTimer);shellResizeTimer=setTimeout(()=>{if(worksheet==='lap-comparison'){window.LapComparison?.resize();return;}if(!state.run)return;if(worksheet==='telemetry')renderTelemetry();else if(worksheet==='stint')renderStint();else if(worksheet==='conditions')renderConditions();else if(worksheet==='compare'&&state.baseline)updateComparison();},80);}
 function updateWorkspaceStatus(){

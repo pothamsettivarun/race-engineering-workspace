@@ -31,7 +31,7 @@ CONDITION_CHANNELS = 'TrackTemp TrackTempCrew AirTemp WindVel WindDir RelativeHu
 ARRAY_CHANNELS = '''CarIdxLap CarIdxLapCompleted CarIdxLapDistPct CarIdxPosition CarIdxClassPosition
  CarIdxF2Time CarIdxEstTime CarIdxLastLapTime CarIdxBestLapTime CarIdxOnPitRoad CarIdxTrackSurface
  CarIdxSessionFlags CarIdxTireCompound'''.split()
-SESSION_CHANNELS = '''SessionTime SessionTick SessionUniqueID SessionNum SessionState SessionFlags
+SESSION_CHANNELS = '''SessionTime SessionTick SessionUniqueID SessionNum SessionState SessionFlags CamCarIdx
  SessionTimeRemain SessionLapsRemainEx SessionTimeTotal SessionLapsTotal PlayerCarIdx
  IsReplayPlaying ReplaySessionTime ReplaySessionNum ReplayPlaySpeed'''.split()
 TIRE_CHANNELS = [f'{corner}{suffix}' for corner in ('LF', 'RF', 'LR', 'RR')
@@ -321,18 +321,23 @@ class LiveService:
             historical_replay = (v.get('IsOnTrack') is False and replay_num is not None and replay_num >= 0 and
                                  replay_time is not None and (replay_num != current_num or replay_time < session_time-2))
             replay = bool(v.get('IsReplayPlaying')) or historical_replay
+            # The spectator's live camera uses the replay player at normal speed.
+            live_camera = (replay_num == current_num and replay_time is not None and
+                           abs(replay_time-session_time) <= 2 and v.get('ReplayPlaySpeed') == 1)
+            spotter_replay = replay and not live_camera
             capacity = number(driver_info.get('DriverCarFuelMaxLtr'))
             max_pct = number(driver_info.get('DriverCarMaxFuelPct'))
             if capacity is not None and max_pct is not None: capacity *= max_pct/100 if max_pct > 1 else max_pct
             session = {'id': self.record['id'], 'track_id': str(weekend.get('TrackID')), 'configuration': weekend.get('TrackConfigName', ''),
                        'track': weekend.get('TrackDisplayName') or weekend.get('TrackName') or 'Unknown track',
                        'car': own.get('CarScreenName', 'Unknown car'), 'session_type': current.get('SessionType', 'Unknown'),
-                       'player_car_idx': player_idx, 'driver_id': driver_id, 'driver_name': driver_name,
+                       'player_car_idx': player_idx, 'camera_car_idx': v.get('CamCarIdx'),
+                       'driver_id': driver_id, 'driver_name': driver_name,
                        'car_number': str(own.get('CarNumber', '')),
                        'tire_compounds': copy.deepcopy(driver_info.get('DriverTires') or []),
                        'elapsed_seconds': session_time, 'time_remaining_seconds': v.get('SessionTimeRemain') if number(v.get('SessionTimeRemain')) is not None and 0 <= v['SessionTimeRemain'] < 86400 else None,
                        'laps_total': v.get('SessionLapsTotal'), 'laps_remaining': v.get('SessionLapsRemainEx'),
-                       'replay': replay, 'finished': v.get('SessionState') in (5, 6),
+                       'replay': replay, 'spotter_replay': spotter_replay, 'finished': v.get('SessionState') in (5, 6),
                        'flags': v.get('SessionFlags'), 'flag_labels': [name for bit, name in FLAGS.items() if bit != 268435456 and (v.get('SessionFlags') or 0)&bit],
                        'fuel_capacity_litres': capacity, 'electric': bool(driver_info.get('DriverCarIsElectric')),
                        'team_racing': bool(weekend.get('TeamRacing'))}
@@ -386,7 +391,7 @@ class LiveService:
                     old = {'completed': completed, 'on_pit_road': pit, 'pit_start': session_time if pit else None,
                            'observed_pits': 0, 'pace': deque(maxlen=5), 'laps': deque(maxlen=20)}
                     self.car_states[idx] = old
-                elif not replay:
+                elif not spotter_replay:
                     if completed is not None and old['completed'] is not None and completed > old['completed']:
                         lap = {'car_idx': idx, 'number': d.get('CarNumber', str(idx)), 'lap': int(completed), 'time': last_lap, 'session_time': session_time}
                         old['laps'].append(lap); self._journal('car_lap', lap)
@@ -415,6 +420,7 @@ class LiveService:
                 class_position = arr('CarIdxClassPosition', idx)
                 best = number(arr('CarIdxBestLapTime', idx))
                 car = {'car_idx': idx, 'number': str(d.get('CarNumber', idx)), 'driver': d.get('UserName', ''),
+                       'car_name': d.get('CarScreenName', ''),
                        'team': d.get('TeamName', ''), 'class_id': d.get('CarClassID'), 'class_name': d.get('CarClassShortName', ''),
                        'class_color': d.get('CarClassColor'), 'position': position if position and position > 0 else None,
                        'class_position': class_position if class_position and class_position > 0 else None,

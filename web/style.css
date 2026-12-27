@@ -92,3 +92,33 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
 #lc-map svg text{stroke-width:var(--lc-map-label-stroke,1.2px)}#lc-map [data-map-corner="T5"] text{transform:translateY(20px)}#lc-map [data-map-corner="T8"] text{transform:translate(-24px,12px)}#lc-map [data-map-corner="T12"] text{transform:translateY(20px)}#lc-map [data-map-corner="T13"] text{transform:translateX(-22px)}
 
 #lc-map .map-corner text{stroke-width:var(--lc-map-label-stroke,1.2px)}
+
+/* Spotter uses the Live worksheet shell and its existing panel controls. */
+#tab-spotter .spotter-body{min-height:0;overflow:auto}
+#tab-spotter .spotter-clock{margin-left:auto;font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#tab-spotter .spotter-strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:0;border-block:1px solid var(--line)}
+#tab-spotter .spotter-strip div{min-width:0;padding:6px 10px;border-right:1px solid var(--line)}
+#tab-spotter .spotter-strip div:last-child{border-right:0}
+#tab-spotter .spotter-strip dt{font-size:11px;color:var(--muted)}
+#tab-spotter .spotter-strip dd{margin:2px 0 0;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+#tab-spotter .spotter-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:1px;background:var(--line)}
+#tab-spotter .spotter-mini{grid-template-columns:repeat(3,minmax(0,1fr));margin:6px 0 8px}
+#tab-spotter .spotter-fuel-total{font-variant-numeric:tabular-nums;margin:5px 0}
+#tab-spotter .spotter-fuel-total strong{font-size:22px;margin-right:5px}
+#tab-spotter .spotter-fuel-total span{color:var(--muted)}
+#tab-spotter meter{display:block;width:100%;height:9px}
+#tab-spotter .live-check{display:inline-flex;align-items:center;gap:4px;margin:0}
+#tab-spotter .spotter-inputs{display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin:8px 0}
+#tab-spotter .spotter-inputs label{margin:0}
+#tab-spotter .spotter-inputs input{width:112px}
+#tab-spotter details{margin:7px 0}
+#tab-spotter canvas{display:block;width:100%;cursor:crosshair;touch-action:none}
+#tab-spotter .spotter-projection{border-top:1px solid var(--line);margin-top:10px;padding-top:9px}
+#tab-spotter .spotter-table{margin-bottom:7px;font-variant-numeric:tabular-nums}
+#tab-spotter .spotter-table :is(td,th):first-child{text-align:left}
+#tab-spotter .spotter-table :is(td,th):last-child{text-align:right}
+#tab-spotter [data-low="true"]{color:var(--danger)}
+@media(max-width:700px){
+  #tab-spotter .spotter-grid{grid-template-columns:minmax(0,1fr)}
+  #tab-spotter .spotter-strip:not(.spotter-mini){grid-template-columns:repeat(3,minmax(0,1fr))}
+}
