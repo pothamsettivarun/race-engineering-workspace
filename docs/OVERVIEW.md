@@ -8,7 +8,7 @@ This reference follows the application on `main`. It covers the data behind each
 | --- | --- | --- |
 | [1. Worksheets and workflows](#section-1) | [10. Circuit calibration](#section-10) | [19. Workstation controls](#section-19) |
 | [2. Live timing and telemetry](#section-2) | [11. Lap comparison](#section-11) | [20. Reports and storage](#section-20) |
-| [3. Fuel management](#section-3) | [12. Pace and lap quality](#section-12) | [21. Case studies](#section-21) |
+| [3. Fuel management](#section-3) | [12. Pace and lap quality](#section-12) | [21. Indianapolis case study](#section-21) |
 | [4. Race strategy](#section-4) | [13. Conditions](#section-13) | [22. Architecture](#section-22) |
 | [5. Remote pit control](#section-5) | [14. Setup inspection](#section-14) | [23. Limitations and plans](#section-23) |
 | [6. Journal and recovery](#section-6) | [15. Compare Stints](#section-15) | [24. Verification](#section-24) |
@@ -2179,9 +2179,7 @@ The workspace runs locally. A cloud-synced project folder may replicate recordin
 
 <a id="section-21"></a>
 
-## 21. Real-world examples of what Stint has already demonstrated
-
-### Indianapolis 8 Hour — Corvette GT3
+## 21. Indianapolis 8 Hour case study
 
 The included engineering case study documents six setup configurations.
 
@@ -2224,12 +2222,6 @@ Both roll stiffness and rear compression changed in V1. This lap pair cannot iso
 ![Stint comparing lap 7 on the baseline and V1 at matched track temperature and similar starting fuel](media/indy-matched.png)
 
 [Indianapolis engineering case study](../examples/indy-8-hour/README.md)
-
----
-
-### Summit Point and the Ford Escort
-
-The [Capitol Offense case study](../examples/live-pitwall/README.md) describes a separate timing and refueling board for the #333 Ford Escort at the 24 Hours of Lemons. Its worked example shows how consumption uncertainty changes the call for a crew preparing to refuel. Race Monitor and manual lap entry belong to that project.
 
 [Back to contents](#stint-application-overview)
 

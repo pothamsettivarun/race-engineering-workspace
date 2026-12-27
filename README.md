@@ -8,8 +8,6 @@
 
 **[v0.6 roadmap](docs/ROADMAP.md)** · The first reliability milestone fixes moving pit targets, accounts for missed stops, and checks each planned fuel and tire request against the current race plan. The new live behavior is verified with simulated feeds. [See what still needs a simulator](docs/ROADMAP.md#simulator-acceptance).
 
-This repository also includes two worked examples, [my Indianapolis 8 Hour setup program](examples/indy-8-hour/README.md) and [a separate Live Pitwall for the 24 Hours of Lemons](examples/live-pitwall/README.md).
-
 ## Indianapolis 8 Hour setup development
 
 I used the workstation to compare a baseline and five setup revisions for the Corvette Z06 GT3.R at Indianapolis Road Course. The best recorded lap went from **1:25.400 to 1:23.267**, with changes in temperature and fuel across the development sessions. In a closer comparison at **43.89 °C** track temperature and within **0.012 L** of starting fuel, v1 was **0.533 s** quicker than the baseline.
@@ -31,13 +29,7 @@ Stint has [ten worksheets](docs/OVERVIEW.md#section-1). The links below open the
 | Did the setup help? | Review [Stint](docs/OVERVIEW.md#section-12) and [Conditions](docs/OVERVIEW.md#section-13), inspect the recorded [Setup](docs/OVERVIEW.md#section-14), then [Compare Stints](docs/OVERVIEW.md#section-15) with the differences in fuel, environment and lap quality visible. |
 | What should we test next? | [Engineer](docs/OVERVIEW.md#section-16) produces local findings. Optional [AI investigations](docs/OVERVIEW.md#section-17) can use selected evidence and references from the [Library](docs/OVERVIEW.md#section-18). |
 
-For a walkthrough from the first practice run to the debrief, follow [a complete engineering session](docs/OVERVIEW.md#section-25). The reference also covers [controls](docs/OVERVIEW.md#section-19), [reports and storage](docs/OVERVIEW.md#section-20), [case studies](docs/OVERVIEW.md#section-21), [architecture](docs/OVERVIEW.md#section-22), [limitations](docs/OVERVIEW.md#section-23) and [verification](docs/OVERVIEW.md#section-24).
-
-## Live Pitwall at Summit Point
-
-At Capitol Offense, I fueled the #333 Ford Escort, timed stops, and forecast pit windows. The browser-based pitwall tracks refills and lap conditions, forecasts a stop from a fuel reserve, and supports manual timing when the feed drops out.
-
-[See the demo and a worked pit-window example](examples/live-pitwall/README.md).
+For a walkthrough from the first practice run to the debrief, follow [a complete engineering session](docs/OVERVIEW.md#section-25). The reference also covers [controls](docs/OVERVIEW.md#section-19), [reports and storage](docs/OVERVIEW.md#section-20), [the Indianapolis case study](docs/OVERVIEW.md#section-21), [architecture](docs/OVERVIEW.md#section-22), [limitations](docs/OVERVIEW.md#section-23) and [verification](docs/OVERVIEW.md#section-24).
 
 ## Run the workstation
 
