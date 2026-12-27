@@ -1,102 +1,174 @@
-# Race Engineering Workspace
+# Stint
 
-[![Tests](https://github.com/pothamsettivarun/race-engineering-workspace/actions/workflows/tests.yml/badge.svg)](https://github.com/pothamsettivarun/race-engineering-workspace/actions/workflows/tests.yml)
+**A race engineering workstation for iRacing.** Follow a multiclass race, call fuel stops with a teammate and compare driving lines after the session. Stint runs locally and opens in your browser.
 
-**Stint** is my local iRacing workstation for endurance racing and setup development. During a race I can follow the field, estimate how far the fuel will go and plan the next stop. After a run I can open the original recording, find the corners that account for a lap-time change and check how fuel, weather and setup differed.
-
-**[Full application overview · 25 sections](docs/OVERVIEW.md)** &nbsp;·&nbsp; [Install Stint](#run-the-workstation) &nbsp;·&nbsp; [Driver and engineer guide](docs/GUIDE.md) &nbsp;·&nbsp; [Simulator validation](REMOTE_ACCEPTANCE.md)
-
-**[v0.6 roadmap](docs/ROADMAP.md)** · The first reliability milestone fixes moving pit targets, accounts for missed stops, and checks each planned fuel and tire request against the current race plan. The new live behavior is verified with simulated feeds. [See what still needs a simulator](docs/ROADMAP.md#simulator-acceptance).
-
-## Indianapolis 8 Hour setup development
-
-I used the workstation to compare a baseline and five setup revisions for the Corvette Z06 GT3.R at Indianapolis Road Course. The best recorded lap went from **1:25.400 to 1:23.267**, with changes in temperature and fuel across the development sessions. In a closer comparison at **43.89 °C** track temperature and within **0.012 L** of starting fuel, v1 was **0.533 s** quicker than the baseline.
+[Get started](#get-started) · [Try the Indy data](#try-the-indy-data) · [Driver guide](docs/GUIDE.md) · [Full overview · 25 sections](docs/OVERVIEW.md) · [Roadmap](docs/ROADMAP.md)
 
 <p align="center">
-  <a href="docs/media/indy-gps-map.png"><img src="docs/media/indy-gps-map.png" width="400" alt="Indianapolis Road Course GPS map over aerial imagery with all 14 corners labeled and Turn 11 selected"></a>
-  <a href="docs/media/indy-turn-11.png"><img src="docs/media/indy-turn-11.png" width="378" alt="Turn 11 driving lines with blue v5 and white baseline markers at the same lap distance and a five-meter scale"></a>
+  <a href="docs/media/indy-gps-map.png"><img src="docs/media/indy-gps-map.png" width="400" alt="GPS map of Indianapolis Road Course with 14 numbered turns and Turn 11 highlighted"></a>
+  <a href="docs/media/indy-turn-11.png"><img src="docs/media/indy-turn-11.png" width="378" alt="Two recorded driving lines through Turn 11 with a five-meter scale, blue for v5 and white for the baseline"></a>
 </p>
 
-**Turn 11** · At 68% of the lap, the two recorded positions are **2.73 m apart**. The blue line is v5 lap 28 and the white line is baseline lap 10. Across the Turn 11 segment, v5 was **0.110 s quicker**. The aerial photo gives context and can differ from the simulator surface.
+**Indianapolis · Turn 11**<br>
+The blue line is lap 28 on setup v5. The white line is baseline lap 10. At 68% lap distance, the Corvette’s recorded positions are **2.73 m apart**. The blue lap was **0.110 s quicker** through this corner.
 
-[Open the full telemetry worksheet at Turn 4](docs/media/indy-best-lap.png) · [Explore the Indianapolis case study and measured data](examples/indy-8-hour/README.md)
+<sub>GPS from the two iRacing recordings. [USGS and USDA aerial imagery](https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer) shows the real circuit. Its pavement and curbs can differ from the simulator.</sub>
 
-*Aerial imagery from [USGS, USDA and The National Map](https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer).*
+## Can we stay out another lap?
 
-## Work through a race weekend
+> **Pit this lap · Lap 14** &nbsp; Add 32 L · Keep tires · 2.0 L on arrival
 
-Stint has [ten worksheets](docs/OVERVIEW.md#section-1). The links below open the corresponding parts of the full reference.
+This call comes from Stint’s live pitwall running a simulated 30-lap race.
 
-| Question | Where to look |
-| --- | --- |
-| Who’s ahead, and how fast are they going? | [Live](docs/OVERVIEW.md#section-2) shows multiclass timing, track position, lap history and player telemetry. [Spotter](docs/OVERVIEW.md#section-7) follows a spectated car. Its optional HUD fuel reader is experimental. |
-| Can we make one more lap? | [Fuel](docs/OVERVIEW.md#section-3) estimates range after a reserve. [Strategy](docs/OVERVIEW.md#section-4) compares stops, service times and driver schedules. Commit a plan to hold its lap targets fixed and review any missed stop. |
-| Can a teammate run the pitwall? | [Remote access](docs/OVERVIEW.md#section-5) gives a private viewer or engineer access. The driver arms pit control locally. The [journal](docs/OVERVIEW.md#section-6) records events, coverage gaps and command outcomes. |
-| Where did the lap time change? | [Import an IBT](docs/OVERVIEW.md#section-8), inspect [Telemetry](docs/OVERVIEW.md#section-9) and use [Lap comparison](docs/OVERVIEW.md#section-11) to reconcile the lap delta against [calibrated corners or distance segments](docs/OVERVIEW.md#section-10). |
-| Did the setup help? | Review [Stint](docs/OVERVIEW.md#section-12) and [Conditions](docs/OVERVIEW.md#section-13), inspect the recorded [Setup](docs/OVERVIEW.md#section-14), then [Compare Stints](docs/OVERVIEW.md#section-15) with the differences in fuel, environment and lap quality visible. |
-| What should we test next? | [Engineer](docs/OVERVIEW.md#section-16) produces local findings. Optional [AI investigations](docs/OVERVIEW.md#section-17) can use selected evidence and references from the [Library](docs/OVERVIEW.md#section-18). |
+![Stint Live during a simulated 12-car race, with the lap 14 pit call, running order, car positions, fuel calculations and driver inputs](docs/media/indy-live-pitwall.png)
 
-For a walkthrough from the first practice run to the debrief, follow [a complete engineering session](docs/OVERVIEW.md#section-25). The reference also covers [controls](docs/OVERVIEW.md#section-19), [reports and storage](docs/OVERVIEW.md#section-20), [the Indianapolis case study](docs/OVERVIEW.md#section-21), [architecture](docs/OVERVIEW.md#section-22), [limitations](docs/OVERVIEW.md#section-23) and [verification](docs/OVERVIEW.md#section-24).
+**Why now?** The car has 2.86 L left and burns 2.00 L per lap. Set aside one lap of fuel and only 0.86 L remains. That buys 0.43 laps, just enough to finish lap 14.
 
-## Run the workstation
+**Why 32 L?** After the stop, 16 laps remain. At 2.00 L per lap, adding 32 L gets the car to the flag with its reserve intact.
 
-Install Python 3.11 or newer. On Windows, clone the repo and double-click **Start Stint.cmd**, or run these PowerShell commands.
+In **Live**, select a car to see its position, lap times and pit visits. **Spotter** follows the car you’re watching. In **Strategy**, compare pit loss, service times and driver availability. Commit a plan and Stint holds the stop lap, flagging a missed stop for review.
 
-```powershell
+A [teammate on a second PC](docs/GUIDE.md#private-remote-pitwall-and-pit-selections) can follow the race privately over Tailscale. The driver arms pit control locally. An engineer can then review and apply next-stop selections, which Stint checks against simulator readback.
+
+## Where did the lap time go?
+
+For the [Indianapolis 8 Hour](examples/indy-8-hour/README.md), I tested a baseline and five setup revisions on the Chevrolet Corvette Z06 GT3.R. The best lap went from **1:25.400** to **1:23.267**. In **Lap comparison**, selecting a corner zooms all five traces to the same stretch of road.
+
+![Turn 4 selected in Lap comparison, showing speed, throttle, brake, steering and elapsed-time delta beside the GPS map and driving lines](docs/media/indy-best-lap.png)
+
+**Turn 4 was the biggest gain at 0.224 s.** The red brake trace peaks lower on v5, and the car carries an extra 10.4 km/h through the slowest point. [Turns 9 and 13](examples/indy-8-hour/best-lap-segments.csv) account for another 0.421 s together.
+
+| Turn 4 | Baseline | v5 |
+| --- | ---: | ---: |
+| Peak brake | 47.2% | 26.7% |
+| Min speed | 106.0 km/h | 116.4 km/h |
+| Elapsed time | 5.085 s | 4.861 s |
+
+**Did the setup help?** The track was cooler on v5 and the fuel loads differed. For a [closer match](docs/media/indy-matched.png), I compared lap 7 from the baseline and v1 runs. The track was 43.89 °C on both laps, and starting fuel differed by less than 0.012 L. The v1 lap was **0.533 s faster**. Two settings changed together, so it would take another test to isolate either one.
+
+### Try the Indy data
+
+[Download and extract the repository](https://github.com/pothamsettivarun/race-engineering-workspace/archive/refs/heads/main.zip). From the project folder, run this with Python 3.11 or newer. The sample uses the Python standard library and works without iRacing.
+
+```sh
+python examples/indy-8-hour/summarize.py
+```
+
+The script summarizes [140 lap records](examples/indy-8-hour/setup-laps.csv) and checks that all the segments add up to the full lap difference. A negative delta means v5 was faster.
+
+```text
+Segment total (v5 minus baseline): -2.133 s
+T4: -0.224 s
+T9: -0.216 s
+T13: -0.205 s
+```
+
+## Get started
+
+1. Install **Python 3.11+** with Python on your PATH. [Download Stint](https://github.com/pothamsettivarun/race-engineering-workspace/archive/refs/heads/main.zip) and extract the ZIP.
+2. On Windows, double-click **Start Stint.cmd**. The launcher installs missing packages and opens [Stint](http://127.0.0.1:8765). Keep the terminal open while you work.
+
+Live timing and pit commands need iRacing on Windows. You can analyze a completed `.ibt` recording without a running simulator.
+
+<details>
+<summary>Install in a virtual environment with Git</summary>
+
+```sh
 git clone https://github.com/pothamsettivarun/race-engineering-workspace.git
 cd race-engineering-workspace
+```
+
+**Windows PowerShell**
+
+```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe server.py --open
 ```
 
-On macOS or Linux, use `python3` to create the environment and `.venv/bin/python` for the last two commands. Stint opens at [localhost:8765](http://127.0.0.1:8765). Import a completed iRacing `.ibt` under **Import telemetry**, or open **Live** with iRacing running on Windows. Follow the [driver and engineer guide](docs/GUIDE.md) for telemetry logging, race strategy, and private remote access.
+**macOS or Linux for recorded sessions**
 
-### Try it without a simulator
-
-Run `python examples/indy-8-hour/summarize.py` to reproduce the published Indianapolis results from the included CSV files. For the interactive worksheets, import your own completed recording. The repository excludes private recordings, setups and workspace data. Live SDK collection and pit commands require iRacing on Windows.
-
-## How it works
-
-```mermaid
-flowchart LR
-    SDK["iRacing SDK"] --> Live["Live collector"]
-    Live --> Spotter["Spectator timing"]
-    Live --> Strategy["Fuel and strategy"]
-    Live --> Journal["Race journal"]
-    Live -->|"Server-sent events"| Browser["Local pitwall"]
-    IBT["Original IBT recordings"] --> Parser["Bounds-checked binary parser"]
-    Parser --> Compare["Distance-aligned lap comparison"]
-    Compare --> Browser
-    Parser --> Analysis["Stint, conditions and setup"]
-    Analysis --> Browser
-    Analysis --> Brief["Local engineering brief"]
-    Brief --> Browser
-    Engineer["Remote engineer"] --> Serve["Private Tailscale Serve"]
-    Serve --> Gateway["Loopback gateway"]
-    Gateway --> Control["Locally armed pit control"]
-    Control --> SDK
-    Live -->|"Telemetry readback"| Control
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python server.py --open
 ```
 
-- **Trace measurements to the original.** Stint identifies recordings by SHA-256. Lap comparisons use native samples and reject invalid gaps or backward progress. Reduced charts can hide brief peaks, so check the underlying measurements for short events.
-- **Share live updates efficiently.** The local and remote pitwalls receive a full snapshot at least every 15 messages. In between, each update refers directly to a full snapshot so an omitted update cannot corrupt the next one.
-- **Keep the live state bounded.** In-memory traces and event buffers have fixed limits. A local journal and atomic checkpoints support session recovery and mark coverage gaps after a restart.
-- **Confirm commands against observed state.** Pit changes require a current driver, fresh data, and local authorization. Later SDK observations distinguish confirmed, partial, and unconfirmed results. Driver and session changes disarm control.
+Stop the server with Ctrl+C.
 
-Python and NumPy handle analysis and strategy. A local Python HTTP server serves a vanilla JavaScript interface with SVG and Canvas charts.
+</details>
 
-Workspace state and recordings are stored under `data/`, which Git ignores. The engineering worksheet can optionally use Codex or the OpenAI API with selected run evidence and library excerpts. See the [data-flow guide](docs/GUIDE.md#ai-and-your-engineering-library) and [source provenance](SOURCES.md).
+### Your first session
 
-## Verification
+1. **On track** · Open **Live** on the racing PC. For a recording, press **Alt+L** in iRacing, drive an outlap and several timed laps, then press **Alt+L** again. Let the file finish writing.
+2. **After the run** · Choose **Import telemetry** and open the completed `.ibt`. In **Stint**, exclude laps affected by traffic. Pick two laps in **Telemetry** or open **Lap comparison** for separate recordings of the same layout.
+3. **Before the next run** · Check fuel and **Conditions**, inspect the saved garage values in **Setup**, then use **Compare Stints** to review pace and consistency. Record driver feedback and a test objective in **Engineer**. The **Library** holds your reference material.
+
+### What stays on your PC
+
+Back up `data/` to keep your recordings, race journals, notes and saved answers. Git ignores that folder. The Indianapolis example shares CSVs and screenshots. Import your own recordings for interactive analysis.
+
+Local findings work offline. Loading an aerial photo sends the circuit bounds to the imagery service.
+
+With [optional AI investigations](docs/GUIDE.md#ai-and-your-engineering-library), you can select a corner and ask, *“Did I trade exit speed for that higher minimum speed?”* Stint saves the answer and the evidence it used. The investigation can send selected run data, numerical samples and library excerpts to OpenAI. The original `.ibt` stays local.
+
+## Development and verification
+
+[![Windows and Linux tests](https://github.com/pothamsettivarun/race-engineering-workspace/actions/workflows/tests.yml/badge.svg)](https://github.com/pothamsettivarun/race-engineering-workspace/actions/workflows/tests.yml)
+
+**v0.6 is in development.** A [two-PC Practice test](REMOTE_ACCEPTANCE.md) confirmed a 50 L fuel request and both left-side tire selections. The [simulator checklist](docs/ROADMAP.md#simulator-acceptance) covers the latest strategy changes, Race Auto Fuel and experimental HUD fuel capture.
+
+Stint uses Python and NumPy for calculations and JavaScript, SVG and Canvas for the interface. Follow the [live collector](live.py) into [race strategy](live_strategy.py), or the [IBT reader](telemetry.py) into [distance-aligned lap comparison](lap_comparison.py).
+
+[Architecture](docs/OVERVIEW.md#section-22) · [Source credits](SOURCES.md) · [Backlog](FUTURE.md)
+
+<details>
+<summary>Run the software checks and contribute</summary>
+
+Use synthetic fixtures for regression tests, keep private recordings out of commits and update the [guide](docs/GUIDE.md) and [overview](docs/OVERVIEW.md) when behavior changes.
 
 ```sh
 python -m unittest discover -s tests -v
 python examples/indy-8-hour/summarize.py
 ```
 
-A [two-PC iRacing test](REMOTE_ACCEPTANCE.md) confirmed remote fuel and tire selections in Practice. Race-mode Auto Fuel and live HUD capture still need simulator verification. The [verification guide](docs/OVERVIEW.md#section-24) separates those checks from the automated tests, simulated eight-hour runs and 64-car workload.
+</details>
 
-## Documentation
+<details>
+<summary><strong>Browse all 25 sections of the application overview</strong></summary>
 
-The [full overview](docs/OVERVIEW.md) describes the features on `main`. The [operator guide](docs/GUIDE.md) explains how to use them. The [backlog](FUTURE.md) tracks future work. When a milestone changes a workflow, calculation, limit or acceptance result, update the corresponding overview section and guide in the same change. Keep this page focused on the workflows someone can use today.
+**Race operations**
+
+1. [Worksheets and workflows](docs/OVERVIEW.md#section-1)
+2. [Live timing and telemetry](docs/OVERVIEW.md#section-2)
+3. [Fuel management](docs/OVERVIEW.md#section-3)
+4. [Race strategy](docs/OVERVIEW.md#section-4)
+5. [Remote pit control](docs/OVERVIEW.md#section-5)
+6. [Race journal and recovery](docs/OVERVIEW.md#section-6)
+7. [Spotter](docs/OVERVIEW.md#section-7)
+
+**Recordings and setup development**
+
+8. [Recording import](docs/OVERVIEW.md#section-8)
+9. [Telemetry charts](docs/OVERVIEW.md#section-9)
+10. [Circuit maps and calibration](docs/OVERVIEW.md#section-10)
+11. [Lap comparison and GPS driving lines](docs/OVERVIEW.md#section-11)
+12. [Pace and lap quality](docs/OVERVIEW.md#section-12)
+13. [Conditions](docs/OVERVIEW.md#section-13)
+14. [Setup inspection](docs/OVERVIEW.md#section-14)
+15. [Compare Stints](docs/OVERVIEW.md#section-15)
+
+**Engineering and workspace**
+
+16. [Local findings](docs/OVERVIEW.md#section-16)
+17. [AI investigations](docs/OVERVIEW.md#section-17)
+18. [Engineering library](docs/OVERVIEW.md#section-18)
+19. [Workstation controls](docs/OVERVIEW.md#section-19)
+20. [Reports and storage](docs/OVERVIEW.md#section-20)
+21. [Indianapolis case study](docs/OVERVIEW.md#section-21)
+22. [System architecture](docs/OVERVIEW.md#section-22)
+23. [Limitations and plans](docs/OVERVIEW.md#section-23)
+24. [Validation and testing](docs/OVERVIEW.md#section-24)
+25. [Complete engineering session](docs/OVERVIEW.md#section-25)
+
+</details>
