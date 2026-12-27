@@ -8,6 +8,8 @@ import math
 import re
 from collections import OrderedDict, deque
 
+import live_plan
+
 
 class PitError(ValueError):
     def __init__(self, message, status=409):
@@ -74,12 +76,14 @@ class PitControl:
 
     def _blocked(self, *, allow_stall=False):
         l, s, p = self.live, self.live.state['session'], self.live.state['player']
+        if l.replay_frame: return 'Pit control is unavailable during replay.'
         if not s.get('id') or l.last_received is None: return 'Waiting for a live session.'
         if l.clock()-l.last_received > 2 or l.error: return 'Fresh simulator data is required.'
         if s.get('replay'): return 'Pit control is unavailable during replay.'
         if p.get('IsOnTrack') is not True: return 'The driver must be in the car.'
         if p.get('PitstopActive') is not False: return 'Pit service is active or its status is unavailable.'
-        if not allow_stall and p.get('PlayerCarInPitStall') is True: return 'Leave the pit stall before applying next-stop selections.'
+        if not allow_stall and p.get('PlayerCarInPitStall') is not False:
+            return 'Verify that the car is outside the pit stall before applying next-stop selections.'
         if not s.get('driver_id') or s.get('player_car_idx') is None: return 'The active driver is unavailable.'
         if self._actual()['flags'] is None: return 'Pit-selection telemetry is unavailable.'
         if not callable(getattr(l.source, 'pit_command', None)): return 'This connection does not support pit commands.'
@@ -105,6 +109,7 @@ class PitControl:
                         str(s.get('session_type','')).casefold()=='race' and actual['auto_fuel_available'] is True and
                         actual['auto_fuel'] is not None and callable(getattr(self.live.source, 'auto_fuel_command', None))),
                     'auto_fuel_note': 'Auto Fuel requires a race session and fuel data from iRacing.',
+                    'margin_to_verify': (self.live.record or {}).get('margin_to_verify'),
                     'private_confirmation_supported': callable(getattr(self.live.source, 'private_confirmation', None)) and bool(re.fullmatch(r'\d{1,4}', s.get('car_number', ''))),
                     'pending': self.pending['id'] if self.pending else None,
                     'commands': [self._public(c) for c in list(self.commands.values())[-12:]]}
@@ -133,6 +138,19 @@ class PitControl:
             self.live._journal('pit_authority', {'enabled': False, 'engineer': self.engineer, 'actor': actor, 'reason': reason})
         self.enabled, self.engineer = False, None
         self.engineer_name = None
+
+    def _check_plan(self, reference, requested):
+        if reference is None: return
+        current = self.live._forecast('connected').get('decision')
+        expected = live_plan.binding(current)
+        if (not expected or not isinstance(reference, dict) or reference != expected
+                or any(type(reference[k]) is not type(v) for k, v in expected.items())):
+            raise PitError('The committed stop changed or is unavailable. Reload the stop or start a manual draft.')
+        amount = expected['fuel_litres']
+        if (requested['fuel_litres'] != amount or requested.get('fuel_enabled', bool(amount)) != bool(amount)
+                or requested.get('auto_fuel', self._actual()['auto_fuel']) is True
+                or any(selected != expected['tires'] for selected in requested['tires'].values())):
+            raise PitError('Fuel or tires differ from the committed stop. Review a manual draft to change them.')
 
     def submit(self, body, actor, *, local=False, actor_name=None):
         if not isinstance(body, dict): raise PitError('Pit selections must be an object.', 400)
@@ -193,11 +211,12 @@ class PitControl:
                 if compound != support['actual']['tire_compound'] and not all(tires.values()):
                     raise PitError('Changing compound requires selecting all four tires.', 400)
                 requested['tire_compound'] = compound
+            self._check_plan(body.get('plan_stop'), requested)
             name = actor_name or (self.engineer_name if actor == self.engineer else actor)
             unverified = ['auto_fuel_margin_laps'] if requested.get('auto_fuel') and 'auto_fuel_margin_laps' in requested else []
             command = {'id': command_id, 'actor': actor, 'actor_name': name, 'status': 'pending', 'message': 'Waiting for the collector.',
                        'session_id': s['id'], 'driver_id': s['driver_id'], 'requested': requested,
-                       'unverified_fields': unverified,
+                       'unverified_fields': unverified, 'plan_stop': copy.deepcopy(body.get('plan_stop')),
                        'session_time': self.live.last_time, 'actual': support['actual'], 'confirmed_fields': [],
                        '_digest': digest, '_expires': self.live.clock()+2, '_binding': self._binding(),
                        '_revision': self.revision, '_sent_sequence': None, '_failure': None}
@@ -306,19 +325,30 @@ class PitControl:
                 return
             if c['_revision'] != self.revision: self._finish('failed', 'Simulator selections changed before dispatch.'); return
             if not self.enabled: self._finish('failed', 'Pit control was disabled.'); return
+            try:
+                self._check_plan(c['plan_stop'], c['requested'])
+            except PitError as exc:
+                self._finish('failed', str(exc))
+                return
             c['_sent_sequence'] = self.live.sequence
             c['message'] = 'Sent; waiting for simulator telemetry.'
             req = c['requested']
             operations = [('tc',req['tire_compound'])] if 'tire_compound' in req and req['tire_compound'] != c['actual']['tire_compound'] else []
             operations += [(corner, value) for corner,value in req.get('pressures_kpa',{}).items()
                            if abs(value-c['actual']['pressures_kpa'][corner]) > .6]
-            operations += [('clear_tires', 0)] + [(corner, 0) for corner, selected in req['tires'].items() if selected]
+            # Pressure and compound changes may select a tire as a side effect.
+            # A fuel or repair edit alone must never touch tire selections.
+            if operations or req['tires'] != c['actual']['tires']:
+                operations += [('clear_tires', 0)] + [(corner, 0) for corner, selected in req['tires'].items() if selected]
             fuel = req['fuel_litres']
             if fuel is not None and not req.get('auto_fuel'):
-                if fuel: operations.append(('fuel', fuel))
-                if req.get('fuel_enabled', bool(fuel)) is False: operations.append(('clear_fuel', 0))
+                enabled = req.get('fuel_enabled', bool(fuel))
+                set_amount = fuel and (abs(fuel - c['actual']['fuel_litres']) >= .01
+                                       or (enabled and not c['actual']['fuel_enabled']))
+                if set_amount: operations.append(('fuel', fuel))
+                if not enabled and (set_amount or c['actual']['fuel_enabled']): operations.append(('clear_fuel', 0))
             for key, mode, clear in [('tear_off','ws','clear_ws'),('fast_repair','fr','clear_fr')]:
-                if key in req: operations.append((mode if req[key] else clear,0))
+                if key in req and req[key] != c['actual'][key]: operations.append((mode if req[key] else clear,0))
             try:
                 for mode, value in operations:
                     if self.live.clock() >= c['_expires']: raise RuntimeError('Request expired during dispatch.')
@@ -326,6 +356,10 @@ class PitControl:
                 if 'auto_fuel' in req and (req['auto_fuel'] != c['actual']['auto_fuel'] or req['auto_fuel'] and 'auto_fuel_margin_laps' in req):
                     if not self.live.source.auto_fuel_command(req['auto_fuel'], req.get('auto_fuel_margin_laps')):
                         raise RuntimeError('Auto Fuel macro delivery failed.')
+                    if not req['auto_fuel']:
+                        self.live.record.pop('margin_to_verify', None)
+                    elif 'auto_fuel_margin_laps' in req:
+                        self.live.record['margin_to_verify'] = req['auto_fuel_margin_laps']
                 if fuel == 0 and 'fuel_enabled' in req and c['actual']['fuel_litres'] > .01:
                     setter = getattr(self.live.source, 'zero_fuel_amount', None)
                     if not callable(setter) or not setter(c['actual']['fuel_litres']):raise RuntimeError('Zero fuel amount delivery failed.')

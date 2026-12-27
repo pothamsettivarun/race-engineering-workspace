@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
 from live import write_json
+from live_stream import SnapshotStream
 from pit_control import PitError
 
 DEFAULTS = {'enabled': False, 'origin': '', 'users': []}
@@ -264,13 +265,13 @@ class RemoteHandler(BaseHTTPRequestHandler):
             self.send_header('X-Accel-Buffering', 'no')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.end_headers(); self.connection.settimeout(2)
+            stream = SnapshotStream(parse_qs(urlparse(self.path).query).get('compact') == ['1'])
             while not g.live.stopped.is_set():
                 current = g.member(member['login'])
                 if not current or current['role'] != member['role'] or g.settings['origin'] != origin: break
                 g.touch(current)
-                snap = g.live.snapshot()
-                content = json.dumps(snap, ensure_ascii=False, allow_nan=False)
-                self.wfile.write(f'event: snapshot\ndata: {content}\n\n'.encode()); self.wfile.flush()
+                self.wfile.write(stream.encode(g.live.stream_snapshot()))
+                self.wfile.flush()
                 g.live.stopped.wait(.1)
         except (OSError, TimeoutError): pass
         finally:

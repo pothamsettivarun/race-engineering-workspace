@@ -14,7 +14,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from live_strategy import DEFAULT_PLAN, calculate, number, rejoin, validate_plan
-from live_fuel import empty_totals, add_lap, session_totals
+from live_fuel import empty_totals, add_lap, session_totals, timed_limit, finish_crossing
+import live_plan
+import live_timing
 from live_maps import backfill, get_map
 from pit_control import PitControl, PitError
 
@@ -185,6 +187,12 @@ class LiveService:
         self.disconnect_start = None
         self.io_error = None
         self.player_refueled = False
+        self.commitment = None
+        self.finish_crossing = None
+        self.driver_coverage_gap = False
+        self.uncovered_seconds = 0
+        self.replay_frame = None
+        self._stream_cache = None
         self.pit = PitControl(self)
 
     def start(self):
@@ -220,6 +228,7 @@ class LiveService:
         if self.record and self.disconnect_start is None:
             self.disconnect_start = self.last_time
             self.lap_reasons.add('discontinuity')
+            self.driver_coverage_gap = True
         if self.record and self.clock()-self.last_checkpoint >= 15: self._checkpoint()
 
     def _journal(self, kind, payload):
@@ -252,6 +261,10 @@ class LiveService:
         self.car_states.clear(); self.alert_conditions.clear()
         self.plan = copy.deepcopy(DEFAULT_PLAN)
         self.driver_times = {}; self.driver_time_last = None
+        self.driver_coverage_gap = session_time > 2
+        self.uncovered_seconds = max(0, session_time) if self.driver_coverage_gap else 0
+        self.commitment = self.finish_crossing = None
+        self.last_received = None
         self.current_driver = None; self.driver_start = session_time
         self.lap_anchor = None; self.lap_reasons = set()
         self.previous_incidents = None; self.previous_fuel = None
@@ -264,7 +277,7 @@ class LiveService:
         resumed = None
         if self.record is None and self.root.exists():
             # Only resume a matching, unfinished session with forward-moving simulator time.
-            for path in sorted(self.root.glob('*.json'), key=lambda p: p.stat().st_mtime, reverse=True)[:20]:
+            for path in sorted(self.root.glob('*.json'), key=lambda p: p.stat().st_mtime, reverse=True):
                 try:
                     old = json.loads(path.read_text(encoding='utf-8'))
                     if old.get('identity') == identity and old.get('status') == 'active' and old.get('last_session_time', math.inf) <= session_time:
@@ -273,6 +286,18 @@ class LiveService:
         self.record = resumed or {'id': uuid.uuid4().hex, 'identity': identity, 'started_at': datetime.now(timezone.utc).isoformat(), 'status': 'active', 'gaps': [], 'plan_revisions': 0}
         if resumed:
             self.plan = validate_plan(resumed.get('plan', {}))
+            self.commitment = copy.deepcopy(resumed.get('commitment'))
+            if not self.commitment:  # Older moving scenarios have no trustworthy original stop laps.
+                self.plan['active_scenario'] = None
+            self.driver_coverage_gap = True
+            prior = resumed.get('session') or {}
+            self.uncovered_seconds = prior.get('uncovered_seconds', 0) + max(0, session_time-resumed['last_session_time'])
+            self.current_driver = prior.get('driver_id')
+            self.driver_start = prior.get('driver_stint_start_seconds', session_time)
+            self.player_stint_start = resumed.get('fuel_stint_start', session_time)
+            self.finish_crossing = prior.get('finish_crossing')
+            self.lap_reasons.add('discontinuity')
+            if self.commitment: self.commitment['coverage_lost'] = True
             self.laps.extend(resumed.get('laps', [])); self.pits.extend(resumed.get('pits', []))
             self.fuel_totals = session_totals(self.laps, resumed.get('fuel_totals'))
             self.stints.extend(resumed.get('stints', [])); self.events.extend(resumed.get('alerts', []))
@@ -296,14 +321,44 @@ class LiveService:
                        str(weekend.get('TrackID')), weekend.get('TrackConfigName', ''))
         tick = v.get('SessionTick')
         if number(tick) is None: tick = session_time
+        replay_time = number(v.get('ReplaySessionTime'))
+        replay_num = number(v.get('ReplaySessionNum'))
+        historical = (v.get('IsOnTrack') is False and replay_num is not None and replay_num >= 0
+                      and replay_time is not None and (replay_num != current_num or replay_time < session_time-2))
+        replay = bool(v.get('IsReplayPlaying')) or historical
+        # Only a normal-speed spectator camera close to live time can contribute field timing.
+        live_camera = (v.get('IsOnTrack') is False and replay_num == current_num and replay_time is not None
+                       and abs(replay_time-session_time) <= 2 and v.get('ReplayPlaySpeed') == 1)
         with self.lock:
+            if replay and not live_camera:
+                # Keep replays outside the session lifecycle, even if the SDK rewinds its clock,
+                # changes session number, or reports a different driver on every seek.
+                if self.replay_frame is None:
+                    self._mark_disconnect()
+                    self.lap_reasons.add('replay')
+                    self.pit.observations.clear()
+                key = (fingerprint, tick, replay_time)
+                if not self.replay_frame or key != self.replay_frame['key']:
+                    self.sequence += 1
+                    self.replay_frame = {'key': key, 'received': now, 'elapsed_seconds': session_time,
+                                         'track': weekend.get('TrackDisplayName', 'Replay')}
+                    self.error = ''
+                self.pit.status()  # Immediately cancel pending selections without collecting replay data.
+                return
+            returning = self.replay_frame is not None
+            self.replay_frame = None
             new_session = self.last_fingerprint != fingerprint or (self.last_time is not None and session_time < self.last_time-.5)
             if new_session: self._new_session(fingerprint, session_time)
-            if self.last_tick == tick: return
+            if self.last_tick == tick and not returning: return
             if self.last_received is not None and now-self.last_received > 2:
                 self._mark_disconnect()
                 self._alert('stale', True, 'Live data became stale; predictions were suspended.')
-            if self.last_time is not None and session_time-self.last_time > .5: self.lap_reasons.add('discontinuity')
+            gap = (self.disconnect_start is not None or returning or
+                   (self.last_time is not None and (session_time < self.last_time or session_time-self.last_time > .5)))
+            if gap:
+                self.uncovered_seconds += max(0, session_time-self.last_time)
+                self.lap_reasons.add('discontinuity')
+                self.driver_coverage_gap = True
             if self.disconnect_start is not None:
                 self.record['gaps'].append({'from': self.disconnect_start, 'to': session_time, 'reason': 'connection gap'})
                 self.record['gaps'] = self.record['gaps'][-1000:]
@@ -316,15 +371,7 @@ class LiveService:
             own = next((d for d in entries if d.get('CarIdx') == player_idx), {})
             driver_id = str(own.get('UserID')) if own.get('UserID') is not None else None
             driver_name = own.get('UserName') or 'Unknown driver'
-            replay_time = number(v.get('ReplaySessionTime'))
-            replay_num = number(v.get('ReplaySessionNum'))
-            historical_replay = (v.get('IsOnTrack') is False and replay_num is not None and replay_num >= 0 and
-                                 replay_time is not None and (replay_num != current_num or replay_time < session_time-2))
-            replay = bool(v.get('IsReplayPlaying')) or historical_replay
-            # The spectator's live camera uses the replay player at normal speed.
-            live_camera = (replay_num == current_num and replay_time is not None and
-                           abs(replay_time-session_time) <= 2 and v.get('ReplayPlaySpeed') == 1)
-            spotter_replay = replay and not live_camera
+            spotter_replay = False
             capacity = number(driver_info.get('DriverCarFuelMaxLtr'))
             max_pct = number(driver_info.get('DriverCarMaxFuelPct'))
             if capacity is not None and max_pct is not None: capacity *= max_pct/100 if max_pct > 1 else max_pct
@@ -341,18 +388,25 @@ class LiveService:
                        'flags': v.get('SessionFlags'), 'flag_labels': [name for bit, name in FLAGS.items() if bit != 268435456 and (v.get('SessionFlags') or 0)&bit],
                        'fuel_capacity_litres': capacity, 'electric': bool(driver_info.get('DriverCarIsElectric')),
                        'team_racing': bool(weekend.get('TeamRacing'))}
-            significant = new_session
-            if driver_id != self.current_driver:
+            significant = new_session or gap
+            driver_changed = driver_id != self.current_driver
+            if driver_changed:
                 if self.current_driver is not None:
                     self._event('driver-change', f'Driver changed to {driver_name}.')
                     self._journal('driver_change', {'from_driver': self.current_driver, 'to_driver': driver_id})
                     significant = True
                 self.current_driver = driver_id; self.driver_start = session_time
-            if self.driver_time_last is not None and not replay and bool(v.get('IsOnTrack')) and not v.get('OnPitRoad'):
+            if self.driver_time_last is not None and not gap:
                 dt = session_time-self.driver_time_last
-                if 0 <= dt <= .5 and driver_id: self.driver_times[driver_id] = self.driver_times.get(driver_id, 0)+dt
+                if replay or not driver_id or v.get('IsOnTrack') is None or v.get('OnPitRoad') is None:
+                    self.driver_coverage_gap = True
+                    self.uncovered_seconds += max(0, dt)
+                elif not driver_changed and v.get('IsOnTrack') is True and v.get('OnPitRoad') is False and 0 <= dt <= .5:
+                    self.driver_times[driver_id] = self.driver_times.get(driver_id, 0)+dt
             self.driver_time_last = session_time
             session['driver_stint_start_seconds'] = self.driver_start
+            session['driver_coverage_gap'] = self.driver_coverage_gap
+            session['uncovered_seconds'] = self.uncovered_seconds
             session['stint_seconds'] = session_time-self.player_stint_start
             player = {k: v.get(k) for k in PLAYER_CHANNELS}
             incidents = number(v.get('PlayerCarMyIncidentCount'))
@@ -362,7 +416,8 @@ class LiveService:
             if v.get('OnPitRoad'): self.lap_reasons.add('pit lane')
             if any(v.get(k) is None for k in ('OnPitRoad', 'PlayerTrackSurface', 'PlayerCarMyIncidentCount', 'SessionFlags')):
                 self.lap_reasons.add('eligibility channels unavailable')
-            if v.get('PlayerTrackSurface') == 0: self.lap_reasons.add('off track')
+            if (number(v.get('PlayerTrackSurface')) or 0) <= 0: self.lap_reasons.add('off track')
+            if v.get('IsOnTrack') is not True: self.lap_reasons.add('driver not in car')
             if replay: self.lap_reasons.add('replay')
             if (v.get('SessionFlags') or 0)&(8|16|256|16384|32768): self.lap_reasons.add('caution or red flag')
             fuel = number(v.get('FuelLevel'))
@@ -387,16 +442,25 @@ class LiveService:
                 pit = arr('CarIdxOnPitRoad', idx)
                 last_lap = number(arr('CarIdxLastLapTime', idx))
                 if last_lap is not None and last_lap <= 0: last_lap = None
+                if old and old.get('number') != d.get('CarNumber'):
+                    old = None
                 if not old:
-                    old = {'completed': completed, 'on_pit_road': pit, 'pit_start': session_time if pit else None,
+                    old = {'completed': completed, 'number': d.get('CarNumber'),
+                           'reported_time': last_lap, 'driver': d.get('UserID'), 'on_pit_road': pit, 'pit_start': session_time if pit else None,
                            'observed_pits': 0, 'pace': deque(maxlen=5), 'laps': deque(maxlen=20)}
                     self.car_states[idx] = old
-                elif not spotter_replay:
-                    if completed is not None and old['completed'] is not None and completed > old['completed']:
-                        lap = {'car_idx': idx, 'number': d.get('CarNumber', str(idx)), 'lap': int(completed), 'time': last_lap, 'session_time': session_time}
-                        old['laps'].append(lap); self._journal('car_lap', lap)
-                        if last_lap and not pit and surface is not None and surface >= 0: old['pace'].append(last_lap)
-                        significant = True
+                else:
+                    changed_driver = old['driver'] != d.get('UserID')
+                    old['driver'] = d.get('UserID')
+                    interruptions = gap or changed_driver or old.get('sequence') != self.sequence-1
+                    valid = (pit is False and surface == 3 and progress is not None
+                             and v.get('SessionFlags') is not None and not v['SessionFlags'] & (8|16|256|16384|32768))
+                    laps = live_timing.advance(old, idx, d.get('CarNumber', str(idx)), completed,
+                                               last_lap, session_time, valid=valid, gap=interruptions)
+                    for lap in laps:
+                        self._journal('car_lap', lap)
+                    if laps: significant = True
+                    if interruptions and old['pit_start'] is not None: old['partial_pit'] = True
                     if pit and old['on_pit_road'] is False:
                         old['pit_start'] = session_time; old['partial_pit'] = False
                     if pit is False and old['on_pit_road'] and old['pit_start'] is not None:
@@ -415,11 +479,19 @@ class LiveService:
                         significant = True
                 if old['pit_start'] == session_time and pit and old['completed'] == completed: old['partial_pit'] = old.get('partial_pit', old['on_pit_road'] is True)
                 old['completed'] = completed; old['on_pit_road'] = pit
+                old['sequence'] = self.sequence
+                # The SDK can keep the previous lap time for several seconds after a crossing.
+                if old.get('pending_time') or old.get('lap_time_blocked'):
+                    last_lap = None
+                elif old['laps'] and old['laps'][-1]['lap'] == completed:
+                    last_lap = old['laps'][-1]['time']
                 r = results.get(idx, {})
                 position = arr('CarIdxPosition', idx)
                 class_position = arr('CarIdxClassPosition', idx)
                 best = number(arr('CarIdxBestLapTime', idx))
                 car = {'car_idx': idx, 'number': str(d.get('CarNumber', idx)), 'driver': d.get('UserName', ''),
+                       'driver_id': str(d['UserID']) if d.get('UserID') is not None else None,
+                       'lap_time_pending': bool(old.get('pending_time')),
                        'car_name': d.get('CarScreenName', ''),
                        'team': d.get('TeamName', ''), 'class_id': d.get('CarClassID'), 'class_name': d.get('CarClassShortName', ''),
                        'class_color': d.get('CarClassColor'), 'position': position if position and position > 0 else None,
@@ -430,7 +502,7 @@ class LiveService:
                        'sdk_gap_seconds': number(arr('CarIdxF2Time', idx)) if session['session_type'].lower() == 'race' else None,
                        'estimated_track_time': number(arr('CarIdxEstTime', idx)), 'on_pit_road': pit,
                        'flags': arr('CarIdxSessionFlags', idx), 'observed_pits': old['observed_pits'], 'lap_history': list(old['laps']),
-                       'observed_pace_seconds': sorted(old['pace'])[len(old['pace'])//2] if old['pace'] else None,
+                       'observed_pace_seconds': live_timing.observed_pace(old),
                        'reason_out': r.get('ReasonOutStr')}
                 cars.append(car)
             self._timing(cars, player_idx, session['session_type'])
@@ -449,6 +521,15 @@ class LiveService:
                 self.trace.append({'sequence': self.sequence, 'time': session_time, **{k: v.get(k) for k in ('Speed', 'Throttle', 'Brake', 'SteeringWheelAngle', 'Gear', 'RPM', 'FuelLevel')}})
             if session_time-self.last_conditions >= 10 and not replay:
                 self._journal('conditions', self.state['conditions']); self.last_conditions = session_time
+            if not replay:
+                significant |= self._anchor_finish()
+                significant |= self._line_window_changed(player, session)
+                if self.commitment:
+                    driver = next((d['id'] for d in self.plan['drivers'] if d.get('sim_id') == driver_id and driver_id), driver_id)
+                    stop = live_plan.first_open(self.commitment)
+                    if live_plan.observe(self.commitment, session, player, driver, gap=gap):
+                        self._journal('planned_stop', {'commitment_id': self.commitment['id'], 'stop': stop})
+                        significant = True
             if now-self.last_strategy >= 1 or significant or replay != self.alert_conditions.get('replay_active'):
                 self._calculate_strategy('connected'); self.last_strategy = now
                 self.alert_conditions['replay_active'] = replay
@@ -481,7 +562,8 @@ class LiveService:
         self.lap_reasons = set()
         if v.get('OnPitRoad'): self.lap_reasons.add('pit lane')
         if replay: self.lap_reasons.add('replay')
-        if v.get('PlayerTrackSurface') == 0: self.lap_reasons.add('off track')
+        if (number(v.get('PlayerTrackSurface')) or 0) <= 0: self.lap_reasons.add('off track')
+        if v.get('IsOnTrack') is not True: self.lap_reasons.add('driver not in car')
         if (v.get('SessionFlags') or 0)&(8|16|256|16384|32768): self.lap_reasons.add('caution or red flag')
         if any(v.get(k) is None for k in ('OnPitRoad', 'PlayerTrackSurface', 'PlayerCarMyIncidentCount', 'SessionFlags')):
             self.lap_reasons.add('eligibility channels unavailable')
@@ -505,10 +587,47 @@ class LiveService:
             # Classification gaps originate in the SDK; relative gaps are a separate estimate.
             c['gap_source'] = 'SDK race classification' if race else 'best lap'
 
-    def _calculate_strategy(self, status):
-        model = {**self.state, 'status': status, 'laps': list(self.laps),
+    def _line_window_changed(self, player, session):
+        if not self.strategy: return False
+        old = self.strategy
+        # React to a closing window immediately between the periodic forecasts.
+        progress = live_plan.progress_of(player)
+        fuel = number(player.get('FuelLevel'))
+        burn = old.get('burn_litres')
+        if progress is None or fuel is None or fuel < 0 or session.get('finished'):
+            return bool(old.get('scenarios')) or old.get('latest_safe_pit_lap') is not None
+        if not burn or session.get('electric') or old.get('window') == 'finished': return False
+        arrival = fuel-burn*(math.floor(progress)+1-progress)
+        window = 'open' if arrival+1e-8 >= old['reserve_litres'] else 'short' if arrival < -1e-7 else 'reserve'
+        return window != old.get('window')
+
+    def _anchor_finish(self):
+        session = self.state['session']
+        left = timed_limit(session, self.plan)
+        previous = self.finish_crossing
+        if left is not None and left > 0:
+            self.finish_crossing = None
+        elif left is not None and self.finish_crossing is None:
+            progress = live_plan.progress_of(self.state['player'])
+            pace = self.plan['pace_seconds'] or (self.strategy or {}).get('pace_seconds')
+            if progress is not None:
+                if left == 0:
+                    self.finish_crossing = math.floor(progress)+1
+                elif pace:
+                    self.finish_crossing = finish_crossing(session, self.plan, progress, pace)
+        if self.finish_crossing is not None: session['finish_crossing'] = self.finish_crossing
+        else: session.pop('finish_crossing', None)
+        return previous != self.finish_crossing
+
+    def _forecast(self, status, *, plan=None, state=None, include_commitment=True):
+        model = {**(state or self.state), 'status': status, 'laps': list(self.laps),
+                 'commitment': self.commitment if include_commitment else None,
+                 'plan_revision': self.record['plan_revisions'] if self.record else 0,
                  'fuel_totals': self.fuel_totals, 'driver_times': self.driver_times}
-        self.strategy = calculate(model, self.plan)
+        return calculate(model, plan or self.plan)
+
+    def _calculate_strategy(self, status):
+        self.strategy = self._forecast(status)
         for scenario in self.strategy['scenarios']:
             scenario['rejoin'] = rejoin({**self.state, 'strategy': self.strategy}, scenario)
 
@@ -535,30 +654,64 @@ class LiveService:
         if not self.state['session'].get('replay') and self.strategy:
             reserve, fuel = self.strategy.get('reserve_litres'), number(v.get('FuelLevel'))
             self._alert('fuel-reserve', reserve is not None and fuel is not None and fuel <= reserve, 'Fuel is at or below the selected reserve.', 'critical')
-            chosen = next((s for s in self.strategy['scenarios'] if s['id'] == self.plan.get('active_scenario')), None)
-            next_stop = chosen['timeline'][0] if chosen and chosen['timeline'] else None
-            if next_stop:
-                pct, lap = number(v.get('LapDistPct')), number(v.get('LapCompleted'))
-                progress = lap+pct if lap is not None and pct is not None else None
-                approaching = progress is not None and 0 < next_stop['lap']-progress <= 1
-                self._alert(f'planned-stop-{next_stop["lap"]}', approaching, f'Planned pit stop after lap {next_stop["lap"]}.')
-                if next_stop['driver'] and next_stop['driver'] != self.current_driver:
-                    self._alert(f'planned-driver-{next_stop["lap"]}', approaching, f'Driver change planned at lap {next_stop["lap"]}.')
+            decision = self.strategy.get('decision') or {}
+            lap = decision.get('lap')
+            approaching = decision.get('loadable') and decision['status'] == 'approaching'
+            self._alert('planned-stop', approaching, f'Planned pit stop after lap {lap}.')
+            driver = decision.get('driver')
+            linked = next((d for d in self.plan['drivers'] if d['id'] == driver), {})
+            change = driver and linked.get('sim_id', driver) != self.current_driver
+            self._alert('planned-driver', approaching and change,
+                        f'Driver change to {linked.get("name",driver)} planned at lap {lap}.')
+            for status in ('missed', 'review', 'at risk'):
+                self._alert('stop-'+status, decision.get('status') == status,
+                            f'{decision.get("name")} · {status}. {decision.get("reason")}', 'critical')
+            self._alert('range-short', self.strategy.get('window') == 'short',
+                        'Insufficient fuel to reach the next line at the selected burn.', 'critical')
+            self._alert('range-reserve', self.strategy.get('window') == 'reserve',
+                        'The next line requires consuming reserve at the selected burn.')
+
+    def stream_snapshot(self):
+        """Streams on the same tick share one read-only, detached snapshot."""
+        with self.lock:
+            now = self.clock()
+            key = (self.sequence, self.error, self.record and self.record['plan_revisions'],
+                   self.pit.enabled, self.pit.revision, self.pit.engineer, len(self.pit.commands),
+                   self.pit.pending and self.pit.pending['id'])
+            cache = self._stream_cache
+            if cache and cache[0] == key and 0 <= now-cache[1] < .045:
+                return cache[2]
+            frame = self.snapshot()
+            self._stream_cache = key, now, frame
+            return frame
 
     def snapshot(self, include_trace=False):
         with self.lock:
-            age = self.clock()-self.last_received if self.last_received is not None else None
-            status = 'connected' if age is not None and age <= 2 else 'stale' if self.record else 'waiting'
-            if status == 'stale':
+            received = self.replay_frame['received'] if self.replay_frame else self.last_received
+            age = self.clock()-received if received is not None else None
+            status = ('connected' if age is not None and age <= 2 and not self.error
+                      else 'stale' if self.record or self.replay_frame else 'waiting')
+            if status == 'stale' and not self.replay_frame:
                 self._mark_disconnect()
-                self._alert('stale', True, 'Live data is stale; predictions are suspended.', 'critical')
-            if self.strategy is None or status != 'connected' or self.state['session'].get('replay'): self._calculate_strategy(status)
-            result = {k: copy.deepcopy(v) for k, v in self.state.items() if k != 'map_checked'}
+                self._alert('stale', True, 'Live data is stale. Predictions are suspended.', 'critical')
+            # clean() detaches all nested containers once, while the lock is held.
+            result = {k: v for k, v in self.state.items() if k != 'map_checked'}
+            if self.replay_frame:
+                result['session'] = dict(result['session'])
+                result['session'].update(replay=True, spotter_replay=True, track=self.replay_frame['track'],
+                                         elapsed_seconds=self.replay_frame['elapsed_seconds'])
+                result.update(player={}, cars=[], conditions={}, tires={}, map=None)
+                strategy = self._forecast(status, state=result)
+            elif self.strategy is None or status != 'connected':
+                strategy = self._forecast(status)
+            else:
+                strategy = self.strategy
             result.update(version=1, collector_id=self.collector_id, sequence=self.sequence, status=status, update_age_seconds=age,
                           message=self.error or ('Live telemetry connected.' if status == 'connected' else 'Waiting for fresh iRacing data.'),
-                          strategy=copy.deepcopy(self.strategy), plan=copy.deepcopy(self.plan),
+                          strategy=strategy, plan=self.plan,
+                          commitment=self.commitment,
                           laps=list(self.laps)[-20:], pits=list(self.pits)[-30:], stints=list(self.stints)[-20:],
-                          alerts=list(self.events)[-40:], driver_times=copy.deepcopy(self.driver_times),
+                          alerts=list(self.events)[-40:], driver_times=self.driver_times,
                           history_error=self.io_error, trace=list(self.trace) if include_trace else list(self.trace)[-3:])
             result['plan_revision'] = self.record['plan_revisions'] if self.record else 0
             result['pit_control'] = self.pit.status()
@@ -571,11 +724,43 @@ class LiveService:
                 raise ValueError('The live session changed. Refresh before saving this plan.')
             if revision is not None and (type(revision) is not int or revision != self.record['plan_revisions']):
                 raise PitError('The race plan changed on another browser. Review the latest plan before saving.')
+            fresh = (not self.replay_frame and not self.error and self.last_received is not None
+                     and self.clock()-self.last_received <= 2 and not self.state['session'].get('replay'))
+            if not fresh:
+                raise PitError('Return to fresh live timing before editing the race plan.')
+            active = plan['active_scenario']
+            commitment = copy.deepcopy(self.commitment)
+            next_revision = self.record['plan_revisions'] + 1
+            target_change = any(plan[k] != self.plan[k] for k in ('race_minutes', 'race_laps'))
+            if value.get('stop_review') is not None:
+                if not commitment or active != commitment['scenario_id'] or value.get('commit_scenario'):
+                    raise PitError('Review the active plan before resolving this stop.')
+                live_plan.review(commitment, value['stop_review'], actor)
+            elif active is None:
+                commitment = None
+            elif not commitment or active != commitment['scenario_id'] or value.get('commit_scenario'):
+                state = self.state
+                if target_change:
+                    state = {**state, 'session': {**state['session'], 'finish_crossing': None}}
+                forecast = self._forecast('connected', plan=plan, state=state, include_commitment=False)
+                selected = next((s for s in forecast['scenarios'] if s['id'] == active), None)
+                if value.get('commit_preview') is not None and (not selected or
+                        value['commit_preview'] != live_plan.preview(selected)):
+                    raise PitError('The stop forecast changed. Review the new quantities and laps before committing.')
+                commitment = live_plan.commit(selected, live_plan.progress_of(self.state['player']), next_revision)
+            if commitment and any(stop['driver'] and stop['driver'] not in {d['id'] for d in plan['drivers']}
+                                  for stop in commitment['stops'] if stop['status'] not in ('completed','cancelled')):
+                raise PitError('A committed stop still uses that driver. Release or replace the commitment first.')
+            if target_change:
+                self.finish_crossing = None
+                self.state['session'].pop('finish_crossing', None)
             self.plan = plan
-            self.record['plan_revisions'] += 1
-            self._journal('plan', {'revision': self.record['plan_revisions'], 'plan': plan, 'actor': actor})
-            age = self.clock()-self.last_received if self.last_received is not None else math.inf
-            self._calculate_strategy('connected' if age <= 2 else 'stale')
+            self.commitment = commitment
+            self._anchor_finish()
+            self.record['plan_revisions'] = next_revision
+            self._journal('plan', {'revision': next_revision, 'plan': plan, 'actor': actor,
+                                   'commitment': commitment})
+            self._calculate_strategy('connected')
             self._checkpoint()
             return self.snapshot()
 
@@ -585,6 +770,7 @@ class LiveService:
                            saved_at=datetime.now(timezone.utc).isoformat(), plan=copy.deepcopy(self.plan),
                            laps=list(self.laps), pits=list(self.pits), stints=list(self.stints), alerts=list(self.events),
                            fuel_totals=copy.deepcopy(self.fuel_totals),
+                           fuel_stint_start=self.player_stint_start, commitment=copy.deepcopy(self.commitment),
                            driver_times=copy.deepcopy(self.driver_times))
         try:
             write_json(self.root/(self.record['id']+'.json'), self.record)

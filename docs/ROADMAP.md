@@ -1,0 +1,57 @@
+# Stint release roadmap
+
+[Project home](../README.md) · [Application overview](OVERVIEW.md) · [Operating guide](GUIDE.md) · [Longer-term backlog](../FUTURE.md)
+
+## v0.6 · Reliability and data correctness
+
+The release goal is to make a race call or setup conclusion traceable to its evidence. Each milestone on `main` updates this page and the affected sections of the [full overview](OVERVIEW.md). Simulator acceptance is tracked separately from the software checks.
+
+| Priority | Milestone | Status | Exit criteria |
+| --- | --- | --- | --- |
+| 1 | [Live race decisions](OVERVIEW.md#section-4) | Implemented, simulator checks pending | Fixed stop targets, reviewed missed stops, bounded fuel windows, field timing, driver identity, replay isolation, usable history and validated pit drafts |
+| 2 | [Recording integrity](OVERVIEW.md#section-8) | Next | Verify near-zero timing-line crossings, version analyses, preserve historical decisions and recover transient telemetry events |
+| 3 | [Spectator fuel](OVERVIEW.md#section-7) | Planned | Separate manual and HUD sources, detect suspect captures, reset after changes of car or stint, verify freshness |
+| 4 | [Engineering evidence](OVERVIEW.md#section-15) | Planned | Compare compatible evidence, bound AI context and tool scope, protect edits and avoid stale results |
+| 5 | Release checks | Planned | Repeat software checks, validate saved examples, document upgrade and recovery, record the outstanding simulator tests |
+
+### Live decision checks
+
+These checks use local temporary data and synthetic inputs. The browser checks require Playwright and Edge. The remote browser test also needs cryptography and a free loopback port 8443.
+
+```sh
+python -m unittest discover -s tests -v
+python examples/indy-8-hour/summarize.py
+python tests/browser_live.py
+python tests/browser_fuel.py
+python tests/browser_decisions.py
+python tests/browser_remote.py
+python tests/validate_live_endurance.py
+python tests/validate_remote_endurance.py
+```
+
+- The [race decision tests](../tests/test_race_decisions.py) exercise closure of the fuel window, interrupted stops, service readback, driver linkage, delayed timing and a plan revised between submission and dispatch.
+- The [browser test](../tests/browser_decisions.py) checks a stale draft, an explicit manual change, stop review and 2,003 journal entries. It issues no simulator command.
+- The [stream test](../tests/test_live_stream.py) reconstructs the original state, including dropped updates, a reorder, a session change and replay. With 64 cars and 20 stored laps each, 30 synthetic frames measured about 5.15 MB in full versus 0.59 MB in compact mode. These are serialized event bytes before network overhead.
+
+## Simulator acceptance
+
+Use an isolated test session with a driver and a second engineer. Compare observations with the actual black box and saved telemetry. The [previous Practice test](../REMOTE_ACCEPTANCE.md) predates these changes.
+
+- [ ] Drive through at least three normal laps and one invalid lap. Compare timing and last-lap burn against the logged crossings.
+- [ ] Commit a stop and change consumption. Verify a fixed lap, warning and draft invalidation. Stay out on purpose with sufficient fuel. Resolve the missed stop and check the journal.
+- [ ] Verify a fuel-only stop, a drive-through and an actual tire change. Compare service and selection readback separately. Check behavior after a driver swap.
+- [ ] Change one service in a controlled session. Confirm unrelated amounts and flags stay unchanged. Verify dispatch is blocked during service, inside the stall, in replay and after revocation.
+- [ ] Observe a timed finish and checkered flag. Check the line estimate, fuel contingency, actual leader timing and stopped countdown.
+- [ ] Verify Race Auto Fuel activation and its margin directly in the black box. The SDK cannot confirm that margin.
+- [ ] Compare Spotter captures against the current fuel and advancing race clock in the intended display mode. Include a frozen capture and a spectated-car change.
+
+## Later releases
+
+| Version | Focus | Intended outcome |
+| --- | --- | --- |
+| 0.7 | Setup development | Detect recordings, import setup sheets, track revisions and in-car changes, match laps, estimate repeatability and export an experiment report. Validate a Daytona profile against evidence. |
+| 0.8 | Vehicle dynamics | Explore native and calculated channels, platform and damper motion, curb events and driver inputs in configurable views. |
+| 0.9 | Endurance engineering | Hand over race state, estimate fuel-saving and traffic effects, measure pit loss and communicate strategy uncertainty. |
+| 1.0 | Complete workstation | Validate AI experiment planning, replay synchronization, knowledge ingestion, reporting, updates and recovery. |
+
+Future rows describe intended work. The [current limitations](OVERVIEW.md#section-23) identify what is available today.

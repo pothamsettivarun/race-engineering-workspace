@@ -5,7 +5,9 @@
  let snapshot=null,active=false,view='pitwall',selected=null,filter='all',stream=null;
  let draft=null,draftSession=null,draftRevision=null,dirty=false,editing=null,mapKey='',mapPoints=[],rows=new Map(),markers=new Map(),lastPacket=Date.now();
  let trace=[],traceSequence=-1,seenAlerts=new Set(),primed=false,sound=false,audioContext=null,lastAlert='',historyCursor=null;
- let lastStrategy='',historyId=null,historyEntries=[];
+ let lastStrategy='',historyId=null,historyEntries=[],historyRequest=0,historyListRequest=0,saving=false;
+ const canPlan=()=>!window.REMOTE_PITWALL||window.RemoteIdentity?.role==='engineer';
+ const currentDriver=d=>(d.sim_id||d.id)===snapshot.session.driver_id;
  const seconds=v=>v==null?'—':`${Math.floor(v/3600)}:${String(Math.floor(v/60)%60).padStart(2,'0')}:${String(Math.floor(v%60)).padStart(2,'0')}`;
  const metric=(label,value)=>`<div class="live-metric"><span>${h(label)}</span><strong>${h(value)}</strong></div>`;
  const flags={1:'Left front tire',2:'Right front tire',4:'Left rear tire',8:'Right rear tire',16:'Fuel',32:'Tearoff',64:'Fast repair'};
@@ -14,7 +16,7 @@
  const own=()=>snapshot?.cars.find(c=>c.car_idx===snapshot.session.player_car_idx);
 
  function receive(data,full=false){
-  if(snapshot&&snapshot.collector_id===data.collector_id&&data.sequence<snapshot.sequence){
+  if(snapshot&&snapshot.collector_id===data.collector_id&&(data.sequence<snapshot.sequence||(data.session.id===snapshot.session.id&&data.plan_revision<snapshot.plan_revision))){
    if(full&&snapshot.session.id===data.session.id){
     const merged=new Map([...(data.trace||[]),...trace].map(s=>[s.sequence,s]));
     trace=[...merged.values()].sort((a,b)=>a.sequence-b.sequence).slice(-1200);
@@ -53,9 +55,53 @@
   el('live-flags').textContent=[...(s.flag_labels||[]),snapshot.history_error||''].filter(Boolean).join(' / ');
   el('session-caption').textContent=s.id?`${s.track} · Live`:'Live pitwall';
   el('workspace-status').textContent=`${snapshot.message}${s.replay?' | Replay':''}`;
+  renderDecision();
   if(view==='pitwall'){renderTiming();renderMap();renderFocus();renderOps();drawCharts();}
   if(view==='strategy')renderResults();
   window.LiveControls?.render();
+ }
+
+ function renderDecision(){
+  const m=snapshot.strategy||{},d=m.decision,bar=el('live-decision');
+  const fresh=snapshot.status==='connected'&&!snapshot.session.replay;
+  const risk=fresh&&['short','reserve'].includes(m.window);
+  bar.hidden=view==='history'||(!d&&!risk&&!(fresh&&m.fallback));
+  if(bar.hidden)return;
+  const review=d&&['review','missed'].includes(d.status),danger=review||d?.status==='at risk'||m.window==='short';
+  bar.dataset.level=!fresh?'attention':danger?'critical':risk||d?.status==='approaching'||m.fallback?'attention':'normal';
+  let title='',details=[];
+  if(!fresh){
+   title='Plan paused';
+   details.push(snapshot.session.replay?'Return to live timing to resume.':'Waiting for fresh timing.');
+  }else{
+   if(d){
+    const lap=d.lap==null?'':'Lap '+d.lap;
+    title=({planned:'Stop after lap '+d.lap,approaching:'Pit this lap · '+lap,entered:'On pit road',servicing:'Service in progress',
+     missed:lap+' stop missed',review:lap+' needs review','at risk':'Plan at risk',complete:'Stops accounted for',paused:'Plan paused'})[d.status]||d.status;
+    if(d.loadable){
+     const driver=snapshot.plan.drivers.find(x=>x.id===d.driver);
+     details.push(d.fuel_litres?'Add '+d.fuel_litres+' L':'No refuel',d.tires?'Four tires':'Keep tires');
+     if(driver&&!currentDriver(driver))details.push('Change to '+driver.name);
+     details.push(n(d.fuel_before,1)+' L on arrival');
+    }else if(d.reason)details.push(d.reason);
+   }
+   if(risk){
+    const warning=m.window==='short'?'Next line out of range':'Next line uses reserve';
+    if(!title)title=warning;else details.unshift(warning);
+    details.push(n(m.reserve_shortfall_litres,2)+' L below reserve at the line');
+    if(m.next_line_target>0)details.push('Target ≤ '+n(m.next_line_target,2)+' L/lap to keep reserve');
+   }
+   if(m.fallback){title||='Fuel source changed';details.push(m.fallback);}
+  }
+  el('live-decision-title').textContent=title;
+  el('live-decision-detail').textContent=details.join(' · ');
+  for(const action of ['completed','cancelled']){
+   const button=el('live-review-'+action);
+   button.hidden=!review||!fresh||!canPlan();button.disabled=saving;
+  }
+  el('live-release').hidden=!d||view!=='strategy'||!canPlan();
+  el('live-release').disabled=saving||!fresh;
+  el('live-review-strategy').hidden=view==='strategy';
  }
 
  function renderTiming(){
@@ -81,7 +127,7 @@
    cells[1].querySelector('button').textContent=`#${c.number} ${c.driver}`;
    cells[1].querySelector('small').textContent=c.team||c.class_name||snapshot.session.car;
    cells[2].textContent=race?(c.gap_laps>0?`+${c.gap_laps} L`:c.sdk_gap_seconds==null?'—':`+${n(c.sdk_gap_seconds,1)}`):(c.best_lap_seconds&&Number.isFinite(fastest)?`+${n(c.best_lap_seconds-fastest,3)}`:'—');
-   cells[3].textContent=lt(c.last_lap_seconds);cells[4].textContent=lt(c.best_lap_seconds);
+   cells[3].textContent=c.lap_time_pending?'…':lt(c.last_lap_seconds);cells[3].title=c.lap_time_pending?'Waiting for the simulator lap time':'';cells[4].textContent=lt(c.best_lap_seconds);
    cells[5].textContent=`${c.on_pit_road?'In / ':''}${c.observed_pits}`;
    row.title=`${c.class_name||'Class unknown'}${c.reason_out?' · '+c.reason_out:''}`;
    const expected=el('live-timing-rows').children[rowIndex++];
@@ -110,7 +156,8 @@
     const coords=points.map(p=>({...p,x:(p.lon-lon)*111320*Math.cos(lat*Math.PI/180),y:-(p.lat-lat)*111320}));
     const xs=coords.map(p=>p.x),ys=coords.map(p=>p.y),minX=Math.min(...xs),minY=Math.min(...ys);
     const scale=Math.min(500/(Math.max(...xs)-minX||1),285/(Math.max(...ys)-minY||1));
-    mapPoints=coords.map(p=>({...p,x:50+(p.x-minX)*scale,y:40+(p.y-minY)*scale}));
+    const cx=(minX+Math.max(...xs))/2,cy=(minY+Math.max(...ys))/2;
+    mapPoints=coords.map(p=>({...p,x:300+(p.x-cx)*scale,y:185+(p.y-cy)*scale}));
     canvas.append(svg('polyline',{points:mapPoints.map(p=>`${p.x},${p.y}`).join(' '),class:'live-track-outline'}));
     for(const c of mapping.corners||[]){const p=project(c.reference);const label=svg('text',{x:p.x+5,y:p.y-8,class:'live-corner-label'});label.textContent=c.label;canvas.append(label);}
    }else{
@@ -151,9 +198,11 @@
   const capacity=m.permitted_capacity_litres??s.fuel_capacity_litres;
   const table=s.electric?'':`<table class="live-fuel-table" aria-label="Fuel consumption and range by lap basis"><thead><tr><th scope="col">Based on</th><th scope="col">Usage<small>L/lap</small></th><th scope="col">Laps to<small>empty</small></th><th scope="col" title="Additional fuel divided by tank capacity above reserve. Fractional fuel loads; the minimum stop count is a fuel-only estimate.">Pits to<small>end</small></th></tr></thead><tbody>${rows.map(r=>`<tr data-fuel-basis="${h(r.id)}" class="${r.id===m.fuel_basis?'fuel-selected':''}"><th scope="row" title="${h(r.note)}">${h(r.label)}<small>${h(r.id==='last_lap'?(r.lap_number==null?'Waiting for lap':`Lap ${r.lap_number}${r.sample_count?'':' excluded'}`):r.id==='rolling'?`${r.sample_count}/5 clean laps`:r.id==='session'?`${r.sample_count} clean laps`:'Manual estimates')}</small></th><td>${n(r.burn_litres,3)}</td><td data-fuel-empty>${n(fresh?r.laps_to_empty:null,2)}</td><td data-fuel-pits>${n(fresh?r.pit_loads:null,2)}${fresh&&r.minimum_stops!=null?`<small>${r.minimum_stops}${r.minimum_stops?'+':''} stops</small>`:''}</td></tr>`).join('')}</tbody></table>`;
   el('live-fuel').innerHTML=metric(s.electric?'Energy remaining':'Fuel / permitted tank',s.electric?`${n(p.FuelLevel,2)} kWh`:`${n(p.FuelLevel,2)} / ${n(capacity,2)} L`)+table+
-   metric('Calculations based on',m.fuel_basis_label||'Last lap')+
+   metric('Fuel burn / pace', [m.burn_source,m.pace_source].join(' / '))+
+   (fresh&&m.fallback?'<p class="quiet">'+h(m.fallback)+'</p>':'')+
    metric('Available above reserve',`${n(fresh?m.laps_available:null,2)} laps / ${seconds(fresh?m.seconds_available:null)}`)+
-   metric('Latest safe pit',!fresh||m.latest_safe_pit_lap==null?'—':`After lap ${m.latest_safe_pit_lap}`)+
+   metric('Latest safe pit',!fresh?'—':m.window==='short'?'Out of range':m.window==='reserve'?'Reserve needed':m.latest_safe_pit_lap==null?'—':`After lap ${m.latest_safe_pit_lap}`)+
+   (fresh&&m.finish_buffer_laps>0?metric('Estimated finish / fuel buffer',`Lap ${m.finish_crossing} / +${n(m.finish_buffer_laps,2)} laps`):'')+
    metric('Fuel to finish incl. reserve',`${n(fresh?m.fuel_to_finish:null,2)} L`)+
    metric('Additional fuel needed',`${n(fresh?m.additional_fuel_to_finish:null,2)} L`)+
    `<p class="quiet live-fuel-note">Reserve: ${n(snapshot.plan.reserve_laps,1)} lap (${n(m.reserve_litres,2)} L). ${h(selected?.note||'')}</p><p class="quiet">${h(m.message)}</p>`+
@@ -162,7 +211,7 @@
  function renderOps(){
   const p=snapshot.player,s=snapshot.session,m=snapshot.strategy||{};
   renderFuel();
-  const chosen=m.scenarios?.find(c=>c.id===snapshot.plan.active_scenario),stop=chosen?.timeline?.[0];
+  const stop=snapshot.status==='connected'&&m.decision?.loadable?m.decision:null;
   if(stop)el('live-fuel').innerHTML+=metric('Planned next stop',`Lap ${stop.lap} · add ${n(stop.fuel_litres,2)} L`)+metric('Stop time loss',`${n(stop.loss_seconds,1)} s`);
   const selectedServices=p.PitSvFlags==null?'Unavailable':Object.entries(flags).filter(([bit])=>p.PitSvFlags&Number(bit)).map(([,name])=>name).join(', ')||'None';
   el('live-operations').innerHTML=metric('Driver',s.driver_name||'—')+metric('Observed fuel / driver stint',`${seconds(s.stint_seconds)} / ${seconds(s.elapsed_seconds-s.driver_stint_start_seconds)}`)+metric('Pits open',p.PitsOpen==null?'—':p.PitsOpen?'Yes':'No')+metric('Player state',p.PlayerCarTowTime>0?`Tow ${seconds(p.PlayerCarTowTime)}`:p.PitstopActive?'Pit service':p.PlayerCarInPitStall?'In stall':p.OnPitRoad?'Pit road':p.IsOnTrack?'Driving':'Out of car')+metric('Incidents: personal / team',`${p.PlayerCarMyIncidentCount??'—'} / ${p.PlayerCarTeamIncidentCount??'—'}`)+metric('Mandatory / optional repair',`${seconds(p.PitRepairLeft)} / ${seconds(p.PitOptRepairLeft)}`)+metric('Service selections',selectedServices)+metric('Pit fuel selection',`${n(p.PitSvFuel,2)} ${s.electric?'kWh':'L'}`);
@@ -207,27 +256,28 @@
  function setView(value){view=value;el('live-pitwall').hidden=value!=='pitwall';el('live-strategy-workspace').hidden=value!=='strategy';el('live-history-workspace').hidden=value!=='history';for(const v of ['pitwall','strategy','history'])el('live-view-'+v).classList.toggle('active',v===value);if(value==='history')refreshHistory().catch(showError);render();}
  const showError=e=>{el('live-plan-status').textContent=e.message;el('live-plan-status').className='error';};
 
- const fields=[['reserve_laps','Reserve (laps)',1],['race_laps','Total race laps',1],['race_minutes','Total race minutes',1],['pace_seconds','Override pace (s/lap)',.001],['burn_litres','Override fuel burn (L/lap)',.001],['capacity_litres','Override permitted tank (L)',.01],['pit_loss_seconds','Pit lane loss versus normal lap (s)',.1],['refuel_lps','Refueling rate (L/s)',.001],['tire_seconds','Tire service (s)',.1],['driver_change_seconds','Driver change (s)',.1]];
+ const fields=[['reserve_laps','Reserve (laps)',.1],['finish_contingency_laps','Timed finish buffer (laps)',.1],['race_laps','Total race laps',1],['race_minutes','Total race minutes',1],['pace_seconds','Override pace (s/lap)',.001],['burn_litres','Override fuel burn (L/lap)',.001],['capacity_litres','Override permitted tank (L)',.01],['pit_loss_seconds','Pit lane loss versus normal lap (s)',.1],['refuel_lps','Refueling rate (L/s)',.001],['tire_seconds','Tire service (s)',.1],['driver_change_seconds','Driver change (s)',.1]];
  function markDirty(){dirty=true;el('live-plan-status').textContent='Unsaved changes';el('live-plan-status').className='';}
  function renderForm(){
   if(!draft)return;
-  el('live-plan-fields').innerHTML=`<label>Fuel calculation basis<select data-plan-field="fuel_basis"><option value="last_lap">Last lap</option><option value="session">Session average</option><option value="rolling">Last 5 median (3+ clean laps)</option></select></label>`+fields.map(([key,label,step])=>`<label>${h(label)}<input data-plan-field="${key}" type="number" step="${step}" min="0" value="${draft[key]??''}" placeholder="${['pace_seconds','burn_litres','capacity_litres'].includes(key)?'Use measured / SDK value':'Required if applicable'}"></label>`).join('')+`<label>Service timing<select data-plan-field="service_mode"><option value="concurrent">Concurrent (longest task)</option><option value="sequential">Sequential (sum of tasks)</option></select></label><p class="quiet">Last lap and session average work after one clean complete lap. Manual pace or burn overrides the measured basis. Use a lap target or a time target, or leave both blank for the SDK race limit. Stop times require service inputs.</p>`;
+  el('live-plan-fields').innerHTML=`<label>Fuel calculation basis<select data-plan-field="fuel_basis"><option value="last_lap">Last lap</option><option value="session">Session average</option><option value="rolling">Last 5 median (3+ clean laps)</option></select></label><label>If the basis is unavailable<select data-plan-field="fuel_fallback"><option value="">Pause predictions</option><option value="session">Use session average</option><option value="rolling">Use last 5 median</option></select></label>`+fields.map(([key,label,step])=>`<label>${h(label)}<input data-plan-field="${key}" type="number" step="${step}" min="0" value="${draft[key]??''}" placeholder="${key==='finish_contingency_laps'?'Auto · conservative': ['pace_seconds','burn_litres','capacity_litres'].includes(key)?'Use measured / SDK value':'Required if applicable'}"></label>`).join('')+`<label>Service timing<select data-plan-field="service_mode"><option value="concurrent">Concurrent (longest task)</option><option value="sequential">Sequential (sum of tasks)</option></select></label><p class="quiet">Last lap and session average work after one clean complete lap. Manual pace or burn overrides the measured basis. Use a lap target or a time target, or leave both blank for the SDK race limit. The timed finish buffer adds fuel only. Leave it blank for the conservative default. Save input changes before committing a forecast.</p>`;
   el('live-plan-fields').querySelector('[data-plan-field=fuel_basis]').value=draft.fuel_basis||'last_lap';
+  el('live-plan-fields').querySelector('[data-plan-field=fuel_fallback]').value=draft.fuel_fallback||'';
   el('live-plan-fields').querySelector('[data-plan-field=service_mode]').value=draft.service_mode;
-  el('live-plan-fields').querySelectorAll('[data-plan-field]').forEach(input=>input.oninput=()=>{draft[input.dataset.planField]=input.tagName==='SELECT'?input.value:input.value===''?null:Number(input.value);markDirty();});
+  el('live-plan-fields').querySelectorAll('[data-plan-field]').forEach(input=>input.oninput=()=>{draft[input.dataset.planField]=input.tagName==='SELECT'?(input.value||null):input.value===''?null:Number(input.value);markDirty();});
   renderDrivers();renderScenarioEditor();el('live-plan-status').textContent='';
  }
  function renderDrivers(){
-  el('live-driver-editor').innerHTML=draft.drivers.map((d,i)=>`<div class="live-driver-row"><div class="live-actions"><strong>${h(d.id===snapshot.session.driver_id?'Current driver':d.name)}</strong><button type="button" data-delete-driver="${i}" aria-label="Remove ${h(d.name)}">Remove</button></div><div class="live-form-grid"><label>Name<input data-driver="${i}" data-key="name" value="${h(d.name)}" maxlength="120"></label>${[['available_from_minutes','Available from'],['available_until_minutes','Available until'],['max_stint_minutes','Maximum continuous stint'],['min_drive_minutes','Minimum total driving']].map(([key,label])=>`<label>${label} (min)<input data-driver="${i}" data-key="${key}" type="number" min="0" max="1440" step=".1" value="${d[key]??''}"></label>`).join('')}</div></div>`).join('')||'<p class="quiet">Add drivers to enforce availability or driving-time constraints. Suggested fuel plans retain the current driver until edited.</p>';
-  el('live-driver-editor').querySelectorAll('[data-driver]').forEach(input=>input.oninput=()=>{draft.drivers[Number(input.dataset.driver)][input.dataset.key]=input.dataset.key==='name'?input.value:input.value===''?null:Number(input.value);markDirty();});
+  el('live-driver-editor').innerHTML=draft.drivers.map((d,i)=>`<div class="live-driver-row"><div class="live-actions"><strong>${h(currentDriver(d)?d.name+' · current':d.name)}</strong><button type="button" data-delete-driver="${i}" aria-label="Remove ${h(d.name)}">Remove</button></div><div class="live-form-grid"><label>Name<input data-driver="${i}" data-key="name" value="${h(d.name)}" maxlength="120"></label><label>iRacing user ID<input data-driver="${i}" data-key="sim_id" value="${h(d.sim_id||'')}" inputmode="numeric" maxlength="20" placeholder="Link a driver"></label>${[['available_from_minutes','Available from'],['available_until_minutes','Available until'],['max_stint_minutes','Maximum continuous stint'],['min_drive_minutes','Minimum total driving']].map(([key,label])=>`<label>${label} (min)<input data-driver="${i}" data-key="${key}" type="number" min="0" max="1440" step=".1" value="${d[key]??''}"></label>`).join('')}</div></div>`).join('')||'<p class="quiet">Add drivers to enforce availability or driving-time constraints. Suggested fuel plans retain the current driver until edited.</p>';
+  el('live-driver-editor').querySelectorAll('[data-driver]').forEach(input=>input.oninput=()=>{draft.drivers[Number(input.dataset.driver)][input.dataset.key]=['name','sim_id'].includes(input.dataset.key)?input.value:input.value===''?null:Number(input.value);markDirty();});
   el('live-driver-editor').querySelectorAll('[data-delete-driver]').forEach(button=>button.onclick=()=>{const removed=draft.drivers.splice(Number(button.dataset.deleteDriver),1)[0];for(const s of draft.scenarios)for(const stop of s.stops)if(stop.driver===removed.id)stop.driver=null;markDirty();renderDrivers();renderScenarioEditor();});
  }
  function addDriver(current){
   if(!draft)return;
   const id=current?snapshot.session.driver_id:`driver-${Date.now()}`;
   if(!id)return;
-  if(draft.drivers.some(d=>d.id===id)){showError(new Error('The current driver is already in the roster.'));return;}
-  draft.drivers.push({id,name:current?snapshot.session.driver_name:'New driver',available_from_minutes:null,available_until_minutes:null,max_stint_minutes:null,min_drive_minutes:null});markDirty();renderDrivers();renderScenarioEditor();
+  if(draft.drivers.some(d=>(d.sim_id||d.id)===id)){showError(new Error('The current driver is already in the roster.'));return;}
+  draft.drivers.push({id,sim_id:current?id:null,name:current?snapshot.session.driver_name:'New driver',available_from_minutes:null,available_until_minutes:null,max_stint_minutes:null,min_drive_minutes:null});markDirty();renderDrivers();renderScenarioEditor();
  }
  function renderScenarioEditor(){
   const selector=el('live-scenario-select');selector.innerHTML=draft.scenarios.map(s=>`<option value="${h(s.id)}">${h(s.name)}</option>`).join('')||'<option value="">Create or copy a scenario</option>';
@@ -244,46 +294,112 @@
  function copyScenario(s){
   const copy={id:`scenario-${Date.now()}`,name:s.name+' (edited)',stops:structuredClone(s.stops)};draft.scenarios.push(copy);editing=copy.id;markDirty();renderScenarioEditor();
  }
- async function savePlan(activeId){
-  if(window.REMOTE_PITWALL&&window.RemoteIdentity?.role!=='engineer')throw new Error('Viewer access: race plan is read-only.');
-  if(!snapshot?.session.id)throw new Error('Connect to an iRacing session before saving a plan.');
-  if(activeId!==undefined)draft.active_scenario=activeId;
-  const id=draftSession,submitted=structuredClone(draft);el('live-save-plan').disabled=true;
-  try{const data=await post('/api/live/plan',{session_id:id,revision:draftRevision,plan:submitted});if(draftSession!==id)throw new Error('The session changed while saving.');draft=structuredClone(data.plan);draftRevision=data.plan_revision;dirty=false;receive(data);el('live-plan-status').textContent=window.REMOTE_PITWALL?'Saved on racing PC':'Saved locally';el('live-plan-status').className='';lastStrategy='';renderResults();}
-  finally{el('live-save-plan').disabled=false;window.LiveControls?.render();}
+ async function savePlan(activeId,action){
+  if(!canPlan())throw new Error('Viewer access is read-only.');
+  if(saving)return;
+  if(!snapshot?.session.id||snapshot.status!=='connected'||snapshot.session.replay)throw new Error('Return to fresh live timing before saving a plan.');
+  if(draftRevision!==snapshot.plan_revision)throw new Error('The saved plan changed on another browser. Reload it before saving.');
+  if((activeId!==undefined||action)&&dirty)throw new Error('Save or reload your changes before acting on a forecast.');
+  const id=draftSession,submitted=structuredClone(draft),collector=snapshot.collector_id;
+  if(activeId!==undefined){
+   submitted.active_scenario=activeId;
+   if(activeId){
+    const scenario=snapshot.strategy.scenarios.find(s=>s.id===activeId);
+    if(!scenario?.feasible)throw new Error('The forecast changed. Choose a feasible scenario.');
+    submitted.commit_scenario=true;
+    submitted.commit_preview=scenario.timeline.map(({lap,fuel_litres,tires,driver})=>({lap,fuel_litres,tires,driver}));
+   }
+  }
+  if(action){
+   const d=snapshot.strategy.decision;
+   submitted.stop_review={id:d.id,lap:d.lap,action};
+  }
+  saving=true;
+  el('live-decision-error').hidden=true;
+  el('live-plan-form').setAttribute('aria-busy','true');
+  el('live-plan-form').inert=true;
+  el('live-plan-status').textContent='Saving…';
+  try{
+   const data=await post('/api/live/plan',{session_id:id,revision:draftRevision,plan:submitted});
+   if(draftSession!==id||snapshot.collector_id!==collector)throw new Error('The session changed while saving.');
+   if(snapshot.plan_revision>data.plan_revision)throw new Error('The saved plan changed on another browser. Reload it before saving.');
+   draft=structuredClone(data.plan);draftRevision=data.plan_revision;dirty=false;
+   if(data.sequence<snapshot.sequence){
+    // Keep the newer telemetry. A stream update will carry the recalculated decision.
+    if(snapshot.plan_revision<data.plan_revision)receive(await api('/api/live/snapshot'));
+   }else receive(data);
+   el('live-plan-status').textContent=window.REMOTE_PITWALL?'Saved on racing PC':'Saved locally';
+   el('live-plan-status').className='';lastStrategy='';renderResults();
+  }finally{
+   saving=false;el('live-plan-form').inert=false;el('live-plan-form').removeAttribute('aria-busy');
+   renderDecision();window.LiveControls?.render();
+  }
+ }
+ function decisionError(error){
+  showError(error);el('live-decision-error').hidden=false;el('live-decision-error').textContent=error.message;
+ }
+ el('live-review-strategy').onclick=()=>setView('strategy');
+ el('live-release').onclick=()=>savePlan(null).catch(decisionError);
+ for(const action of ['completed','cancelled']){
+  el('live-review-'+action).onclick=()=>savePlan(undefined,action).catch(decisionError);
  }
  function renderResults(){
   const m=snapshot.strategy||{};
-  el('live-strategy-message').textContent=m.message||'';
+  el('live-strategy-message').textContent=[m.message,m.fallback,snapshot.session.driver_coverage_gap&&draft.drivers.length?'Driver times are lower bounds because of incomplete coverage.':''].filter(Boolean).join(' ');
   el('live-model-evidence').innerHTML=metric('Representative pace',`${lt(m.pace_seconds)} (${m.pace_source||'measured'})`)+metric('Fuel burn',`${n(m.burn_litres,3)} L/lap (${m.burn_source||'measured'})`)+metric('Evidence',m.fuel_statistics?.find(r=>r.id===m.fuel_basis)?.note||'No measured laps')+metric('Estimated remaining distance',`${n(m.remaining_laps,2)} laps`)+metric('Permitted tank / reserve',`${n(m.permitted_capacity_litres??m.capacity_litres,2)} / ${n(m.reserve_litres,2)} L`);
-  const key=JSON.stringify([m.scenarios,snapshot.plan.active_scenario]);
+  if(snapshot.plan.drivers.length){
+   const driverForecast=m.scenarios.find(s=>s.committed&&s.feasible&&!s.missing_inputs.length)||m.scenarios.find(s=>s.rank===1);
+   const durations=snapshot.plan.drivers.map(driver=>{
+    const observed=snapshot.driver_times[driver.sim_id||driver.id]||0,estimated=driverForecast?.driver_times[driver.id];
+    const owed=driver.min_drive_minutes!=null?Math.max(0,driver.min_drive_minutes*60-observed):null;
+    return metric(driver.name+(currentDriver(driver)?' · driving':''),seconds(observed)+' observed'+
+      (owed!==null?' · '+seconds(owed)+' still required':'')+(estimated!=null?' · '+seconds(estimated)+' projected':''));
+   }).join('');
+   el('live-model-evidence').innerHTML+='<h3>Driver time</h3>'+durations+
+    '<p class="quiet">'+h(seconds(snapshot.session.uncovered_seconds))+' uncovered · projections use the committed plan or the highest-ranked estimate.</p>';
+  }
+  const key=JSON.stringify([m.scenarios,snapshot.plan.active_scenario,snapshot.commitment?.stops,m.assumptions]);
   if(key===lastStrategy)return;lastStrategy=key;
+  const fixed=el('live-committed-stops'),plan=snapshot.commitment;
+  fixed.hidden=!plan;
+  if(plan){
+   const history=plan.stops.map(t=>`<li>Lap ${t.lap} · ${n(t.fuel_litres,0)} L · ${t.tires?'four tires':'keep tires'} · <b>${h(t.status)}</b>${t.reason?' · '+h(t.reason):''}</li>`).join('');
+   const opened=fixed.querySelector('details')?.open;
+   const html=`<details><summary>${h(plan.name)} · fixed at revision ${plan.revision}</summary><p>Saving new inputs recalculates feasibility. Release this plan to change its stops.</p><ol>${history||'<li>No stops planned</li>'}</ol></details>`;
+   if(fixed.dataset.plan!==html){fixed.innerHTML=html;fixed.dataset.plan=html;fixed.querySelector('details').open=opened??true;}
+  }
   el('live-assumptions').innerHTML=(m.assumptions||[]).map(a=>`<p>${h(a)}</p>`).join('');
-  el('live-scenarios').innerHTML=(m.scenarios||[]).map(s=>`<article class="live-scenario ${s.feasible?'':'infeasible'}" data-scenario="${h(s.id)}"><div class="live-pane-heading"><h3>${h(s.name)}</h3><strong>${s.feasible?(s.missing_inputs.length?'Timing incomplete':`Feasible${s.rank?' · Rank '+s.rank:''}`):'Infeasible'}</strong></div><div class="live-actions">${s.suggested?'<button data-copy>Copy to edit</button>':''}<button data-use ${!s.feasible?'disabled':''}>${snapshot.plan.active_scenario===s.id?'Active for alerts':'Save & use for alerts'}</button></div><p>${s.timeline.length} remaining stops · completion ${seconds(s.projected_completion_seconds)} · pit loss ${n(s.pit_loss_seconds,1)} s · finish fuel ${n(s.finish_fuel,2)} L · minimum reserve margin ${n(s.minimum_margin_litres,2)} L</p>${s.errors.map(e=>`<p class="error">${h(e)}</p>`).join('')}${s.missing_inputs.length?`<p class="quiet">Needed: ${h(s.missing_inputs.join(', '))}.</p>`:''}<div class="live-table-scroll"><table><thead><tr><th>After lap</th><th>Arrival</th><th>Add L</th><th>Fuel after</th><th>Loss</th><th>Driver / tires</th></tr></thead><tbody>${s.timeline.map(t=>`<tr><td>${t.lap}</td><td>${seconds(t.arrival_seconds)}</td><td>${n(t.fuel_litres,2)}</td><td>${n(t.fuel_after,2)}</td><td>${n(t.loss_seconds,1)} s</td><td>${h(draft.drivers.find(d=>d.id===t.driver)?.name||snapshot.session.driver_name)} / ${t.tires?'Yes':'No'}</td></tr>`).join('')}</tbody></table></div>${s.rejoin?`<p>Estimated rejoin: class P${s.rejoin.class_position} of ${s.rejoin.observed_class_cars} observed cars. Nearby: ${s.rejoin.nearby.map(c=>`#${h(c.number)} ${n(c.gap_seconds,1)} s`).join(', ')}.</p><p class="quiet">${h(s.rejoin.caveat)}</p>`:'<p class="quiet">Rejoin estimate needs complete stop timing and observed field pace.</p>'}</article>`).join('')||'<p class="quiet">Strategies appear when pace, fuel burn, race target, and tank capacity are available.</p>';
+  el('live-scenarios').innerHTML=(m.scenarios||[]).map(s=>`<article class="live-scenario ${s.feasible?'':'infeasible'}" data-scenario="${h(s.id)}"><div class="live-pane-heading"><h3>${h(s.name)}</h3><strong>${s.awaiting_service?'Awaiting review':s.feasible?(s.missing_inputs.length?'Timing incomplete':`Feasible${s.rank?' · Rank '+s.rank:''}`):'Infeasible'}</strong></div><div class="live-actions">${s.suggested?'<button data-copy>Copy to edit</button>':''}<button data-use ${!s.feasible||s.committed?'disabled':''}>${s.committed?'Committed':snapshot.commitment?'Replace committed plan':'Commit this plan'}</button></div>${s.awaiting_service?'':`<p>${s.timeline.length} remaining stop${s.timeline.length===1?'':'s'} · completion ${seconds(s.projected_completion_seconds)} · pit loss ${n(s.pit_loss_seconds,1)} s · finish fuel ${n(s.finish_fuel,2)} L · minimum reserve margin ${n(s.minimum_margin_litres,2)} L</p>`}${s.errors.map(e=>`<p class="error">${h(e)}</p>`).join('')}${s.missing_inputs.length?`<p class="quiet">Needed: ${h(s.missing_inputs.join(', '))}.</p>`:''}<div class="live-table-scroll" ${s.timeline.length?'':'hidden'}><table><thead><tr><th>After lap</th><th>Arrival</th><th>Add L</th><th>Fuel after</th><th>Loss</th><th>Driver / tires</th></tr></thead><tbody>${s.timeline.map(t=>`<tr><td>${t.lap}</td><td>${seconds(t.arrival_seconds)}</td><td title="${t.target_litres===t.fuel_litres?'Whole liters':'Model target '+n(t.target_litres,3)+' L'}">${n(t.fuel_litres,0)}</td><td>${n(t.fuel_after,2)}</td><td>${n(t.loss_seconds,1)} s</td><td>${h(snapshot.plan.drivers.find(d=>d.id===t.driver)?.name||snapshot.session.driver_name)} / ${t.tires?'Yes':'No'}</td></tr>`).join('')}</tbody></table></div>${!s.timeline.length?'':s.rejoin?`<p>Estimated rejoin: class P${s.rejoin.class_position} of ${s.rejoin.observed_class_cars} observed cars. Nearby: ${s.rejoin.nearby.map(c=>`#${h(c.number)} ${n(c.gap_seconds,1)} s`).join(', ')}.</p><p class="quiet">${h(s.rejoin.caveat)}</p>`:'<p class="quiet">Rejoin estimate needs complete stop timing and observed field pace.</p>'}</article>`).join('')||'<p class="quiet">Strategies appear when pace, fuel burn, race target, and tank capacity are available.</p>';
   el('live-scenarios').querySelectorAll('[data-scenario]').forEach(card=>{const s=m.scenarios.find(s=>s.id===card.dataset.scenario);card.querySelector('[data-copy]')?.addEventListener('click',()=>copyScenario(s));card.querySelector('[data-use]').onclick=()=>savePlan(s.id).catch(showError);});
  }
 
  async function refreshHistory(){
+  const request=++historyListRequest;
   const entries=await api('/api/live/history');
+  if(request!==historyListRequest)return;
   el('live-history-select').innerHTML=entries.map(r=>`<option value="${h(r.id)}">${h(r.session?.track||'Session')} · ${h(new Date(r.started_at).toLocaleString())} · ${h(r.status)}</option>`).join('')||'<option value="">No saved live sessions</option>';
   if(entries.some(r=>r.id===historyId))el('live-history-select').value=historyId;
   await loadHistory(false);
  }
  async function loadHistory(older){
+  const request=++historyRequest;
   const id=el('live-history-select').value,kind=el('live-history-kind').value;
+  el('live-history-older').hidden=true;
+  el('live-history-newest').hidden=!older;
   if(!id){el('live-history-content').textContent='Race history is saved after a live session connects.';el('live-history-older').hidden=true;return;}
   historyId=id;
   const record=await api(`/api/live/history?id=${encodeURIComponent(id)}${kind?'&kind='+encodeURIComponent(kind):''}${older&&historyCursor!=null?'&before='+historyCursor:''}`);
-  if(el('live-history-select').value!==id)return;
-  historyEntries=older?[...record.journal,...historyEntries].slice(-1500):record.journal;
+  if(request!==historyRequest||el('live-history-select').value!==id||el('live-history-kind').value!==kind)return;
+  historyEntries=older?[...record.journal,...historyEntries].slice(0,1500):record.journal;
   historyCursor=record.before;el('live-history-older').hidden=historyCursor==null||historyCursor<=0;
   const laps=record.laps||[];
-  el('live-history-content').innerHTML=`<h2>${h(record.session?.track||'Session')} · ${h(record.status)}</h2><p>${h(record.session?.car)} · ${laps.length} saved player laps · ${record.pits?.length??0} observed pit visits · ${record.plan_revisions??0} plan revisions</p>${record.gaps?.map(g=>`<p class="error">Uncovered interval ${seconds(g.from)}–${seconds(g.to)}: ${h(g.reason)}</p>`).join('')||''}<details><summary>Player laps and fuel</summary><table><thead><tr><th>Lap</th><th>Duration</th><th>Fuel used</th><th>Eligibility</th></tr></thead><tbody>${laps.map(l=>`<tr><td>${l.number}</td><td>${lt(l.duration)}</td><td>${n(l.fuel_used,3)} L</td><td>${l.eligible?'Eligible':h(l.reasons.join(', '))}</td></tr>`).join('')}</tbody></table></details><h3>Race journal</h3><div class="live-journal">${[...historyEntries].reverse().map(e=>`<div class="live-journal-entry"><time>${seconds(e.session_time)}</time> ${journalEntry(e)}</div>`).join('')||'<p>No matching journal entries.</p>'}</div>`;
+  el('live-history-content').innerHTML=`<h2>${h(record.session?.track||'Session')} · ${h(record.status)}</h2><p>${h(record.session?.car)} · ${laps.length} saved player laps · ${record.pits?.length??0} observed pit visits · ${record.plan_revisions??0} plan revisions</p>${record.gaps?.map(g=>`<p class="error">Uncovered interval ${seconds(g.from)}–${seconds(g.to)}: ${h(g.reason)}</p>`).join('')||''}<details><summary>Player laps and fuel</summary><table><thead><tr><th>Lap</th><th>Duration</th><th>Fuel used</th><th>Eligibility</th></tr></thead><tbody>${laps.map(l=>`<tr><td>${l.number}</td><td>${lt(l.duration)}</td><td>${n(l.fuel_used,3)} L</td><td>${l.eligible?'Eligible':h(l.reasons.join(', '))}</td></tr>`).join('')}</tbody></table></details><h3>Race journal</h3><p class="quiet">${historyEntries.length} entries shown, newest first. Up to 1,500 entries are kept in this view.</p><div class="live-journal">${[...historyEntries].reverse().map(e=>`<div class="live-journal-entry"><time>${seconds(e.session_time)}</time> ${journalEntry(e)}</div>`).join('')||'<p>No matching journal entries.</p>'}</div>`;
  }
  function journalEntry(e){
   if(e.kind==='alert')return h(e.message);
+  if(e.kind==='planned_stop')return `Planned stop after lap ${e.stop.lap} · ${h(e.stop.status)}. ${h(e.stop.reason||'')}`;
   if(e.kind==='player_lap')return `Player lap ${e.number}: ${lt(e.duration)}, fuel ${n(e.fuel_used,3)} L. ${e.eligible?'Eligible':h((e.reasons||[]).join(', '))}.`;
-  if(e.kind==='car_lap')return `Car #${h(e.number)} completed lap ${e.lap}: ${lt(e.time)}.`;
+  if(e.kind==='car_lap')return `Car #${h(e.number)} completed lap ${e.lap} · ${lt(e.time)} ${h(e.source||'')}.`;
   if(e.kind==='pit_visit')return `Car #${h(e.number)} pit visit: ${seconds(e.entry_seconds)}–${seconds(e.exit_seconds)}, ${n(e.duration,1)} s${e.partial?' (entry not fully observed)':''}.`;
   if(e.kind==='stint')return `Fuel stint: ${seconds(e.start_seconds)}–${seconds(e.end_seconds)}. Refueling observed.`;
   if(e.kind==='driver_change')return 'Driver change observed.';
@@ -306,16 +422,33 @@
  el('live-scenario-select').onchange=e=>{editing=e.target.value;renderScenarioEditor();};
  el('live-new-scenario').onclick=()=>copyScenario({name:'New scenario',stops:[]});
  el('live-delete-scenario').onclick=()=>{draft.scenarios=draft.scenarios.filter(s=>s.id!==editing);if(draft.active_scenario===editing)draft.active_scenario=null;editing=null;markDirty();renderScenarioEditor();};
+ el('live-history-newest').onclick=()=>{loadHistory(false).then(()=>el('live-history-workspace').scrollTo(0,0)).catch(showError);};
  el('live-refresh-history').onclick=()=>refreshHistory().catch(showError);el('live-history-select').onchange=()=>loadHistory(false).catch(showError);el('live-history-kind').onchange=()=>loadHistory(false).catch(showError);el('live-history-older').onclick=()=>loadHistory(true).catch(showError);
  window.LivePitwall={activate(value){active=value;if(value)render();},getSnapshot(){return snapshot;}};
  addEventListener('resize',()=>{if(active&&view==='pitwall'&&snapshot)drawCharts();});
- addEventListener('beforeunload',()=>stream?.close());
+ addEventListener('beforeunload',event=>{if(dirty||saving){event.preventDefault();event.returnValue=true;}});
+ addEventListener('pagehide',()=>stream?.close());
  async function connect(){
   try{receive(await api('/api/live/snapshot'),true);}catch(e){el('live-connection').textContent=e.message;}
-  stream=new EventSource('/api/live/events');
-  stream.addEventListener('snapshot',e=>{try{receive(JSON.parse(e.data));}catch(error){el('live-connection').textContent='Live display error: '+error.message;}});
+  stream=new EventSource('/api/live/events?compact=1');
+  let base=null,cars=null;
+  stream.addEventListener('snapshot',e=>{
+   try{
+    base=JSON.parse(e.data);cars=new Map(base.cars.map(c=>[c.car_idx,c]));
+    receive({...base});
+   }catch(error){base=null;el('live-connection').textContent='Live display error · '+error.message;}
+  });
+  stream.addEventListener('update',e=>{
+   try{
+    const update=JSON.parse(e.data);
+    if(!base||update.base!==base.sequence||update.collector!==base.collector_id)return;
+    const next={...base,...update.changes};
+    if(update.rows)next.cars=update.rows.map(row=>({...cars.get(row.car_idx),...row}));
+    receive(next);
+   }catch(error){base=null;el('live-connection').textContent='Waiting for a full timing update.';}
+  });
   stream.onopen=()=>{dispatchEvent(new Event('live-stream-open'));api('/api/live/snapshot').then(s=>receive(s,true)).catch(()=>{});};
-  stream.onerror=()=>{dispatchEvent(new Event('live-stream-error'));el('live-connection').textContent='Connection lost · reconnecting';if(snapshot){snapshot.status='stale';snapshot.message='Browser connection lost; waiting for fresh data.';snapshot.strategy={...snapshot.strategy,scenarios:[],message:'Predictions suspended until the browser reconnects.',laps_available:null,seconds_available:null,latest_safe_pit_lap:null,fuel_to_finish:null,additional_fuel_to_finish:null};if(active)render();}};
+  stream.onerror=()=>{base=null;dispatchEvent(new Event('live-stream-error'));el('live-connection').textContent='Connection lost · reconnecting';if(snapshot){snapshot.status='stale';snapshot.message='Browser connection lost; waiting for fresh data.';snapshot.strategy={...snapshot.strategy,scenarios:[],message:'Predictions suspended until the browser reconnects.',laps_available:null,seconds_available:null,latest_safe_pit_lap:null,fuel_to_finish:null,additional_fuel_to_finish:null};if(active)render();}};
  }
  active=typeof worksheet!=='undefined'&&worksheet==='live';connect();
  setInterval(()=>{if(snapshot?.status==='connected'&&Date.now()-lastPacket>2000){snapshot.status='stale';snapshot.message='Browser connection stale; waiting for fresh data.';snapshot.strategy={...snapshot.strategy,scenarios:[],message:'Predictions suspended until the browser reconnects.',laps_available:null,seconds_available:null,latest_safe_pit_lap:null,fuel_to_finish:null,additional_fuel_to_finish:null};if(active)render();}},500);

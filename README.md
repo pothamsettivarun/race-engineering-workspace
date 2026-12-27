@@ -6,6 +6,8 @@
 
 **[Full application overview · 25 sections](docs/OVERVIEW.md)** &nbsp;·&nbsp; [Install Stint](#run-the-workstation) &nbsp;·&nbsp; [Driver and engineer guide](docs/GUIDE.md) &nbsp;·&nbsp; [Simulator validation](REMOTE_ACCEPTANCE.md)
 
+**[v0.6 roadmap](docs/ROADMAP.md)** · The first reliability milestone fixes moving pit targets, accounts for missed stops, and checks each planned fuel and tire request against the current race plan. The new live behavior is verified with simulated feeds. [See what still needs a simulator](docs/ROADMAP.md#simulator-acceptance).
+
 This repository also includes two worked examples, [my Indianapolis 8 Hour setup program](examples/indy-8-hour/README.md) and [a separate Live Pitwall for the 24 Hours of Lemons](examples/live-pitwall/README.md).
 
 ## Indianapolis 8 Hour setup development
@@ -23,7 +25,7 @@ Stint has [ten worksheets](docs/OVERVIEW.md#section-1). The links below open the
 | Question | Where to look |
 | --- | --- |
 | Who’s ahead, and how fast are they going? | [Live](docs/OVERVIEW.md#section-2) shows multiclass timing, track position, lap history and player telemetry. [Spotter](docs/OVERVIEW.md#section-7) follows a spectated car. Its optional HUD fuel reader is experimental. |
-| Can we make one more lap? | [Fuel](docs/OVERVIEW.md#section-3) estimates range after a reserve. [Strategy](docs/OVERVIEW.md#section-4) compares stop laps, service times and driver schedules under stated pace and burn assumptions. |
+| Can we make one more lap? | [Fuel](docs/OVERVIEW.md#section-3) estimates range after a reserve. [Strategy](docs/OVERVIEW.md#section-4) compares stops, service times and driver schedules. Commit a plan to hold its lap targets fixed and review any missed stop. |
 | Can a teammate run the pitwall? | [Remote access](docs/OVERVIEW.md#section-5) gives a private viewer or engineer access. The driver arms pit control locally. The [journal](docs/OVERVIEW.md#section-6) records events, coverage gaps and command outcomes. |
 | Where did the lap time change? | [Import an IBT](docs/OVERVIEW.md#section-8), inspect [Telemetry](docs/OVERVIEW.md#section-9) and use [Lap comparison](docs/OVERVIEW.md#section-11) to reconcile the lap delta against [calibrated corners or distance segments](docs/OVERVIEW.md#section-10). |
 | Did the setup help? | Review [Stint](docs/OVERVIEW.md#section-12) and [Conditions](docs/OVERVIEW.md#section-13), inspect the recorded [Setup](docs/OVERVIEW.md#section-14), then [Compare Stints](docs/OVERVIEW.md#section-15) with the differences in fuel, environment and lap quality visible. |
@@ -79,6 +81,7 @@ flowchart LR
 ```
 
 - **Trace measurements to the original.** Stint identifies recordings by SHA-256. Lap comparisons use native samples and reject invalid gaps or backward progress. Reduced charts can hide brief peaks, so check the underlying measurements for short events.
+- **Share live updates efficiently.** The local and remote pitwalls receive a full snapshot at least every 15 messages. In between, each update refers directly to a full snapshot so an omitted update cannot corrupt the next one.
 - **Keep the live state bounded.** In-memory traces and event buffers have fixed limits. A local journal and atomic checkpoints support session recovery and mark coverage gaps after a restart.
 - **Confirm commands against observed state.** Pit changes require a current driver, fresh data, and local authorization. Later SDK observations distinguish confirmed, partial, and unconfirmed results. Driver and session changes disarm control.
 

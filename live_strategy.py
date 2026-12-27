@@ -4,15 +4,16 @@ from __future__ import annotations
 import copy
 import math
 import statistics
-from live_fuel import bases as fuel_bases, project as project_fuel, race_target
+from live_fuel import bases as fuel_bases, project as project_fuel, race_target, finish_crossing
+from live_plan import decision, first_open, remaining_scenario, service_amount
 
 
 DEFAULT_PLAN = {'reserve_laps': 1.0, 'fuel_basis': 'last_lap', 'race_laps': None, 'race_minutes': None,
                 'pace_seconds': None, 'burn_litres': None, 'capacity_litres': None,
                 'pit_loss_seconds': None, 'refuel_lps': None, 'tire_seconds': None,
-                'driver_change_seconds': None, 'service_mode': 'concurrent',
-                'drivers': [], 'scenarios': [], 'active_scenario': None}
-LIMITS = {'reserve_laps': (0, 10), 'race_laps': (1, 10000), 'race_minutes': (1, 1440),
+                'driver_change_seconds': None, 'service_mode': 'concurrent', 'finish_contingency_laps': None,
+                'drivers': [], 'scenarios': [], 'active_scenario': None, 'fuel_fallback': None}
+LIMITS = {'finish_contingency_laps': (0, 10), 'reserve_laps': (0, 10), 'race_laps': (1, 10000), 'race_minutes': (1, 1440),
           'pace_seconds': (1, 3600), 'burn_litres': (.001, 200), 'capacity_litres': (.01, 500),
           'pit_loss_seconds': (0, 3600), 'refuel_lps': (.001, 100),
           'tire_seconds': (0, 3600), 'driver_change_seconds': (0, 3600)}
@@ -43,6 +44,9 @@ def validate_plan(value):
     result['fuel_basis'] = value.get('fuel_basis', 'last_lap')
     if result['fuel_basis'] not in ('last_lap', 'session', 'rolling'):
         raise ValueError('Choose last lap, session average, or last 5 median for fuel calculations.')
+    if value.get('fuel_fallback') not in (None, 'session', 'rolling'):
+        raise ValueError('Choose a session or rolling fallback, or leave it off.')
+    result['fuel_fallback'] = value.get('fuel_fallback')
     drivers = value.get('drivers', [])
     if not isinstance(drivers, list) or len(drivers) > 20:
         raise ValueError('Enter at most 20 drivers.')
@@ -52,6 +56,13 @@ def validate_plan(value):
             raise ValueError('Driver identifiers must be unique text.')
         ids.add(d['id'])
         clean = {'id': d['id'], 'name': str(d.get('name') or d['id'])[:120]}
+        sim_id = d.get('sim_id') or (d['id'] if d['id'].isdecimal() else None)
+        if sim_id is not None:
+            if not isinstance(sim_id, str) or not sim_id.isdecimal() or len(sim_id) > 20:
+                raise ValueError('Enter the numeric iRacing user ID for this driver.')
+            if any(other.get('sim_id') == sim_id for other in result['drivers']):
+                raise ValueError('A simulator driver can only be assigned once.')
+            clean['sim_id'] = sim_id
         for key in ('available_from_minutes', 'available_until_minutes', 'max_stint_minutes', 'min_drive_minutes'):
             v = d.get(key)
             if v is not None and (number(v) is None or not 0 <= v <= 1440):
@@ -68,6 +79,7 @@ def validate_plan(value):
         if not isinstance(s, dict) or not isinstance(s.get('id'), str) or not 1 <= len(s['id']) <= 80 or s['id'] in scenario_ids:
             raise ValueError('Scenario identifiers must be unique text.')
         scenario_ids.add(s['id'])
+        if s['id'].startswith('auto-'): raise ValueError('Generated strategy IDs are reserved.')
         stops = s.get('stops', [])
         if not isinstance(stops, list) or len(stops) > 100:
             raise ValueError('Enter at most 100 stops per scenario.')
@@ -133,12 +145,19 @@ def simulate(scenario, ctx, plan):
     current_driver = ctx.get('driver')
     stint_start = ctx.get('driver_stint_start', t)
     roster = {d['id']: d for d in plan['drivers']}
+    if roster and not current_driver:
+        errors.append('Current driver identity unavailable. Driver constraints cannot be verified.')
+    if ctx.get('driver_coverage_gap') and any(
+            d['min_drive_minutes'] is not None or d['max_stint_minutes'] is not None for d in roster.values()):
+        missing.append('driver time before the coverage gap')
     drive_times.update(ctx.get('driver_times', {}))
-    if plan['capacity_litres'] is not None and ctx.get('sdk_capacity') is not None and capacity > ctx['sdk_capacity'] + .01:
+    if plan['capacity_litres'] is not None and ctx.get('sdk_capacity') is not None and capacity > ctx['sdk_capacity'] + 1e-6:
         errors.append('Entered fuel capacity exceeds the simulator limit.')
     if fuel > capacity + .01: errors.append('Current fuel exceeds the entered tank capacity.')
     minimum_margin = fuel - reserve
     remaining_stops = [s for s in scenario['stops'] if s['lap'] > progress]
+    if len(remaining_stops) < len(scenario['stops']):
+        errors.append('Past stop in this scenario. Account for it before using the remaining plan.')
     if [s['lap'] for s in scenario['stops']] != sorted(set(s['lap'] for s in scenario['stops'])):
         errors.append('Stop laps must be strictly increasing.')
 
@@ -162,28 +181,41 @@ def simulate(scenario, ctx, plan):
         progress = end
 
     for stop in remaining_stops:
-        if stop['lap'] >= finish:
+        if stop['lap'] >= ctx.get('finish_line', finish):
             errors.append(f'Stop on lap {stop["lap"]} is at or after the finish.')
             continue
         drive(stop['lap'])
         before = fuel
-        fuel += stop['fuel_litres']
-        if fuel > capacity + 1e-6: errors.append(f'Stop on lap {stop["lap"]} exceeds fuel capacity.')
+        target = stop['fuel_litres']
+        if before + target > capacity + 1e-6:
+            errors.append(f'Stop on lap {stop["lap"]} exceeds fuel capacity.')
+        amount = service_amount(target, before, capacity)
+        if target and not amount:
+            errors.append(f'No whole litre fits on lap {stop["lap"]}.')
+        fuel += amount
         changed = bool(stop.get('driver') and stop['driver'] != current_driver)
-        loss, needed = service_time(stop, changed, plan)
+        loss, needed = service_time({**stop, 'fuel_litres': amount}, changed, plan)
         missing.extend(needed)
         entry = {'lap': stop['lap'], 'arrival_seconds': t, 'fuel_before': before,
                  'fuel_after': fuel, 'loss_seconds': loss, 'driver': stop.get('driver') or current_driver,
-                 'tires': stop['tires'], 'fuel_litres': stop['fuel_litres']}
+                 'tires': stop['tires'], 'fuel_litres': amount, 'target_litres': target}
         timeline.append(entry)
         if loss is not None: t += loss; pit_loss += loss
         if changed: current_driver = stop['driver']; stint_start = t
-    drive(finish)
+    line = ctx.get('finish_line', finish)
+    drive(line)
+    # Carry the fuel contingency to the line without crediting fictitious driver time.
+    if finish > line:
+        buffered = fuel - reserve - (finish-line)*burn
+        minimum_margin = min(minimum_margin, buffered)
+        if buffered < -1e-6: errors.append('Finish contingency cannot be kept with the selected stops.')
     for d in roster.values():
         if d['min_drive_minutes'] is not None and drive_times.get(d['id'], 0) < d['min_drive_minutes'] * 60:
             errors.append(f'{d["name"]} has insufficient total driving time.')
     # Driver availability also depends on missing pit timing; never claim it was validated.
-    if missing and roster: missing.append('complete pit timing to validate driver windows')
+    if missing and any(d['available_from_minutes'] is not None or d['available_until_minutes'] is not None
+                       for d in roster.values()):
+        missing.append('complete pit timing to validate driver windows')
     return {**copy.deepcopy(scenario), 'feasible': not errors, 'errors': list(dict.fromkeys(errors)),
             'missing_inputs': list(dict.fromkeys(missing)), 'timeline': timeline,
             'finish_fuel': fuel, 'minimum_margin_litres': minimum_margin,
@@ -202,14 +234,21 @@ def suggestions(ctx, plan):
     if full < 1 or first <= progress: return []
     stops, lap = [], first
     while lap < finish and len(stops) < 100:
+        lap = min(lap, math.ceil(ctx.get('finish_line', finish))-1)
+        if lap <= progress or stops and lap <= stops[-1]: break
+        arrival = (ctx['fuel']-(lap-progress)*burn if not stops else tank-(lap-stops[-1])*burn)
         stops.append(lap)
-        lap += full
-    if lap < finish: return []
+        tank = arrival + service_amount(capacity-arrival, arrival, capacity)
+        reach = math.floor((tank-reserve)/burn+1e-8)
+        if reach < 1: return []
+        lap += reach
+    if lap < finish and len(stops) >= 100: return []
     minimum = len(stops)
     candidates = [('auto-long', 'Longest fuel stints', stops)]
     for count, label, ident in [(minimum, 'Evenly spaced stops', 'auto-even'), (minimum + 1, 'One additional stop', 'auto-extra')]:
         if count > 100: continue
-        points = [math.floor(progress + (finish-progress)*i/(count+1)) for i in range(1, count+1)]
+        line = ctx.get('finish_line', finish)
+        points = [math.floor(progress + (line-progress)*i/(count+1)) for i in range(1, count+1)]
         if len(set(points)) != len(points) or any(p <= progress or p >= finish for p in points): continue
         candidates.append((ident, label, points))
     result = []
@@ -220,7 +259,7 @@ def suggestions(ctx, plan):
             next_lap = points[i+1] if i+1 < len(points) else finish
             addition = max(0, (next_lap-lap)*burn + reserve - fuel)
             entries.append({'lap': lap, 'fuel_litres': addition, 'tires': False, 'driver': None})
-            fuel += addition; previous = lap
+            fuel += service_amount(addition, fuel, capacity); previous = lap
         result.append({'id': ident, 'name': label, 'stops': entries, 'suggested': True})
     return result
 
@@ -229,6 +268,14 @@ def calculate(state, plan):
     measured = measurements(state.get('laps', []))
     bases = fuel_bases(state.get('laps', []), state.get('fuel_totals'))
     basis = next(b for b in bases if b['id'] == plan.get('fuel_basis', 'last_lap'))
+    fallback = None
+    if plan.get('fuel_fallback') and (not (basis['burn_litres'] or plan['burn_litres'])
+                                      or not (basis['pace_seconds'] or plan['pace_seconds'])):
+        alternative = next(b for b in bases if b['id'] == plan['fuel_fallback'])
+        if alternative['burn_litres']:
+            fallback = f"{basis['label']} unavailable. Using {alternative['label']}."
+            basis = alternative
+    measured_source = basis['label']
     pace = plan['pace_seconds'] or basis['pace_seconds']
     burn = plan['burn_litres'] or basis['burn_litres']
     player, session = state.get('player', {}), state.get('session', {})
@@ -247,8 +294,11 @@ def calculate(state, plan):
     progress = completed + pct if completed is not None and pct is not None and 0 <= pct <= 1 else None
     elapsed = number(session.get('elapsed_seconds')) or 0
     result = {'measurements': measured, 'pace_seconds': pace, 'burn_litres': burn,
-              'pace_source': 'manual' if plan['pace_seconds'] else basis['label'],
-              'burn_source': 'manual' if plan['burn_litres'] else basis['label'],
+              'pace_source': 'manual' if plan['pace_seconds'] else measured_source,
+              'burn_source': 'manual' if plan['burn_litres'] else measured_source,
+              'fallback': fallback, 'window': selected['window'],
+              'next_line_fuel': selected['next_line_fuel'], 'next_line_target': selected['next_line_target'],
+              'reserve_shortfall_litres': selected['reserve_shortfall_litres'],
               'fuel_basis': basis['id'], 'fuel_basis_label': basis['label'], 'fuel_statistics': rows,
               'capacity_litres': capacity, 'permitted_capacity_litres': permitted_capacity,
               'reserve_litres': burn*plan['reserve_laps'] if burn else None,
@@ -258,9 +308,10 @@ def calculate(state, plan):
               'message': '', 'assumptions': ['Constant representative pace and fuel burn; no weather, tire degradation, or rival-strategy model.',
                                            'Driver durations cover observed running only. Uncovered intervals and driving before collection are not credited.',
                                            'Suggested fuel plans retain the current driver; edit assignments to satisfy roster constraints.']}
-    if result['laps_available'] is not None and pace:
-        result['seconds_available'] = result['laps_available']*pace
-        if progress is not None: result['latest_safe_pit_lap'] = math.floor(progress+result['laps_available'])
+    commitment = state.get('commitment')
+    result['decision'] = decision(commitment, None, state.get('plan_revision', 0), progress)
+    result['seconds_available'] = selected['seconds_available']
+    result['latest_safe_pit_lap'] = selected['latest_safe_pit_lap']
     if state.get('status') != 'connected' or session.get('replay'):
         result['message'] = ('Replay: predictions suspended. Return to live driving to calculate fuel range.'
                              if session.get('replay') else 'Predictions suspended until fresh live telemetry returns.')
@@ -270,7 +321,7 @@ def calculate(state, plan):
         result['message'] = 'Fuel strategy in litres is unavailable for electric cars.'
         for key in ('burn_litres', 'reserve_litres', 'laps_available', 'seconds_available', 'latest_safe_pit_lap'): result[key] = None
         return result
-    if not pace or not burn or fuel is None or progress is None:
+    if not pace or not burn or fuel is None or fuel < 0 or progress is None or progress < 0:
         result['message'] = ('Collect three eligible complete laps for the last 5 median, or choose last lap / session average.'
                              if basis['id'] == 'rolling' else basis['note']+' Enter manual pace and fuel burn, or choose another basis in Edit race plan.')
         return result
@@ -280,20 +331,40 @@ def calculate(state, plan):
         result['message'] = 'Enter a race-lap or duration target for practice/testing.'
         return result
     if finish <= progress or session.get('finished'):
+        result.update(window='finished', latest_safe_pit_lap=None)
         result['message'] = 'Race target reached.'
         return result
     result['remaining_laps'] = finish-progress
+    result['finish_crossing'] = finish_crossing(session, plan, progress, pace)
+    result['finish_buffer_laps'] = max(0, finish - result['finish_crossing'])
     result['fuel_to_finish'] = (finish-progress)*burn + burn*plan['reserve_laps']
     result['additional_fuel_to_finish'] = max(0, result['fuel_to_finish']-fuel)
-    if not capacity:
+    if not capacity or capacity <= 0:
         result['message'] = 'Enter the permitted fuel capacity to compare stops.'
         return result
+    links = {d.get('sim_id', d['id']): d['id'] for d in plan['drivers']}
+    driver = session.get('driver_id')
     ctx = {'fuel': fuel, 'burn': burn, 'pace': pace, 'capacity': capacity, 'sdk_capacity': sdk_capacity,
-           'progress': progress, 'finish': finish, 'elapsed': elapsed,
-           'driver': session.get('driver_id'), 'driver_times': state.get('driver_times', {}),
+           'progress': progress, 'finish': finish, 'finish_line': result['finish_crossing'], 'elapsed': elapsed,
+           'driver': links.get(driver, driver),
+           'driver_times': {links.get(k,k):v for k,v in state.get('driver_times', {}).items()},
+           'driver_coverage_gap': session.get('driver_coverage_gap'),
            'driver_stint_start': session.get('driver_stint_start_seconds', elapsed)}
     candidates = suggestions(ctx, plan) + plan['scenarios']
+    if commitment:
+        candidates = [remaining_scenario(commitment)] + [c for c in candidates if c['id'] != commitment['scenario_id']]
     result['scenarios'] = [simulate(s, ctx, plan) for s in candidates]
+    if commitment:
+        current = result['scenarios'][0]
+        stop = first_open(commitment)
+        if stop and stop['status'] in ('missed', 'review', 'entered', 'servicing'):
+            current['feasible'] = False
+            current['errors'] = [stop['reason']]
+            current['timeline'] = []
+            current['awaiting_service'] = True
+            current['minimum_margin_litres'] = current['pit_loss_seconds'] = None
+            current['projected_completion_seconds'] = current['finish_fuel'] = None
+        result['decision'] = decision(commitment, current, state['plan_revision'], progress)
     ranked = sorted((s for s in result['scenarios'] if s['feasible'] and not s['missing_inputs']), key=lambda s: s['projected_completion_seconds'])
     for rank, s in enumerate(ranked, 1): s['rank'] = rank
     result['message'] = 'Estimated strategies; review the inputs before making a race call.'

@@ -67,22 +67,48 @@ def bases(laps, totals=None):
     ]
 
 
+def timed_limit(session, plan):
+    """Seconds to expiry, including a signed overrun for manual targets."""
+    if plan['race_laps'] is not None: return None
+    if plan['race_minutes'] is not None:
+        elapsed = finite(session.get('elapsed_seconds'))
+        return plan['race_minutes']*60 - elapsed if elapsed is not None else None
+    if session.get('session_type', '').lower() == 'race':
+        remaining = finite(session.get('time_remaining_seconds'))
+        if remaining is not None and 0 <= remaining < 86400: return remaining
+    return None
+
+
+def finish_crossing(session, plan, progress, pace):
+    """First estimated line after expiry, independent of the extra fuel buffer."""
+    if progress is None: return None
+    if plan['race_laps'] is not None: return plan['race_laps']
+    laps = finite(session.get('laps_total')) if session.get('session_type', '').lower() == 'race' else None
+    limit = laps if laps and 0 < laps < 10000 and plan['race_minutes'] is None else None
+    left = timed_limit(session, plan)
+    anchored = finite(session.get('finish_crossing'))
+    if left is not None and left <= 0 and anchored is not None:
+        return min(limit, anchored) if limit is not None else anchored
+    if left is None or not pace: return limit
+    target = math.floor(progress + left/pace + 1e-8) + 1
+    return min(target, limit) if limit is not None else target
+
+
 def race_target(session, plan, progress, pace):
     if progress is None: return None, ''
     if plan['race_laps'] is not None: return plan['race_laps'], 'Manual total race-lap target.'
-    elapsed = finite(session.get('elapsed_seconds')) or 0
-    if plan['race_minutes'] is not None:
-        return ((progress+math.ceil(max(0, plan['race_minutes']*60-elapsed)/pace)+1) if pace else None,
-                'Manual race duration plus one finish lap; future pit loss is not credited as fuel saving.')
-    finish = None
-    if session.get('session_type', '').lower() == 'race':
-        laps = finite(session.get('laps_total'))
-        remaining = finite(session.get('time_remaining_seconds'))
-        if laps and 0 < laps < 10000: finish = laps
-        if pace and remaining is not None and 0 <= remaining < 86400:
-            timed = progress+math.ceil(remaining/pace)+1
-            return min(finish, timed) if finish is not None else timed, 'Timed finish includes one additional lap; pit loss is not credited as fuel saving.'
-    return finish, ''
+    left = timed_limit(session, plan)
+    crossing = finish_crossing(session, plan, progress, pace)
+    if left is None or not pace: return crossing, ''
+    if left <= 0:
+        return crossing, 'Timer expired. Finish estimate is anchored to the next crossing after expiry.'
+    # Maintain the conservative pre-expiry fuel budget. Show the line and the
+    # contingency separately so no one treats a fractional target as a pit lap.
+    extra = plan.get('finish_contingency_laps')
+    budget = (progress + math.ceil(left/pace) + 1 if extra is None else crossing + extra)
+    limit = finite(session.get('laps_total'))
+    if plan['race_minutes'] is None and limit and 0 < limit < 10000: budget = min(limit, budget)
+    return budget, 'The fuel budget includes the selected contingency. Pit time does not count as fuel saved.'
 
 
 def project(row, state, plan, capacity):
@@ -94,16 +120,27 @@ def project(row, state, plan, capacity):
     result = {**row, 'laps_to_empty': None, 'laps_available': None, 'seconds_available': None,
               'reserve_litres': None, 'latest_safe_pit_lap': None, 'remaining_laps': None,
               'fuel_to_finish': None, 'additional_fuel_to_finish': None,
-              'pit_loads': None, 'minimum_stops': None}
+              'pit_loads': None, 'minimum_stops': None, 'window': 'unknown',
+              'next_line_fuel': None, 'next_line_target': None, 'reserve_shortfall_litres': None}
     if state.get('status') != 'connected' or session.get('replay') or session.get('electric'): return result
     if not burn or burn <= 0 or fuel is None or fuel < 0: return result
     reserve = burn*plan['reserve_laps']
     available = max(0, fuel/burn-plan['reserve_laps'])
     result.update(laps_to_empty=fuel/burn, laps_available=available, reserve_litres=reserve,
-                  seconds_available=available*pace if pace else None,
-                  latest_safe_pit_lap=math.floor(progress+available) if progress is not None else None)
+                  seconds_available=available*pace if pace else None)
+    if progress is not None and not session.get('finished'):
+        arrival = fuel - burn*(math.floor(progress)+1-progress)
+        last = math.floor(progress + available + 1e-8)
+        result.update(next_line_fuel=arrival,
+                      next_line_target=max(0, (fuel-reserve)/(math.floor(progress)+1-progress)),
+                      reserve_shortfall_litres=max(0, reserve-arrival),
+                      window='open' if last > progress else 'short' if arrival < -1e-7 else 'reserve',
+                      latest_safe_pit_lap=last if last > progress else None)
     finish, _ = race_target(session, plan, progress, pace)
-    if finish is None or finish <= progress or session.get('finished'): return result
+    if session.get('finished') or finish is not None and finish <= progress:
+        result.update(window='finished', latest_safe_pit_lap=None)
+        return result
+    if finish is None: return result
     remaining = max(0, finish-progress)
     required = remaining*burn+reserve
     addition = max(0, required-fuel)

@@ -29,6 +29,7 @@ from plot_stats import calculate as calculate_plot_stats
 from lap_comparison import calculate as compare_laps, save_segments
 from track_imagery import get_for as get_track_imagery, image_file as imagery_file
 from live import LiveService
+from live_stream import SnapshotStream
 from live_maps import cache_run
 from remote import RemoteGateway, render_page
 from pit_control import PitError
@@ -480,10 +481,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.connection.settimeout(3)
                 try:
+                    stream = SnapshotStream(query.get('compact') == ['1'], include_id=True)
                     while not self.server.live.stopped.is_set():
-                        snapshot = self.server.live.snapshot()
-                        content = f'id: {snapshot["sequence"]}\nevent: snapshot\ndata: {dumps(snapshot)}\n\n'
-                        self.wfile.write(content.encode('utf-8'))
+                        self.wfile.write(stream.encode(self.server.live.stream_snapshot()))
                         self.wfile.flush()
                         self.server.live.stopped.wait(.1)
                 except (OSError, TimeoutError):

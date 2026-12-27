@@ -1,6 +1,6 @@
 # Stint application overview
 
-**[Project home](../README.md) · [Driver and engineer guide](GUIDE.md) · [Acceptance record](../REMOTE_ACCEPTANCE.md) · [Backlog](../FUTURE.md)**
+**[Project home](../README.md) · [Driver and engineer guide](GUIDE.md) · [Acceptance record](../REMOTE_ACCEPTANCE.md) · [Release roadmap](ROADMAP.md) · [Backlog](../FUTURE.md)**
 
 This reference follows the application on `main`. It covers the data behind each screen, how calculations work, and where an engineer needs to make a judgment. Section 23 separates future work from implemented features. Section 24 distinguishes software checks from simulator testing.
 
@@ -73,7 +73,9 @@ The connection displays the current session status, circuit, car, session type, 
 
 If the simulator disconnects or stops producing fresh data, Stint suspends predictions and pit commands.
 
-It also detects duplicate simulator updates so a frozen feed cannot continuously masquerade as fresh telemetry.
+A duplicate simulator tick cannot keep the feed fresh. A collector error immediately suspends predictions. Historical replay and seeking pause pit control without creating or overwriting live sessions. The collector marks the uncovered interval on return. A normal-speed spectator camera near the current race time can still supply field timing.
+
+The pitwall uses server-sent events. The browser asks for compact updates that reference a full snapshot by collector and sequence. A full snapshot starts each connection and follows a session or status change, as well as arriving at least every 15 messages. Clients that omit the compact option receive full snapshots throughout.
 
 ### 2.2 Multiclass live timing
 
@@ -136,6 +138,10 @@ Selecting another car exposes additional information.
 - Partial pit-visit warnings
 
 The application also identifies the six nearest competitors to your car on the circuit.
+
+A new lap can appear before iRacing publishes its time. An ellipsis indicates a pending result. Stint retains the original crossing time and waits for the corresponding SDK result. With a full observed interval, the two must agree within 0.25 seconds. After four seconds, unchanged consecutive times can use the independently observed duration if the SDK agrees. Gaps, jumps and irreconcilable results leave the time unavailable. The journal records the source. Recent pace requires a fully observed interval free of pit road, off-track running and caution flags.
+
+Older journals keep their original entries. Before this change a field lap could contain the previous lap’s time. Cross-check those results against original timing before using them to study pace.
 
 This allows an engineer to distinguish race position from physical proximity, particularly when handling lapped traffic, faster classes, or pit-cycle differences.
 
@@ -363,7 +369,9 @@ $$
 | Usable range | 11 laps |
 | Latest pit target | After lap 31 |
 
-The reserve is configurable, with one lap as the default.
+The reserve is configurable, with one lap as the default. The latest safe pit must be ahead of the car. At 7.2 laps with 2.3 L, a burn of 2 L/lap and a one-lap reserve, there would be 0.7 L at lap 8. The pitwall reports a 1.3 L reserve shortfall. A separate warning covers insufficient fuel to reach the line. The calculation uses the timing line and does not model the exact pit-entry distance.
+
+The selected source pauses when its evidence disappears. An engineer can explicitly choose a session-average or rolling-median fallback. Stint identifies that change and labels burn and pace independently when either is overridden.
 
 ### 3.4 Race-duration handling
 
@@ -374,7 +382,9 @@ The reserve is configurable, with one lap as the default.
 - Manually specified total race duration
 - Practice and testing sessions with hypothetical race targets
 
-Timed-race calculations include an additional finish lap.
+For timed races the projected finish line is the first crossing after time expires at the representative pace. The default fuel budget rounds remaining time up to laps and adds one lap. An optional **Timed finish buffer** instead sets extra fuel in laps beyond the predicted line. A simultaneous lap limit caps the budget. This extra fuel earns no driving-time credit.
+
+At expiry the collector fixes the finish crossing. A timer held at zero cannot perpetually add another lap. The forecast uses the player’s projected progress. Leader pace, flag timing and traffic can change the actual finish.
 
 The model does not count future pit-stop time as guaranteed fuel savings.
 
@@ -488,7 +498,7 @@ The strategy planner includes a driver roster with individual constraints.
 - Maximum continuous stint duration
 - Minimum total driving requirement
 
-You can add the current driver directly from iRacing and assign teammates to upcoming stops.
+You can add the current driver directly from iRacing and assign teammates to upcoming stops. Enter a teammate’s numeric iRacing user ID to link a roster slot to observed time. A missing or unmatched driver cannot satisfy a roster check. The strategy view separates observed, uncovered, required and projected driving time. If a gap prevents verification of driving limits, the affected scenario has no timing rank.
 
 The model combines observed driving time with projected future driving time.
 
@@ -550,22 +560,18 @@ The model assumes rivals continue at representative pace and make no intervening
 
 ### 4.9 Active strategy and reminders
 
-A feasible scenario can be saved as the active strategy.
+Save your inputs and choose **Commit this plan** on a feasible forecast. Stint stores the absolute stop laps, driver assignments, tires and executable whole-liter additions. Changing a fuel assumption can put a commitment at risk, but cannot move it. **Release plan** removes the commitment and keeps the journal. **Replace committed plan** deliberately adopts another forecast.
 
-**Pitwall reminders**
+| Observed state | What the engineer sees |
+| --- | --- |
+| Planned or approaching | The fixed lap and expected service. A reminder appears within one lap. |
+| Entered or servicing | The stop remains open while the car is on pit road. |
+| Completed | Stint observed a matching service and exit, or an engineer explicitly marked the service complete. |
+| Missed | A clean on-track crossing passed the target without pit entry. The stop remains visible. |
+| Needs review | Interrupted coverage, an unverified driver change, tire service, an unexpected fuel amount or a drive-through requires a decision. |
+| At risk or paused | The plan is infeasible or evidence is missing. Planned loading is unavailable. |
 
-- Planned next stop
-- Fuel quantity
-- Estimated stop loss
-- Upcoming driver change
-- Pit-stop reminders
-
-Approaching the planned stop within one lap triggers the relevant reminder.
-
-Scheduled pit selections require an explicit application command.
-
-> [!WARNING]
-> In this version, generated strategies are recalculated as the race progresses. Check the stop lap, fuel and feasibility before every call. Passing a scheduled lap can remove that stop from the forecast even if the car stayed out.
+**Mark serviced** and **Skip stop** resolve only the displayed unresolved stop. The decision and actor are saved in the plan revision. Selection readback by itself cannot complete the stop. Review all tire changes with the driver because this collector cannot confirm physical tire replacement.
 
 [Back to contents](#stint-application-overview)
 
@@ -653,7 +659,9 @@ Changing tire compound automatically selects all four tires.
 - Load next planned stop
 - Restore the draft from actual simulator selections
 
-Loading the planned stop rounds the fuel requirement upward to whole liters and fills in the applicable tire selections.
+The model rounds the requested amount up to whole liters, limited to the whole liters that fit at arrival. It recalculates service duration, reserve and feasibility with that amount. Only a feasible, future committed stop can populate the draft.
+
+The draft carries the stop identity, plan revision, lap, fuel and tire choice. Changing the plan, crossing the target or losing feasibility blocks submission. The collector checks the stop again just before dispatch. Use **Use as manual draft** to take explicit responsibility for a different request. The draft preview lists changed services. A repair edit leaves untouched fuel amounts, including fractions, alone. Tire pressure and compound changes may require reapplying tire checkboxes.
 
 The operator must then choose **Apply to car**.
 
@@ -686,11 +694,12 @@ It does not automatically retry partial commands or overwrite subsequent manual 
 - Telemetry is stale.
 - The simulator is in replay.
 - The driver is absent.
-- The car is in its pit stall.
+- The car is in its pit stall or its stall state is unknown.
 - Active servicing is underway.
 - Required channels are unavailable.
 - The driver, car, or session has changed.
 - Simulator selections changed since the draft was prepared.
+- A planned draft is out of date or the committed stop is no longer feasible.
 - Another command remains pending.
 
 Authorization is revoked when Stint restarts, the session changes, the driver changes, remote access is disabled, or the designated engineer changes.
@@ -724,7 +733,7 @@ Subsequent SDK observations confirmed the selections.
 
 A separate parked-car test covered individual pressures, dry and wet compounds, tear-off, fast repair, and private chat confirmation.
 
-**Race-mode Auto Fuel remains unverified in the simulator.** Its margin macro has no corresponding SDK readback and requires a black-box check.
+**Race-mode Auto Fuel remains unverified in the simulator.** Its margin macro has no corresponding SDK readback. A reminder persists across subsequent requests and a collector restart until Auto Fuel is switched off in Stint or the session changes. Check the margin in the black box.
 
 [Remote simulator acceptance documentation](../REMOTE_ACCEPTANCE.md)
 
@@ -2260,6 +2269,9 @@ The application has no separate frontend build requirement or mandatory cloud-ho
 | [analysis.py](../analysis.py) | Lap analysis, findings, setup comparisons |
 | [live.py](../live.py) | Simulator collection and race history |
 | [live_fuel.py](../live_fuel.py) | Fuel calculations |
+| [live_plan.py](../live_plan.py) | Committed stop lifecycle and planned request identity |
+| [live_timing.py](../live_timing.py) | Delayed field timing and pace evidence |
+| [live_stream.py](../live_stream.py) | Full and compact live updates |
 | [live_strategy.py](../live_strategy.py) | Race simulation and strategy ranking |
 | [pit_control.py](../pit_control.py) | Simulator selections and confirmation |
 | [remote.py](../remote.py) | Remote access and permissions |
@@ -2307,7 +2319,7 @@ The following capabilities are either documented in the backlog or absent from t
 | Race-mode Auto Fuel simulator validation | Outstanding |
 | Spotter end-to-end capture verification | Outstanding |
 
-[Current development backlog](../FUTURE.md)
+[Release roadmap](ROADMAP.md) · [Current development backlog](../FUTURE.md)
 
 [Back to contents](#stint-application-overview)
 

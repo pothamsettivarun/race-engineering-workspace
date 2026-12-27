@@ -42,7 +42,7 @@ class FakeSDK:
     def frame(self, t):
         self.sequence+=1
         f=sample(t,tick=self.sequence)
-        f['values'].update(PitSvFuel=self.fuel,PitSvFlags=self.flags,PitstopActive=self.service,IsReplayPlaying=self.replay)
+        f['values'].update(PitSvFuel=self.fuel,PitSvFlags=self.flags,PitstopActive=self.service,PlayerCarInPitStall=False,IsReplayPlaying=self.replay)
         f['values'].update({f'PitSv{c.upper()}P':p for c,p in self.pressures.items()})
         f['values'].update(PitSvTireCompound=self.compound,dpFuelAutoFillEnabled=float(self.auto_available),dpFuelAutoFillActive=float(self.auto),FastRepairAvailable=3)
         f['metadata']['DriverInfo']['DriverTires']=[{'TireIndex':0,'TireCompoundType':'Hard'},{'TireIndex':1,'TireCompoundType':'Wet'}]

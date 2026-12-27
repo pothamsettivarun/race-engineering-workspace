@@ -3,12 +3,13 @@
 Double-click **Start Stint.cmd**. It opens **http://127.0.0.1:8765** in your browser.
 Keep the server window running while using the app. Close it or press Ctrl+C to stop.
 
-## Live pitwall (v0.5)
+## Live pitwall
 
 Open **Live** while iRacing is running. Stint connects automatically through the local,
 iRacing SDK. Monitoring works without IBT import, disk logging, an AI connection, or internet access. Collection continues while other worksheets are open. A fresh sample
-is collected at 20 Hz and browser updates arrive at 10 Hz. Data older than two
-seconds is marked stale and predictions pause; replay also pauses predictions.
+is collected at 20 Hz and browser updates arrive at 10 Hz. Live errors or two seconds
+without new data suspend predictions. Replay seeking leaves the live journal alone.
+Returning to live timing marks any gap in the observations.
 
 **Pitwall** combines overall/class timing, selected-car lap and pit history, a live
 car map, player telemetry, fuel, pit-service selections, incidents, repairs, conditions,
@@ -19,6 +20,11 @@ The map uses exact track/configuration geometry: Indy Road Course and Watkins Gl
 Boot are included, and valid GPS
 outlines are cached from existing and newly imported recordings. Unknown circuits
 show a labeled lap-progress diagram until a matching recording is imported.
+
+A pending field lap displays an ellipsis until the simulator publishes its time.
+The [timing reference](OVERVIEW.md#section-2) explains how Stint checks the result
+against the observed crossing interval. Check pre-v0.6 field times against recorded
+evidence before relying on them.
 
 **Fuel and next stop** shows **Last lap**, **Session average**, and **Last 5 median**
 consumption, laps to empty, and estimated pits to end. Last lap and session average
@@ -33,19 +39,36 @@ end expresses additional fuel in tank loads above reserve, with a fuel-only mini
 stop count. Actual feasible stop laps are checked in Strategy. Fuel range works in
 testing without a race target; finish fuel and pits to end need a target.
 
-**Strategy** compares suggested fuel plans and editable scenarios. Pit, incident, off-track, refueling,
-caution, partial, and discontinuous laps are excluded. Practice/testing needs an
-explicit total race-lap or time target. Reserve defaults to one lap, and timed-race
-estimates include one additional finish lap. Enter pit-lane loss versus a normal
-lap, refueling rate, tire time, driver-change time, and service concurrency where
-applicable. Missing inputs leave timing and ranking unavailable. Suggested fuel
-plans retain the current driver; copy a suggestion to edit stop laps, fuel, tires,
-and driver assignments. Add the current driver and teammates to enforce availability,
-maximum continuous stint, and minimum total observed driving-time constraints.
-Choose **Save & use for alerts** to track the next stop and driver change.
+**If the basis is unavailable** defaults to pausing the calculation. To use a fallback,
+choose the session average or last five median. The pitwall labels the actual source.
+Check the next-line warning before using the latest safe pit. If retaining reserve
+requires saving fuel, Stint shows the maximum average burn for that distance.
 
-These are constant-pace/consumption projections, not a globally optimized race model.
-They do not predict weather, tire degradation, rival fuel, or rival stops. Driver
+### Commit and monitor a strategy
+
+1. Open **Strategy**. Enter a target for testing, or use the SDK race limit.
+   The timed finish buffer adds fuel relative to the predicted finish crossing.
+   Leaving it blank uses the conservative automatic budget. A value of zero
+   removes the extra contingency while keeping the separate reserve.
+2. Supply pit-lane loss, refueling rate, tire time and driver-change time where
+   applicable. Choose concurrent or sequential service. Missing inputs prevent
+   timing and ranking. The model assumes constant pace and consumption.
+3. Add the current driver. Link each planned teammate’s numeric iRacing ID to their
+   roster slot. Compare observed time with required and projected time.
+   Missing history can leave driving-time limits unverified.
+4. Save the inputs. Use **Copy to edit** to adjust a suggestion. Save those changes,
+   then choose **Commit this plan** on a feasible scenario. The next stop stays
+   fixed when pace and consumption change. Look for the decision above the timing
+   table. Check **Strategy** for the complete list and current feasibility.
+5. A pit entry keeps the stop open until exit. If the car stayed out or coverage
+   was interrupted, verify what happened. **Mark serviced** records the service.
+   **Skip stop** records that it was omitted. Verify tire work with the driver.
+   A confirmed simulator selection alone never counts as a completed stop.
+6. To change the stop list, **Release plan** and commit a revised forecast, or
+   choose **Replace committed plan** on a different scenario. Check the journal
+   for previous decisions. No planned stop runs a command automatically.
+
+The projections exclude weather, tire degradation, rival fuel and rival stops. Driver
 time and stint history cover observed running; driving before connection and coverage
 gaps are not credited. Tire temperatures and wear are explicitly pit-updated readings,
 and cold pressures are garage settings. Real-time tire surface temperatures, pressures,
@@ -65,9 +88,8 @@ engineer pit selections are described below. Scheduled stops never execute autom
 Live AI and external map services are not included. Windows requires `pyirsdk==1.3.5`
 (installed by the launcher). Other platforms can still use recorded-session analysis.
 
-Additional checks: `python tests/browser_live.py`, `python tests/browser_fuel.py`, and
-`python tests/validate_live_endurance.py`. Both use synthetic feeds and temporary data;
-the endurance check simulates eight hours at 20 Hz and checks a 64-car load.
+The [release roadmap](ROADMAP.md) lists live, fuel, decision and remote browser
+checks, endurance workloads and the separate simulator acceptance procedure.
 
 ## Private remote pitwall and pit selections
 
@@ -108,8 +130,11 @@ AI connection, and workspace administration are available only on the racing PC.
 6. Enter the car and choose **Enable pit control** locally. The engineer edits
    **Fuel**, **Begin fueling**, **Auto Fuel / margin**, individual tires and pressures,
    **compound**, **tear-off**, and **fast repair**, then chooses **Apply to car**.
-   **Load next planned stop** only fills the draft and rounds fuel upward to whole
-   liters; it does not send a command. Review the amount before applying.
+   **Load next planned stop** fills the draft with the whole liters and tires
+   from a feasible committed stop. Review the changes before applying.
+   A stale draft is blocked again at dispatch. Reload it or choose **Use as
+   manual draft** to make an independent request. **Use actual selections**
+   discards the draft. Unchanged fuel quantities keep their actual precision.
 
 Only the dedicated loopback listener trusts Tailscale's authenticated identity
 headers. Remote writes require the configured HTTPS origin. Serve supplies the
