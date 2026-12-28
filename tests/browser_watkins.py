@@ -73,7 +73,23 @@ def main():
                 page.click('[data-tab=telemetry]')
                 page.wait_for_selector('#track-map-svg')
                 assert page.locator('#track-map [data-map-corner]').count() == 11
-                assert 'Watkins Glen' in page.locator('#project-title').inner_text()
+                page.click('#info-button')
+                assert 'Watkins Glen' in page.locator('#run-title').inner_text()
+                metadata = page.evaluate('state.run.metadata')
+                assert str(metadata['track_id']) == '434' and metadata['configuration'] == 'Boot'
+                assert metadata['car'] in page.locator('#run-subtitle').inner_text()
+                # Every car shares the circuit. Only the Z06 matches the supplied brief.
+                if all(name in metadata['car'].casefold() for name in ('corvette', 'z06')):
+                    assert page.locator('#project-banner').is_visible()
+                    assert 'Watkins Glen' in page.locator('#project-title').inner_text()
+                    assert 'Corvette' in page.locator('#project-title').inner_text()
+                    assert 'Bus Stop' in page.locator('#project-vision').inner_text()
+                else:
+                    assert page.evaluate('state.run.development_project === null')
+                    assert page.locator('#project-banner').is_hidden()
+                    for selector in ('#project-title', '#project-vision', '#project-run-note'):
+                        assert page.text_content(selector) == '', selector
+                page.click('#info-dialog .close-dialog')
                 page.click('#edit-map-button')
                 assert page.locator('#reset-corner-map').inner_text() == 'Reset to built-in track map'
                 page.screenshot(path=str(server.ROOT / 'test-results' / 'watkins-telemetry-desktop.png'), full_page=True)
@@ -83,7 +99,8 @@ def main():
             http.shutdown()
             http.server_close()
             server.DATA = original
-    print('Watkins browser acceptance passed: two recordings, 12 sections, Bus Stop zoom, GPS paths, save/reset, mobile layout and numbered Telemetry map.')
+    print(f"Watkins browser acceptance passed for {metadata['car']}. Checked two recordings, "
+          "12 sections, Bus Stop zoom, GPS paths, save/reset, mobile layout, numbered map and car-specific brief.")
 
 
 if __name__ == '__main__':

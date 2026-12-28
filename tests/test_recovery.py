@@ -155,6 +155,26 @@ class RecoveryTests(unittest.TestCase):
             server.restore_run({'id':self.rid,'token':hashlib.sha256(self.archive.read_bytes()).hexdigest()})
         self.assertFalse(server.run_path(other['id']).exists())
 
+    def test_malformed_archive_cannot_hide_healthy_sessions_or_be_restored(self):
+        other = server.import_run(self.log)
+        server.remove_run(other['id'])
+        self.remove()
+        for invalid in ({'ai_history': 1}, {'ai_history': [None]},
+                        {'recording': 'missing'}, {'recording': {'sha256': 'bad'}},
+                        {'metadata': {}}, {'laps': {}}):
+            with self.subTest(invalid=invalid):
+                server.atomic_json(self.archive, {**self.run, **invalid}, True)
+                before = self.archive.read_bytes()
+                items = {entry['id']:entry for entry in removed_sessions(self.data)}
+                self.assertIn('error', items[self.rid])
+                self.assertNotIn('token', items[self.rid])
+                self.assertIn('token', items[other['id']])
+                with self.assertRaises(ValueError):
+                    server.restore_run({'id':self.rid, 'token':hashlib.sha256(before).hexdigest()})
+                self.assertEqual(self.archive.read_bytes(), before)
+                self.assertFalse(self.path.exists())
+        self.assertTrue(server.restore_run(items[other['id']])['restored'])
+
     def test_http_recovery_missing_ibt_and_attachment(self):
         self.remove()
         original = self.data/'recordings'/(self.run['recording']['sha256']+'.ibt')

@@ -122,7 +122,9 @@ With [optional AI investigations](docs/GUIDE.md#ai-and-your-engineering-library)
 
 [![Windows and Linux tests](https://github.com/pothamsettivarun/race-engineering-workspace/actions/workflows/tests.yml/badge.svg)](https://github.com/pothamsettivarun/race-engineering-workspace/actions/workflows/tests.yml)
 
-**v0.6 is in development.** A [two-PC Practice test](REMOTE_ACCEPTANCE.md) confirmed a 50 L fuel request and both left-side tire selections. The [simulator checklist](docs/ROADMAP.md#simulator-acceptance) covers the latest strategy changes, Race Auto Fuel and experimental HUD fuel capture.
+**v0.6 is in development.** The current build shows `0.6.0-dev` in **Import telemetry**. [Live → History](docs/OVERVIEW.md#section-6) now flags damaged checkpoints and incomplete journals while keeping readable events available.
+
+A [two-PC Practice test](REMOTE_ACCEPTANCE.md) confirmed a 50 L fuel request and both left-side tire selections. The [simulator checklist](docs/ROADMAP.md#simulator-acceptance) covers the latest strategy changes, Race Auto Fuel and experimental HUD fuel capture.
 
 Stint uses Python and NumPy for calculations and JavaScript, SVG and Canvas for the interface. Follow the [live collector](live.py) into [race strategy](live_strategy.py), or the [IBT reader](telemetry.py) into [distance-aligned lap comparison](lap_comparison.py).
 
@@ -134,10 +136,10 @@ Stint uses Python and NumPy for calculations and JavaScript, SVG and Canvas for 
 Use synthetic fixtures for regression tests, keep private recordings out of commits and update the [guide](docs/GUIDE.md) and [overview](docs/OVERVIEW.md) when behavior changes.
 
 ```sh
-python -m unittest discover -s tests -v
-python examples/indy-8-hour/summarize.py
-node --test tests/spotter.test.js
+python tests/verify_release.py
 ```
+
+The core checks require Python and Node.js. See the [release checks](docs/ROADMAP.md#repeat-the-software-checks) to include the Edge workflows and eight-hour simulations.
 
 </details>
 

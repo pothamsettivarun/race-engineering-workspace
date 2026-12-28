@@ -5,7 +5,6 @@ import copy
 import json
 import math
 import os
-import re
 import threading
 import time
 import uuid
@@ -15,6 +14,7 @@ from pathlib import Path
 
 from live_strategy import DEFAULT_PLAN, calculate, number, rejoin, validate_plan
 from live_fuel import empty_totals, add_lap, session_totals, timed_limit, finish_crossing
+import live_history
 import live_plan
 import live_timing
 from live_maps import backfill, get_map
@@ -238,8 +238,7 @@ class LiveService:
         entry = {'kind': kind, 'session_time': self.last_time, **clean(payload)}
         try:
             self.root.mkdir(parents=True, exist_ok=True)
-            with (self.root/(self.record['id']+'.jsonl')).open('a', encoding='utf-8') as f:
-                f.write(json.dumps(entry, ensure_ascii=False, allow_nan=False)+'\n')
+            live_history.append_event(self.root/(self.record['id']+'.jsonl'), entry)
         except OSError:
             self.io_error = 'Race history could not be saved. Check available disk space and folder access.'
         return entry
@@ -276,21 +275,14 @@ class LiveService:
         self.disconnect_start = None; self.last_conditions = session_time-10
         self.player_refueled = False
         identity = list(fingerprint)
-        resumed = None
-        if self.record is None and self.root.exists():
-            # Only resume a matching, unfinished session with forward-moving simulator time.
-            for path in sorted(self.root.glob('*.json'), key=lambda p: p.stat().st_mtime, reverse=True):
-                try:
-                    old = json.loads(path.read_text(encoding='utf-8'))
-                    if old.get('identity') == identity and old.get('status') == 'active' and old.get('last_session_time', math.inf) <= session_time:
-                        resumed = old; break
-                except (ValueError, OSError): continue
+        resumed, blocked = None, False
+        if self.record is None:
+            resumed, blocked = live_history.resume(self.root, identity, session_time)
+        self.last_time = session_time
         self.record = resumed or {'id': uuid.uuid4().hex, 'identity': identity, 'started_at': datetime.now(timezone.utc).isoformat(), 'status': 'active', 'gaps': [], 'plan_revisions': 0}
         if resumed:
-            self.plan = validate_plan(resumed.get('plan', {}))
+            self.plan = resumed['plan']
             self.commitment = copy.deepcopy(resumed.get('commitment'))
-            if not self.commitment:  # Older moving scenarios have no trustworthy original stop laps.
-                self.plan['active_scenario'] = None
             self.driver_coverage_gap = True
             prior = resumed.get('session') or {}
             self.uncovered_seconds = prior.get('uncovered_seconds', 0) + max(0, session_time-resumed['last_session_time'])
@@ -306,9 +298,10 @@ class LiveService:
             self.driver_times = resumed.get('driver_times', {})
             self.record['gaps'].append({'from': resumed['last_session_time'], 'to': session_time, 'reason': 'server restart'})
             self._event('restart', 'Collector resumed after an interruption; the uncovered interval is marked.')
+        elif blocked:
+            self._event('restart_incomplete', 'Saved race data is incomplete. Started a new session with pit control off. Review the plan.', 'warning')
         self.last_fingerprint = fingerprint
         self.last_tick = None
-        self.last_time = session_time
 
     def ingest(self, sample):
         """Injected snapshots use the same path as real SDK frames."""
@@ -795,33 +788,8 @@ class LiveService:
         self.last_checkpoint = self.clock()
 
     def history(self, session_id=None, kind=None, before=None):
-        if session_id:
-            if not re.fullmatch('[a-f0-9]{32}', session_id): raise ValueError('Invalid live session identifier.')
-            path = self.root/(session_id+'.json')
-            if not path.exists(): raise ValueError('Saved live session not found.')
-            record = json.loads(path.read_text(encoding='utf-8'))
-            entries = deque(maxlen=500)
-            journal = self.root/(session_id+'.jsonl')
-            if journal.exists():
-                with journal.open(encoding='utf-8') as f:
-                    for index, line in enumerate(f):
-                        if before is not None and index >= before: break
-                        try: item = json.loads(line)
-                        except ValueError: continue
-                        if kind is None or item.get('kind') == kind: entries.append({'index': index, **item})
-            record['journal'] = list(entries)
-            record['before'] = entries[0]['index'] if entries else None
-            if record.get('status') == 'active' and (not self.record or self.record['id'] != session_id): record['status'] = 'interrupted'
-            return record
-        result = []
-        for path in self.root.glob('*.json'):
-            try:
-                r = json.loads(path.read_text(encoding='utf-8'))
-                item = {k: r.get(k) for k in ('id', 'started_at', 'saved_at', 'status', 'session', 'gaps')}
-                if item['status'] == 'active' and (not self.record or self.record['id'] != item['id']): item['status'] = 'interrupted'
-                result.append(item)
-            except (ValueError, OSError): continue
-        return sorted(result, key=lambda r: r.get('saved_at') or '', reverse=True)
+        active_id = self.record['id'] if self.record else None
+        return live_history.history(self.root, active_id, session_id, kind, before)
 
     def close(self):
         self.stopped.set()

@@ -55,6 +55,11 @@ def main():
         with (live.root/(sid+'.jsonl')).open('a', encoding='utf8') as journal:
             for i in range(2003):
                 journal.write(json.dumps(dict(kind='car_lap', number=22, session_time=i, lap=i+1, time=60))+'\n')
+        # A partial write and a malformed checkpoint must not hide the good events.
+        with (live.root/(sid+'.jsonl')).open('ab') as journal:
+            journal.write(b'null\n{"kind":"alert","message":"bad \xe2\x80\n')
+        broken = 'a'*32
+        (live.root/(broken+'.json')).write_text('null',encoding='utf8')
         live.start()
         threading.Thread(target=http.serve_forever, daemon=True).start()
         errors = []
@@ -104,7 +109,19 @@ def main():
                     loc('#live-history-older').click()
                     expect(loc('.live-journal-entry').last).to_contain_text(f'lap {earliest} ')
                 expect(loc('.live-journal-entry')).to_have_count(1500)
+                expect(loc('#live-history-incomplete')).to_contain_text('2 unreadable entries')
+                expect(loc('#live-history-older')).to_be_hidden()
                 loc('#live-history-newest').click()
+                expect(loc('.live-journal-entry').first).to_contain_text('lap 2003 ')
+                for width, height in ((1440,900), (390,844)):
+                    page.set_viewport_size({'width':width,'height':height})
+                    expect(loc('#live-history-incomplete')).to_be_visible()
+                    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+                    page.screenshot(path=str(output/f'journal-recovery-{width}.png'))
+                loc('#live-history-select').select_option(broken)
+                expect(loc('#live-history-content')).to_contain_text('checkpoint is unreadable')
+                expect(loc('.live-journal-entry')).to_have_count(0)
+                loc('#live-history-select').select_option(sid)
                 expect(loc('.live-journal-entry').first).to_contain_text('lap 2003 ')
                 assert not errors, errors
                 browser.close()

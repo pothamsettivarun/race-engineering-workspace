@@ -83,6 +83,8 @@ The same unfinished session can resume after restart with its uncovered interval
 marked. Browser charts retain 60 seconds and are not saved as full telemetry; continue
 using Alt+L and IBT imports for detailed post-session engineering.
 
+If **History** reports an incomplete journal, check the warning count and compare the missing interval with your log or [verified backup](UPGRADE.md). The count covers unreadable rows across event types. It stays visible as you page back. An unreadable checkpoint appears by its short ID. If Stint starts a fresh session after an interrupted plan, check the fuel target, next stop and driver before reauthorizing pit control.
+
 The workspace remains localhost-only. Optional private remote Live access and explicit
 engineer pit selections are described below. Scheduled stops never execute automatically.
 Live AI and external map services are not included. Windows requires `pyirsdk==1.3.5`
@@ -380,7 +382,7 @@ python -m unittest discover -s tests -v
 
 Dependencies: Python 3.11+, NumPy, PyYAML. ChatGPT subscription integration additionally requires Codex. No frontend installation or internet-hosted chart assets are required. A custom telemetry folder can be set with `IRACING_TELEMETRY_DIR`. The server binds only to loopback and rejects cross-origin browser requests. Run the launcher under your normal Windows account to access that account's Codex sign-in.
 
-See the [development backlog](../FUTURE.md).
+For a full software check, install Node.js and run `python tests/verify_release.py`. The [release roadmap](ROADMAP.md#repeat-the-software-checks) explains the browser and endurance options. See the [development backlog](../FUTURE.md) for later work.
 
 
 ## Original telemetry and numbered corners (v0.3)
@@ -425,7 +427,9 @@ Real-recording checks: `python tests/validate_watkins.py` validates imported Boo
 recordings, corner direction/GPS anchors, source checksum and segment totals.
 `python tests/browser_watkins.py` uses isolated copies of the prepared comparison
 pair to check the numbered map, Bus Stop selection, GPS close-up, save/reset and
-desktop/mobile layouts.
+desktop/mobile layouts. The test opens **Run info** to check the circuit and car.
+A matching Corvette Z06 shows the supplied project brief. A different car keeps
+the circuit map without inheriting the Corvette guidance.
 
 AI questions calculate corner measurements using original samples across eligible laps.
 The AI can request native-unit original samples with original indices and timestamps;

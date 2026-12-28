@@ -26,12 +26,29 @@ def read_run(path, *, for_index=False):
         run['summary'] = summary(run)
         # Map-only callers may have just circuit metadata and laps. A session
         # being restored or shown in the library needs its full identity.
-        if for_index and not valid_index(index_entry(run), run['id']):
-            raise ValueError('Incomplete session metadata.')
+        if for_index:
+            _validate_session(run)
         return run
     except (gzip.BadGzipFile, EOFError, zlib.error, json.JSONDecodeError, UnicodeError,
             KeyError, TypeError, AttributeError, IndexError, ArithmeticError) as exc:
         raise ValueError(f'Cannot read saved session {path.name[:8]}. Check your backup.') from exc
+
+
+def _validate_session(run):
+    """Check the saved fields used by the library before listing or moving a run."""
+    brief = index_entry(run)
+    history = run.get('ai_history', [])
+    recording = run.get('recording')
+    if not valid_index(brief, run['id']) or not isinstance(run['laps'], list):
+        raise ValueError('Incomplete session metadata.')
+    if not isinstance(history, list) or any(not isinstance(entry, dict) for entry in history):
+        raise ValueError('Invalid saved answer history.')
+    # Earlier summary-only imports have no attached recording.
+    if recording is not None:
+        sha = recording.get('sha256') if isinstance(recording, dict) else None
+        if not isinstance(sha, str) or not re.fullmatch(r'[a-f0-9]{64}', sha):
+            raise ValueError('Invalid recording identifier.')
+    json.dumps(brief, allow_nan=False)
 
 
 def index_entry(run):
@@ -50,6 +67,8 @@ def valid_index(brief, run_id):
     if not all(isinstance(brief.get(k), str) for k in ('filename', 'imported_at')):
         return False
     if not all(isinstance(brief.get(k), dict) for k in ('metadata', 'notes', 'summary')):
+        return False
+    if not all(isinstance(brief['metadata'].get(k), str) for k in ('car', 'track')):
         return False
     best = brief['summary'].get('best')
     count = brief['summary'].get('usable_laps')

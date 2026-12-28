@@ -179,7 +179,7 @@ function clearRunWorkspace(){
   for(const id of ['browser-laps','channel-browser','charts','stint-summary','stint-chart','lap-table','condition-cards','condition-charts','condition-metadata','comparison','setup-snapshot','findings','ai-history','track-map','zones','summary','lap-select','reference-select','baseline-select','saved-decision','review-status','brief-conflicts','conditions-conflicts'])$(id).innerHTML='';
   $('notes-form').reset();$('question-form').reset();$('manual-conditions').value='';$('verdict-notes').value='';
   $('export-button').hidden=true;$('session-caption').textContent='';$('session-caption').title='';$('workspace-status').textContent='Open an .ibt recording';
-  $('info-dialog').close();$('map-dialog').close();setRunControls(false);renderLapPickers();activateWorksheet(worksheet==='spotter'?'spotter':'live');
+  $('info-dialog').close();$('map-dialog').close();renderProject();setRunControls(false);renderLapPickers();activateWorksheet(worksheet==='spotter'?'spotter':'live');
 }
 function setRunControls(enabled){
   for(const id of ['info-button','attach-recording','edit-map-button','save-conditions','save-verdict','reference-select','lap-select','reset-zoom'])$(id).disabled=!enabled;
@@ -211,6 +211,7 @@ async function loadRun(id){
     if(request!==runRequest)return false;
     const run=await runView(id);
     if(request!==runRequest)return false;
+    $('ai-history').replaceChildren();
     state.run=run;
     state.lap=run.summary.best_lap_id??run.laps[0]?.id;
     const candidates=usable(run).filter(l=>l.id!==state.lap).sort((a,b)=>a.duration-b.duration);
@@ -372,8 +373,32 @@ function renderChanges(changes){
   return (settings.length?rows(settings):'<p class="quiet">No candidate adjustable-setting differences detected.</p>')+(readouts.length?`<details><summary class="quiet">${readouts.length} garage / calculated readout differences</summary>${rows(readouts)}</details>`:'');
 }
 async function loadLibrary(){try{const items=await api('/api/library');$('library-list').innerHTML=items.length?items.map(x=>`<div class="library-entry"><strong>${esc(x.title)}</strong><small>${esc(x.source||'Private note')} · ${x.characters.toLocaleString()} characters${x.pages?` · ${x.pages} pages`:''}${x.generated_captions?' · auto captions':''} · ${esc(x.status||'imported')}</small>${x.caveat?`<p class="source-caveat">${esc(x.caveat)}</p>`:''}${x.characters?`<details data-source="${x.id}"><summary>Inspect imported text</summary><div class="source-content">Loading…</div></details>`:''}</div>`).join(''):'<p class="quiet">No private sources yet. Add your manuals, notes, or transcripts.</p>';$('library-list').querySelectorAll('details[data-source]').forEach(element=>element.ontoggle=async()=>{if(!element.open||element.dataset.loaded)return;try{const item=await api(`/api/library-source?id=${element.dataset.source}`);element.querySelector('.source-content').textContent=item.text;element.dataset.loaded='true';}catch(error){element.querySelector('.source-content').textContent=error.message;}});}catch(error){notice(error.message,true);}}
-function renderHistory(){const history=state.run.ai_history||[];$('ai-history').innerHTML=history.map(x=>`<article class="answer">${x.evidence_changed||x.evidence_manifest?.outdated?'<p class="review-alert">Evidence changed since this answer. Check the original coverage before applying it.</p>':''}<p class="question">${esc(x.question)}</p><div class="answer-text">${renderMarkdown(x.answer)}</div>${renderEvidenceManifest(x.evidence_manifest)}<span class="quiet">${esc(x.model)} · ${new Date(x.created_at).toLocaleString()}</span>${x.sources.length?`<details><summary>Retrieved source excerpts</summary>${x.sources.map(s=>`<h3>${esc(s.title)}</h3><p>${esc(s.excerpt)}</p><small>${esc(s.source)}</small>`).join('')}</details>`:''}</article>`).join('');bindEvidenceLinks();}
-function renderProject(){const p=state.run?state.run.development_project:state.status.project;if(!p){$('project-banner').hidden=true;return;}$('project-banner').hidden=false;$('project-title').textContent=p.title;$('project-vision').textContent=p.vision;$('project-run-note').textContent=state.run?`This run matches the development car and ${state.run.metadata.track} · ${state.run.metadata.configuration||'default configuration'}. Confirm your test conditions.`:'Matching car and track imports start with this objective and vision.';}
+function renderHistory(){
+  const history=state.run.ai_history||[];
+  $('ai-history').innerHTML=history.map(x=>{
+    const sources=Array.isArray(x.sources)?x.sources.filter(s=>s&&typeof s==='object'):[];
+    const date=x.created_at?new Date(x.created_at):null;
+    const attribution=[x.model,date&&Number.isFinite(date.getTime())?date.toLocaleString():''].filter(Boolean).join(' · ');
+    const stale=x.evidence_changed||x.evidence_manifest?.outdated;
+    return `<article class="answer">
+      ${stale?'<p class="review-alert">Evidence changed since this answer. Check the original coverage before applying it.</p>':''}
+      <p class="question">${esc(x.question)}</p><div class="answer-text">${renderMarkdown(x.answer)}</div>
+      ${renderEvidenceManifest(x.evidence_manifest)}
+      ${attribution?`<span class="quiet">${esc(attribution)}</span>`:''}
+      ${sources.length?`<details><summary>Retrieved source excerpts</summary>${sources.map(s=>`<h3>${esc(s.title)}</h3><p>${esc(s.excerpt)}</p><small>${esc(s.source)}</small>`).join('')}</details>`:''}
+    </article>`;
+  }).join('');
+  bindEvidenceLinks();
+}
+function renderProject(){
+  const project=state.run?state.run.development_project:state.status.project;
+  $('project-banner').hidden=!project;
+  $('project-title').textContent=project?.title||'';
+  $('project-vision').textContent=project?.vision||'';
+  $('project-run-note').textContent=!project?'':state.run
+    ?`This run matches the development car and ${state.run.metadata.track} · ${state.run.metadata.configuration||'default configuration'}. Confirm your test conditions.`
+    :'Matching car and track imports start with this objective and vision.';
+}
 function updateAIStatus(){const s=state.status,c=s.codex||{},provider=s.provider||'api';$('stint-version').textContent=s.version?'Stint v'+s.version:'';$('ai-status').textContent=s.ai_connected?(provider==='chatgpt'?`ChatGPT connected${c.plan_type?' · '+c.plan_type:''}`:'API connected · '+s.model):'Local analysis · AI not connected';$('ask-button').disabled=!s.ai_connected||!!activeJob||startingJob;$('ai-description').textContent=s.ai_connected?(provider==='chatgpt'?'Using your ChatGPT plan through local Codex. Questions send measured summaries and source excerpts; save your brief first.':'Using the OpenAI API. Questions send measured summaries and source excerpts; save your brief first.'):'Sign in with ChatGPT in Connect AI to ask questions using your plan’s Codex access. Local findings require no connection.';$('codex-auth-status').textContent=c.connected?`Signed in with ChatGPT${c.plan_type?' · '+c.plan_type+' plan':''}.`:c.login_pending?'Waiting for you to complete browser sign-in…':c.error||'Not signed in. Complete the official browser sign-in to continue.';$('chatgpt-login').disabled=!!c.login_pending||c.available===false;$('chatgpt-cancel').hidden=!c.login_pending;renderProject();}
 function providerOptions(){const chatgpt=$('ai-provider').value==='chatgpt';$('chatgpt-options').hidden=!chatgpt;$('api-options').hidden=chatgpt;}
 async function loadModels(){if(!state.status.codex?.connected)return;try{const models=await api('/api/codex/models');const selected=state.status.provider==='chatgpt'?state.status.model:'auto';$('codex-model').innerHTML='<option value="auto">Use Codex default model</option>'+models.map(m=>`<option value="${esc(m.id)}">${esc(m.name||m.id)}</option>`).join('');if(selected!=='auto'&&!models.some(m=>m.id===selected))$('codex-model').add(new Option(selected,selected));$('codex-model').value=selected;}catch(error){$('codex-auth-status').textContent=error.message;}}

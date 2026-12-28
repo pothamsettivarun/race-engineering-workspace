@@ -77,6 +77,16 @@ def exercise(page, url, runs, shots):
     page.click(f'[data-restore="{target["id"]}"]')
     page.wait_for_function('id => state.run?.id===id',arg=target['id'])
     assert page.input_value('#feedback')=='Added after preview'
+
+    # An earlier answer can predate source excerpts, timestamps and model labels.
+    page.click('#show-removed')
+    page.click(f'[data-restore="{runs[2]["id"]}"]')
+    page.wait_for_function('id => state.run?.id===id',arg=runs[2]['id'])
+    page.click('[data-tab=engineer]')
+    expect(page.locator('#ai-history article')).to_have_count(1)
+    expect(page.locator('#ai-history .answer-text')).to_contain_text('Old answer')
+    assert 'Invalid Date' not in page.inner_text('#ai-history')
+    assert page.locator('#ai-history details').count()==0
     assert not errors,errors
 
 
@@ -99,6 +109,9 @@ def main():
                 run['notes'].update(verdict='inconclusive',feedback='Review entry',excluded_laps=[0])
                 run['ai_history'] = [{'question':'What changed?', 'answer':'Check the release.',
                                      'model':'Offline example','created_at':run['imported_at'],'sources':[]}]
+                server.save_run(run)
+            if i==2:
+                run['ai_history'] = [{'question':'Original question', 'answer':'Old answer'}]
                 server.save_run(run)
             runs.append(run)
             server.remove_run(run['id'])

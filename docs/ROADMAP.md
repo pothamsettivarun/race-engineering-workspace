@@ -14,6 +14,24 @@ The release goal is to make a race call or setup conclusion traceable to its evi
 | 4 | [Engineering evidence](OVERVIEW.md#section-15) | Implemented | Compare compatible evidence, bound AI context and tool scope, protect edits and avoid stale results |
 | 5 | [Release checks](#upgrade-and-recovery-checks) | Recovery implemented, final checks in progress | Repeat software checks, validate saved examples, document upgrade and recovery, record the outstanding simulator tests |
 
+### Repeat the software checks
+
+Run these commands from the project root with Python 3.11 or newer and Node.js. Use a virtual environment as described in [Get started](../README.md#get-started). The [check runner](../tests/verify_release.py) uses the current Python interpreter, identifies each step and stops on the first failure.
+
+```sh
+python -m pip install -r requirements.txt
+python tests/verify_release.py
+```
+
+The core run checks Python, the published Indianapolis data, Spotter logic and the syntax of every browser script. Add `--endurance` for both accelerated eight-hour workloads. Add `--browser` on Windows for twelve Edge checks. These need Microsoft Edge, Windows OCR, Playwright, cryptography and an available loopback port 8443.
+
+```powershell
+python -m pip install playwright cryptography
+python tests/verify_release.py --browser --endurance
+```
+
+The combined run uses generated inputs, temporary workspaces and local connections. Screenshots go in `test-results/`. It requires no saved telemetry, signed-in AI provider, screen sharing or simulator. Private recording checks and simulator acceptance stay separate. The following sections give the individual commands for diagnosing a failed step.
+
 ### Live decision checks
 
 These checks use local temporary data and synthetic inputs. The browser checks require Playwright and Edge. The remote browser test also needs cryptography and a free loopback port 8443.
@@ -30,7 +48,8 @@ python tests/validate_remote_endurance.py
 ```
 
 - The [race decision tests](../tests/test_race_decisions.py) exercise closure of the fuel window, interrupted stops, service readback, driver linkage, delayed timing and a plan revised between submission and dispatch.
-- The [browser test](../tests/browser_decisions.py) checks a stale draft, an explicit manual change, stop review and 2,003 journal entries. It issues no simulator command.
+- The [browser test](../tests/browser_decisions.py) checks a stale draft, an explicit manual change, stop review and 2,003 field laps. It verifies a damaged journal warning on desktop and phone, then opens an unreadable checkpoint and switches back. It issues no simulator command.
+- The [restart tests](../tests/test_live_recovery.py) cover partial writes, damaged neighboring records, mismatched identities, invalid plans and filtered journal pages. A recoverable restart keeps its saved decisions and records a gap. An unusable plan cannot take over a fresh session.
 - The [stream test](../tests/test_live_stream.py) reconstructs the original state, including dropped updates, a reorder, a session change and replay. With 64 cars and 20 stored laps each, 30 synthetic frames measured about 5.15 MB in full versus 0.59 MB in compact mode. These are serialized event bytes before network overhead.
 
 ### Recording checks

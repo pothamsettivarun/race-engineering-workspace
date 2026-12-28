@@ -797,7 +797,9 @@ Environmental observations are journaled approximately every ten seconds.
 - Driver-time totals
 - Previous alerts
 
-The period between the last saved observation and reconnection is recorded as an uncovered interval.
+The period between the last saved observation and reconnection is recorded as an uncovered interval. A saved race plan can resume when the checkpoint matches the session, its clock and file identity are consistent, and the plan and remaining stops pass validation. A plan that fails these checks stays in its original file. The collector starts a separate session with pit control off.
+
+**History** lists a damaged checkpoint as **Unreadable session** with its short ID. An interrupted write in an otherwise readable journal produces an **Incomplete journal** warning with a count. Stint keeps readable events on both sides of the gap, preserves the original bytes, and loads up to 500 matching entries per page. The view holds up to 1,500 entries at a time.
 
 Live charts retain a rolling window. Detailed post-session telemetry still requires disk logging and an `.ibt` recording.
 
@@ -2131,8 +2133,7 @@ A bottom status bar communicates the active session, selected lap, distance rang
 - Car
 - Configuration
 - Recording timestamp
-- Development project
-- Setup vision
+- Development project and setup vision when the car and circuit configuration match
 - Best lap
 - Median pace
 - Lap variation
@@ -2192,6 +2193,8 @@ The application stores most persistent information under the project's `data` di
 Other stored configuration includes AI provider preferences, development project definitions, and remote-access settings.
 
 The application uses atomic file replacement for important saved state and keeps bounded live-memory buffers for endurance use.
+
+Restoring an older session also brings back saved engineering answers. Model information, time and source excerpts appear when the original answer includes them. A missing source list does not prevent review.
 
 The [backup utility](../workspace_backup.py) copies the whole local data folder, records SHA-256 checksums and verifies each copy before publishing the destination directory. Recovery writes to a new folder and preserves the backup. The archive includes private sources and access settings. Browser drafts and display preferences stay in the browser. Follow the [upgrade and recovery instructions](UPGRADE.md) before switching installations.
 
@@ -2305,7 +2308,8 @@ The application has no separate frontend build requirement or mandatory cloud-ho
 | [lap_quality.py](../lap_quality.py) | Lap crossings, continuity and timing evidence |
 | [analysis_history.py](../analysis_history.py) | Version review and independent copies of earlier imports |
 | [plot_stats.py](../plot_stats.py) and [trace_samples.py](../trace_samples.py) | Native range measurements and peak-preserving charts |
-| [live.py](../live.py) | Simulator collection and race history |
+| [live.py](../live.py) | Simulator collection, session state and race events |
+| [live_history.py](../live_history.py) | Checkpoint validation, restart decisions and paged race journals |
 | [live_fuel.py](../live_fuel.py) | Fuel calculations |
 | [live_plan.py](../live_plan.py) | Committed stop lifecycle and planned request identity |
 | [live_timing.py](../live_timing.py) | Delayed field timing and pace evidence |
@@ -2367,7 +2371,9 @@ The following capabilities are either documented in the backlog or absent from t
 
 ## 24. Verification and simulator acceptance
 
-The [automated test workflow](../.github/workflows/tests.yml) runs the Python suite, the published Indianapolis measurements and the Spotter logic checks on Windows and Linux. These checks work without a simulator. Node.js is only needed for the JavaScript tests.
+The [release check command](../tests/verify_release.py) runs the core checks and checks the syntax of every browser script. The [roadmap](ROADMAP.md#repeat-the-software-checks) covers the optional Windows browser checks and both accelerated eight-hour workloads.
+
+The [automated test workflow](../.github/workflows/tests.yml) runs the Python suite, the published Indianapolis measurements and the Spotter logic checks on Windows and Linux. These checks work without a simulator. Node.js is needed for JavaScript verification. Running Stint itself requires no Node.js installation.
 
 ```sh
 python -m unittest discover -s tests -v
@@ -2379,6 +2385,7 @@ node --test tests/spotter.test.js
 | --- | --- | --- |
 | Binary parser and telemetry calculations | Generated recordings, original-sample comparisons and segment sums | A given driver’s lap validity or setup causality |
 | Fuel, race strategy and pit control | Controlled SDK frames, numerical scenarios, command and readback tests | Actual simulator service and race-only options |
+| Race history | [Restart checks](../tests/test_live_recovery.py) exercise incomplete writes, bad checkpoints, missing stop information and journal paging | Events that were never saved and service performed while disconnected |
 | Upgrade and recovery | [Session recovery tests](../tests/test_recovery.py), [verified backups](../tests/test_workspace_backup.py) and [browser restores](../tests/browser_recovery.py) | Whether a particular backup was made from healthy inputs |
 | Browser workflows | [Browser checks](../tests) cover desktop, mobile, local and private views | Windows HUD capture under real display modes |
 | Long sessions | [Eight-hour collector test](../tests/validate_live_endurance.py) and [remote workload](../tests/validate_remote_endurance.py) | Behavior on a specific racing PC and internet connection |

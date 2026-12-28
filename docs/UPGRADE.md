@@ -49,6 +49,14 @@ python -B workspace_backup.py restore "$backup" ".\data"
 
 If the new installation already has a `data/` directory, restore into another fresh installation. The utility never merges folders. To roll back, close the new server and open the preserved old installation. Back up any newer work separately first.
 
+## Recover live race history
+
+Open **Live → History** and select a saved session. Look for uncovered intervals and check the last confirmed plan and observed stop against your log.
+
+- **Incomplete journal** means one or more event rows could not be read. Healthy events remain available. A new event starts on its own line even when a crash interrupted the previous write. Preserve the original journal, including its partial row.
+- **Unreadable session** identifies a damaged checkpoint by the first eight characters of its ID. Preserve the matching `.json` checkpoint and `.jsonl` journal in `data/live-sessions/`. Inspect an earlier verified backup in a separate installation.
+- **A new session after a restart** can indicate a new or rewound session, or saved decisions that could not be validated. Verify the current car, fuel, remaining stops and actual black-box selections before giving an engineer control. Pit authorization never survives a restart.
+
 ## When a session is missing
 
 - **The recording list is empty.** Check that you started the right installation. Open Removed sessions. A Git checkout has no private data until you restore or import it.

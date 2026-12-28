@@ -62,6 +62,19 @@ def check(browser, url, runs, provider, shots):
 
     page = new_window()
     open_run(page, current)
+    # Run info must discard the previous project's text on a different layout.
+    page.click('#info-button')
+    assert page.is_visible('#project-banner')
+    assert page.inner_text('#project-title') == 'Full course test'
+    assert page.inner_text('#project-vision') == 'Check balance through turn one.'
+    page.click('#info-dialog .close-dialog')
+    open_run(page, other)
+    page.click('#info-button')
+    assert page.is_hidden('#project-banner')
+    for selector in ('#project-title', '#project-vision', '#project-run-note'):
+        assert page.text_content(selector) == '', selector
+    page.click('#info-dialog .close-dialog')
+    open_run(page, current)
     page.click('[data-tab=engineer]')
     page.fill('#feedback','Loose on exit')
     page.fill('#question','Where did I lose time?')
@@ -267,6 +280,9 @@ def main():
         server.save_run(mismatch)
         duplicate = add('Second import.ibt',arb=3,track_temp=34)
         candidate = add('Front bar test.ibt',arb=3,track_temp=34)
+        server.atomic_json(server.DATA/'project.json', {
+            'track_id': '1', 'configuration': '', 'car_match': ['test car'],
+            'title': 'Full course test', 'vision': 'Check balance through turn one.'})
         save_profile(server.DATA,candidate,{
             'track_id':'1', 'configuration':'', 'validated':True,
             'source':{'title':'Circuit plan','url':'https://example.org/map'},

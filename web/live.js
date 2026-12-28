@@ -5,7 +5,7 @@
  let snapshot=null,active=false,view='pitwall',selected=null,filter='all',stream=null;
  let draft=null,draftSession=null,draftRevision=null,dirty=false,editing=null,mapKey='',mapPoints=[],rows=new Map(),markers=new Map(),lastPacket=Date.now();
  let trace=[],traceSequence=-1,seenAlerts=new Set(),primed=false,sound=false,audioContext=null,lastAlert='',historyCursor=null;
- let lastStrategy='',historyId=null,historyEntries=[],historyRequest=0,historyListRequest=0,saving=false;
+ let lastStrategy='',historyId=null,historyEntries=[],historySkipped=0,historyRequest=0,historyListRequest=0,saving=false;
  const canPlan=()=>!window.REMOTE_PITWALL||window.RemoteIdentity?.role==='engineer';
  const currentDriver=d=>(d.sim_id||d.id)===snapshot.session.driver_id;
  const seconds=v=>v==null?'—':`${Math.floor(v/3600)}:${String(Math.floor(v/60)%60).padStart(2,'0')}:${String(Math.floor(v%60)).padStart(2,'0')}`;
@@ -377,37 +377,66 @@
   const request=++historyListRequest;
   const entries=await api('/api/live/history');
   if(request!==historyListRequest)return;
-  el('live-history-select').innerHTML=entries.map(r=>`<option value="${h(r.id)}">${h(r.session?.track||'Session')} · ${h(new Date(r.started_at).toLocaleString())} · ${h(r.status)}</option>`).join('')||'<option value="">No saved live sessions</option>';
+  el('live-history-select').innerHTML=entries.map(r=>r.status==='unreadable'
+    ?`<option data-unreadable value="${h(r.id)}">Unreadable session · ${h(r.id.slice(0,8))}</option>`
+    :`<option value="${h(r.id)}">${h(r.session?.track||'Session')} · ${h(new Date(r.started_at).toLocaleString())} · ${h(r.status)}</option>`
+  ).join('')||'<option value="">No saved live sessions</option>';
   if(entries.some(r=>r.id===historyId))el('live-history-select').value=historyId;
   await loadHistory(false);
  }
  async function loadHistory(older){
   const request=++historyRequest;
-  const id=el('live-history-select').value,kind=el('live-history-kind').value;
+  const select=el('live-history-select'),content=el('live-history-content');
+  const id=select.value,kind=el('live-history-kind').value;
   el('live-history-older').hidden=true;
   el('live-history-newest').hidden=!older;
-  if(!id){el('live-history-content').textContent='Race history is saved after a live session connects.';el('live-history-older').hidden=true;return;}
   historyId=id;
-  const record=await api(`/api/live/history?id=${encodeURIComponent(id)}${kind?'&kind='+encodeURIComponent(kind):''}${older&&historyCursor!=null?'&before='+historyCursor:''}`);
-  if(request!==historyRequest||el('live-history-select').value!==id||el('live-history-kind').value!==kind)return;
+  if(!id){content.textContent='Race history is saved after a live session connects.';return;}
+  if(select.selectedOptions[0]?.hasAttribute('data-unreadable')){
+    content.innerHTML='<p class="review-alert" role="status">This race checkpoint is unreadable. Keep the original files and check a verified backup.</p>';
+    return;
+  }
+  if(!older)content.textContent='Loading race history…';
+  let record;
+  try{
+    record=await api(`/api/live/history?id=${encodeURIComponent(id)}${kind?'&kind='+encodeURIComponent(kind):''}${older&&historyCursor!=null?'&before='+historyCursor:''}`);
+  }catch(error){
+    if(request!==historyRequest)return;
+    if(!older)content.textContent=error.message;
+    else el('live-history-older').hidden=false;
+    throw error;
+  }
+  if(request!==historyRequest||select.value!==id||el('live-history-kind').value!==kind)return;
   historyEntries=older?[...record.journal,...historyEntries].slice(0,1500):record.journal;
   historyCursor=record.before;el('live-history-older').hidden=historyCursor==null||historyCursor<=0;
+  historySkipped=Math.max(older?historySkipped:0,record.journal_unreadable||0);
+  const warning=historySkipped?`<p class="review-alert" role="status" id="live-history-incomplete"><strong>Incomplete journal</strong> · ${historySkipped} unreadable ${historySkipped===1?'entry':'entries'}. Check your backup for missing events.</p>`:'';
   const laps=record.laps||[];
-  el('live-history-content').innerHTML=`<h2>${h(record.session?.track||'Session')} · ${h(record.status)}</h2><p>${h(record.session?.car)} · ${laps.length} saved player laps · ${record.pits?.length??0} observed pit visits · ${record.plan_revisions??0} plan revisions</p>${record.gaps?.map(g=>`<p class="error">Uncovered interval ${seconds(g.from)}–${seconds(g.to)}: ${h(g.reason)}</p>`).join('')||''}<details><summary>Player laps and fuel</summary><table><thead><tr><th>Lap</th><th>Duration</th><th>Fuel used</th><th>Eligibility</th></tr></thead><tbody>${laps.map(l=>`<tr><td>${l.number}</td><td>${lt(l.duration)}</td><td>${n(l.fuel_used,3)} L</td><td>${l.eligible?'Eligible':h(l.reasons.join(', '))}</td></tr>`).join('')}</tbody></table></details><h3>Race journal</h3><p class="quiet">${historyEntries.length} entries shown, newest first. Up to 1,500 entries are kept in this view.</p><div class="live-journal">${[...historyEntries].reverse().map(e=>`<div class="live-journal-entry"><time>${seconds(e.session_time)}</time> ${journalEntry(e)}</div>`).join('')||'<p>No matching journal entries.</p>'}</div>`;
+  const counted=(count,unit)=>`${h(count)} ${unit}${count===1?'':'s'}`;
+  content.innerHTML=`<h2>${h(record.session?.track||'Session')} · ${h(record.status)}</h2>
+   <p>${h(record.session?.car)} · ${counted(laps.length,'saved player lap')} · ${counted(record.pits?.length??0,'observed pit visit')} · ${counted(record.plan_revisions??0,'plan revision')}</p>
+   ${record.gaps?.map(g=>`<p class="error">Uncovered interval ${seconds(g.from)}–${seconds(g.to)}: ${h(g.reason)}</p>`).join('')||''}
+   <details><summary>Player laps and fuel</summary>
+    <table><thead><tr><th>Lap</th><th>Duration</th><th>Fuel used</th><th>Eligibility</th></tr></thead>
+    <tbody>${laps.map(l=>`<tr><td>${h(l.number)}</td><td>${lt(l.duration)}</td><td>${n(l.fuel_used,3)} L</td><td>${l.eligible?'Eligible':h(Array.isArray(l.reasons)?l.reasons.join(', '):'Excluded')}</td></tr>`).join('')}</tbody></table>
+   </details>
+   <h3>Race journal</h3>${warning}
+   <p class="quiet">${historyEntries.length} ${historyEntries.length===1?'entry':'entries'} shown, newest first. Up to 1,500 entries are kept in this view.</p>
+   <div class="live-journal">${[...historyEntries].reverse().map(e=>`<div class="live-journal-entry"><time>${seconds(e.session_time)}</time> ${journalEntry(e)}</div>`).join('')||'<p>No matching journal entries.</p>'}</div>`;
  }
  function journalEntry(e){
   if(e.kind==='alert')return h(e.message);
-  if(e.kind==='planned_stop')return `Planned stop after lap ${e.stop.lap} · ${h(e.stop.status)}. ${h(e.stop.reason||'')}`;
-  if(e.kind==='player_lap')return `Player lap ${e.number}: ${lt(e.duration)}, fuel ${n(e.fuel_used,3)} L. ${e.eligible?'Eligible':h((e.reasons||[]).join(', '))}.`;
-  if(e.kind==='car_lap')return `Car #${h(e.number)} completed lap ${e.lap} · ${lt(e.time)} ${h(e.source||'')}.`;
+  if(e.kind==='planned_stop')return `Planned stop after lap ${h(e.stop.lap)} · ${h(e.stop.status)}. ${h(e.stop.reason||'')}`;
+  if(e.kind==='player_lap')return `Player lap ${h(e.number)}: ${lt(e.duration)}, fuel ${n(e.fuel_used,3)} L. ${e.eligible?'Eligible':h(Array.isArray(e.reasons)?e.reasons.join(', '):'Excluded')}.`;
+  if(e.kind==='car_lap')return `Car #${h(e.number)} completed lap ${h(e.lap)} · ${lt(e.time)}${e.source?' · '+h(e.source):''}.`;
   if(e.kind==='pit_visit')return `Car #${h(e.number)} pit visit: ${seconds(e.entry_seconds)}–${seconds(e.exit_seconds)}, ${n(e.duration,1)} s${e.partial?' (entry not fully observed)':''}.`;
   if(e.kind==='stint')return `Fuel stint: ${seconds(e.start_seconds)}–${seconds(e.end_seconds)}. Refueling observed.`;
   if(e.kind==='driver_change')return 'Driver change observed.';
   if(e.kind==='gap')return `Uncovered interval ${seconds(e.from)}–${seconds(e.to)}: ${h(e.reason)}.`;
-  if(e.kind==='plan')return `Race plan revision ${e.revision}. ${e.plan?.race_laps?e.plan.race_laps+' total laps':e.plan?.race_minutes?e.plan.race_minutes+' total minutes':'SDK race limit'}. Scenarios: ${h(e.plan?.scenarios?.map(s=>s.name).join(', ')||'suggested fuel plans')}.`;
+  if(e.kind==='plan')return `Race plan revision ${h(e.revision)}. ${e.plan?.race_laps?h(e.plan.race_laps)+' total laps':e.plan?.race_minutes?h(e.plan.race_minutes)+' total minutes':'SDK race limit'}. Scenarios: ${h((Array.isArray(e.plan?.scenarios)&&e.plan.scenarios.map(s=>s?.name).join(', '))||'suggested fuel plans')}.`;
   if(e.kind==='conditions')return `Conditions: track ${n(e.TrackTemp,1)} °C, air ${n(e.AirTemp,1)} °C, wind ${n(e.WindVel,1)} m/s, rain ${n(e.Precipitation==null?null:e.Precipitation*100,1)}%.`;
   if(e.kind==='pit_authority')return `Pit control ${e.enabled?'enabled for '+h(e.engineer):'disabled'} by ${h(e.actor)}. ${h(e.reason||'')}`;
-  if(e.kind==='pit_command_requested')return `Pit selections requested by ${h(e.actor)}: ${e.requested.fuel_litres==null?'fuel unchanged':e.requested.fuel_litres+' L to add'}, tires ${h(Object.entries(e.requested.tires).filter(([,v])=>v).map(([c])=>c.toUpperCase()).join(', ')||'none')}.`;
+  if(e.kind==='pit_command_requested')return `Pit selections requested by ${h(e.actor)}: ${e.requested.fuel_litres==null?'fuel unchanged':h(e.requested.fuel_litres)+' L to add'}, tires ${h(Object.entries(e.requested.tires||{}).filter(([,v])=>v).map(([c])=>c.toUpperCase()).join(', ')||'none')}.`;
   if(e.kind==='pit_command_result')return `Pit request ${h(e.status)}: ${h(e.message)} (${h(e.actor)}).`;
   return 'Race observation saved.';
  }
