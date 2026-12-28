@@ -10,8 +10,8 @@ The release goal is to make a race call or setup conclusion traceable to its evi
 | --- | --- | --- | --- |
 | 1 | [Live race decisions](OVERVIEW.md#section-4) | Implemented, simulator checks pending | Fixed stop targets, reviewed missed stops, bounded fuel windows, field timing, driver identity, replay isolation, usable history and validated pit drafts |
 | 2 | [Recording integrity](OVERVIEW.md#section-8) | Implemented | Verify near-zero timing-line crossings, version analyses, preserve historical decisions and recover transient telemetry events |
-| 3 | [Spectator fuel](OVERVIEW.md#section-7) | Next | Separate manual and HUD sources, detect suspect captures, reset after changes of car or stint, verify freshness |
-| 4 | [Engineering evidence](OVERVIEW.md#section-15) | Planned | Compare compatible evidence, bound AI context and tool scope, protect edits and avoid stale results |
+| 3 | [Spectator fuel](OVERVIEW.md#section-7) | Implemented, simulator checks pending | Separate manual and HUD sources, detect suspect captures, reset after changes of car or stint, verify freshness |
+| 4 | [Engineering evidence](OVERVIEW.md#section-15) | Next | Compare compatible evidence, bound AI context and tool scope, protect edits and avoid stale results |
 | 5 | Release checks | Planned | Repeat software checks, validate saved examples, document upgrade and recovery, record the outstanding simulator tests |
 
 ### Live decision checks
@@ -45,6 +45,15 @@ python tests/browser_evidence.py
 
 An offline cross-check on 18 local recordings reopened all 293 eligible laps against their original timestamps, including three confirmed timing-line corrections. All 3,516 tested channel ranges preserved their extrema in the saved previews. All 879 tested chart ranges at 320 pixels retained both extrema. These recordings are private and are separate from the public synthetic fixtures.
 
+### Spectator fuel checks
+
+[Collector and OCR tests](../tests/test_spotter.py) cover replay, pit visits, camera changes between updates, fuel units and column selection. [Source and projection tests](../tests/spotter.test.js) exercise delayed recognition, stale clocks, duplicate readings and invalid targets. The [Windows browser check](../tests/browser_spotter.py) feeds a generated video stream to Edge and passes its selected crop through the local Windows OCR engine. It does not share the desktop or require a driver.
+
+```sh
+node --test tests/spotter.test.js
+python tests/browser_spotter.py
+```
+
 ## Simulator acceptance
 
 Use an isolated test session with a driver and a second engineer. Compare observations with the actual black box and saved telemetry. The [previous Practice test](../REMOTE_ACCEPTANCE.md) predates these changes.
@@ -55,7 +64,7 @@ Use an isolated test session with a driver and a second engineer. Compare observ
 - [ ] Change one service in a controlled session. Confirm unrelated amounts and flags stay unchanged. Verify dispatch is blocked during service, inside the stall, in replay and after revocation.
 - [ ] Observe a timed finish and checkered flag. Check the line estimate, fuel contingency, actual leader timing and stopped countdown.
 - [ ] Verify Race Auto Fuel activation and its margin directly in the black box. The SDK cannot confirm that margin.
-- [ ] Compare Spotter captures against the current fuel and advancing race clock in the intended display mode. Include a frozen capture and a spectated-car change.
+- [ ] Compare Spotter captures against the current fuel and advancing race clock in the intended display mode. Check liters and US gallons. Include a frozen capture, camera switch, pit visit, refill, driver change and Manual override during recognition. Verify that each invalid reading clears the projection.
 
 ## Later releases
 

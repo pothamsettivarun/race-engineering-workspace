@@ -91,6 +91,20 @@ Live AI and external map services are not included. Windows requires `pyirsdk==1
 The [release roadmap](ROADMAP.md) lists live, fuel, decision and remote browser
 checks, endurance workloads and the separate simulator acceptance procedure.
 
+## Spotter fuel
+
+Open **Spotter** on the computer running iRacing. Confirm the car number and driver beside **Fuel source**. The timing display can fall back to the player car when the camera target is missing. Fuel projections wait for a confirmed target, fresh timing and a car on track. Use the simulator’s live camera at normal speed.
+
+**Manual** is the default. Enter liters remaining and an average burn in liters per lap. Select **Use reading**. Enter a new reading within two minutes. Stint checks your own car’s tank limit when available. For another car you need a trusted amount and burn from the driver.
+
+**HUD capture** is experimental and limited to the team car. On Windows, choose **Share iRacing window**, select the simulator window, and compare its race clock with the live session. Drag across the Fuel heading, remaining fuel and capacity, unit, Usage heading, Last and Session rows. Choose **Use selected area**. Only the cropped image goes to the local OCR endpoint. Automatic refresh runs about every five seconds. **Refresh fuel** requests another check.
+
+Watch the status next to the source. Two readings must show decreasing fuel with advancing lap position. An unchanged amount cannot extend the 18-second validity period. If the clock or widget is frozen, select **Manual** and use a reading confirmed by the driver. Switching sources clears the previous reading. Leaving Spotter, hiding the page, losing timing or changing targets stops capture. Check the camera and share again to restart.
+
+**Pit window** takes a lap to box after and a reserve in laps. The large fuel number is the amount at the displayed reading position. Estimated laps left subtracts the distance driven since then. The pit calculation uses the reading position, your pit lap and the average burn, with last-lap burn as the HUD fallback. A shortfall is shown in liters. The target is remembered for this session, car and stint in the current tab. Fuel readings stay in memory and expire independently.
+
+These are advisory estimates. Confirm fuel in the simulator. Spotter cannot send a pit command.
+
 ## Private remote pitwall and pit selections
 
 Remote access starts disabled. Open **Live → Remote pitwall** on the racing PC to

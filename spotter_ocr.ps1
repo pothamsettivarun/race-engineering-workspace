@@ -33,13 +33,19 @@ try {
             $text = $line.Text -replace '(?<=\d[.,])o(?=[\d\s/]|$)', '0' -replace '^o(?=\s+(?:gal|l)\b)', '0'
             @{
                 text = $text
+                words = @(
+                    foreach ($word in $line.Words) {
+                        $rect = $word.BoundingRect
+                        @{ text = $word.Text; left = $rect.X; right = $rect.X + $rect.Width }
+                    }
+                )
                 left = $first.X
                 right = $last.X + $last.Width
                 y = $first.Y + $first.Height / 2
                 height = $first.Height
             }
         })
-        ConvertTo-Json -InputObject $lines -Compress
+        ConvertTo-Json -InputObject $lines -Depth 5 -Compress
     } finally { $bitmap.Dispose() }
 } finally {
     $stream.Dispose()

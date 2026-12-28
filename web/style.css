@@ -175,3 +175,29 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
  #analysis-review button{white-space:normal}
  #charts .chart-heading>span:first-child{flex:1;min-width:0;max-width:none;white-space:normal;line-height:12px}
 }
+
+/* Fuel source, freshness and identity follow the selected camera. */
+#tab-spotter .spotter-mode{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:4px 0 8px}
+#tab-spotter fieldset{display:flex;gap:12px;border:0;padding:0;margin:0;align-items:center;min-width:0}
+#tab-spotter legend{padding:0;margin-right:10px;float:left;color:var(--muted)}
+#tab-spotter fieldset label{display:inline-flex;align-items:center;gap:4px;margin:0;cursor:pointer;white-space:nowrap}
+#tab-spotter input[type=radio]{width:auto;margin:0;accent-color:#58aaff}
+#spotter-target{overflow-wrap:anywhere}
+#spotter-fuel-check{margin:2px 0 8px;padding:6px 9px;border-left:3px solid #8391a2;background:#101419;line-height:1.4}
+#spotter-fuel-check[data-state=ready]{border-color:#32c68a;color:#adfbd8}
+#spotter-fuel-check:is([data-state=stale],[data-state=checking]){color:#ffd083;border-color:#efac39}
+#spotter-remaining[data-stale=true]{color:var(--muted)}
+#spotter-reading-label{margin-right:8px}
+#spotter-capture-age{display:inline-block;font-size:11px}
+#tab-spotter .live-pane{min-width:0}
+#tab-spotter .spotter-mini dd{overflow-wrap:anywhere}
+#tab-spotter :is(#spotter-manual-panel,#spotter-hud-panel,meter)[hidden]{display:none}
+@media(max-width:700px){
+  #tab-spotter .spotter-strip div{padding:6px}
+  #tab-spotter .spotter-strip dd{font-size:12px}
+  #tab-spotter .spotter-mode{align-items:flex-start;flex-direction:column}
+  #tab-spotter .spotter-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #tab-spotter .spotter-inputs input{width:100%;min-width:0}
+  #tab-spotter .spotter-inputs button{grid-column:1/-1}
+  #tab-spotter .live-pane-heading{flex-wrap:wrap}
+}

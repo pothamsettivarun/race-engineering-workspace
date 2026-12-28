@@ -817,7 +817,7 @@ It addresses a particularly useful endurance-racing problem where the spotter ca
 
 Spotter automatically follows the car selected by iRacing's camera.
 
-If the camera target is unavailable, it attempts to fall back to the player car.
+If the camera target is unavailable, timing can fall back to the player car. Fuel readings wait for a confirmed camera target. A normal-speed spectator camera must be within two seconds of the live session clock.
 
 - Driver name
 - Car number
@@ -841,10 +841,10 @@ The collector distinguishes a normal-speed spectator camera near live session ti
 
 Spotter includes a local optical character recognition system.
 
-1. Select **Share iRacing window**.
+1. Select **HUD capture** and then **Share iRacing window**.
 2. Choose the simulator window.
 3. Draw a rectangle around the fuel widget.
-4. Include the fuel heading, remaining quantity, tank capacity, and usage rows.
+4. Include the fuel heading, remaining quantity, tank capacity, units, Usage heading and both usage rows.
 5. Confirm the selected area.
 6. Allow automatic recognition or manually refresh it.
 
@@ -875,7 +875,9 @@ Treat the capture as experimental until you have checked it against the simulato
 - Rejection of unavailable window frames
 - Detection of unchanged fuel readings
 
-HUD fuel projections require the displayed fuel quantity to change before the capture is considered live.
+For HUD projections the fuel quantity must decrease as the simulation clock and car advance. The collector tracks changes between browser updates. A switch of car, driver, collector, session or stint invalidates the old reading, even if the camera switches back. A refuel, pit visit, timing gap or replay also interrupts the estimate.
+
+Stint checks the Usage column separately from the adjacent laps estimate. Conflicting units, duplicate headers, implausible drops and increases in fuel suspend projections. The time of the last capture attempt is separate from the age of the fuel used for the calculation. Identical images do not trigger another OCR call.
 
 Repeated identical readings do not continually refresh the timestamp.
 
@@ -884,7 +886,7 @@ Repeated identical readings do not continually refresh the timestamp.
 | HUD recognition | 18 seconds |
 | Manual entry | 120 seconds |
 
-Automatic HUD recognition is restricted to the tracked player/team car.
+Automatic HUD recognition is restricted to the tracked player/team car. Switching to Manual cancels the request and releases the video track. Leaving the worksheet, hiding the page, losing timing or changing targets also stops sharing. Resume explicitly once the window and car are correct.
 
 This mechanism reduces the risk of relying on a frozen simulator capture. Its actual screen-capture reliability still needs end-to-end verification.
 
@@ -895,7 +897,7 @@ This mechanism reduces the risk of relying on a frozen simulator capture. Its ac
 - Fuel remaining
 - Average consumption per lap
 
-Stint checks the entered values against available tank capacity and requires live lap-position information.
+Manual entry is the default. Stint checks the entered values against the tracked team car’s tank capacity when available. Another car never inherits the team car’s tank size. A late OCR result cannot overwrite manual fuel. Both sources require live lap position.
 
 ### 7.5 Spotter pit-window calculator
 
@@ -907,11 +909,13 @@ The spotter can enter a desired pit lap and fuel reserve.
 - Required average consumption to reach the selected stop
 - Whether projected arrival fuel falls below reserve
 
-The selected target lap is remembered by the browser.
+The large number is the measured fuel at the displayed lap position. Estimated laps remaining accounts for progress since the reading. Projected arrival fuel uses the distance from that reading to the requested stop. The burn target divides the recorded amount by that distance plus reserve. An expired or suspect reading clears the range and pit estimates.
+
+The current browser tab remembers the selected target lap only for the same collector, session, car, driver and stint. A reload requires a new fuel reading.
 
 This is particularly useful for communicating fuel-saving targets to the driver during an endurance stint.
 
-[Spotter interface](../web/spotter.js) · [Fuel recognition implementation](../spotter_fuel.py)
+[Spotter guide](GUIDE.md#spotter-fuel) · [Spotter interface](../web/spotter.js) · [Freshness and calculations](../web/spotter-state.js) · [Fuel recognition implementation](../spotter_fuel.py)
 
 [Back to contents](#stint-application-overview)
 
@@ -2350,11 +2354,12 @@ The following capabilities are either documented in the backlog or absent from t
 
 ## 24. Verification and simulator acceptance
 
-The [automated test workflow](../.github/workflows/tests.yml) runs the Python suite and the published Indianapolis measurements on Windows and Linux. The same two checks work without a simulator.
+The [automated test workflow](../.github/workflows/tests.yml) runs the Python suite, the published Indianapolis measurements and the Spotter logic checks on Windows and Linux. These checks work without a simulator. Node.js is only needed for the JavaScript tests.
 
 ```sh
 python -m unittest discover -s tests -v
 python examples/indy-8-hour/summarize.py
+node --test tests/spotter.test.js
 ```
 
 | Check | Evidence | What remains outside the check |

@@ -26,7 +26,7 @@ This call comes from Stint’s live pitwall running a simulated 30-lap race.
 
 **Why 32 L?** After the stop, 16 laps remain. At 2.00 L per lap, adding 32 L gets the car to the flag with its reserve intact.
 
-In **Live**, select a car to see its position, lap times and pit visits. **Spotter** follows the car you’re watching. In **Strategy**, compare pit loss, service times and driver availability. Commit a plan and Stint holds the stop lap, flagging a missed stop for review.
+In **Live**, select a car to see its position, lap times and pit visits. [**Spotter**](docs/GUIDE.md#spotter-fuel) follows the camera car and estimates its pit window from a manual fuel reading or the team car’s experimental HUD capture. In **Strategy**, compare pit loss, service times and driver availability. Commit a plan and Stint holds the stop lap, flagging a missed stop for review.
 
 A [teammate on a second PC](docs/GUIDE.md#private-remote-pitwall-and-pit-selections) can follow the race privately over Tailscale. The driver arms pit control locally. An engineer can then review and apply next-stop selections, which Stint checks against simulator readback.
 

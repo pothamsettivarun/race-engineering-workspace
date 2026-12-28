@@ -609,6 +609,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(run)
             else:
                 filename = {'/': 'index.html', '/spotter': 'index.html', '/spotter.js': 'spotter.js',
+                            '/spotter-state.js': 'spotter-state.js',
                             '/recording.js': 'recording.js', '/app.js': 'app.js', '/live.js': 'live.js',
                             '/live-controls.js': 'live-controls.js', '/lap-comparison.js': 'lap-comparison.js', '/style.css': 'style.css'}.get(url.path)
                 if not filename:

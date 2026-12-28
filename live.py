@@ -192,6 +192,8 @@ class LiveService:
         self.driver_coverage_gap = False
         self.uncovered_seconds = 0
         self.replay_frame = None
+        self.spotter_identity = None
+        self.spotter_revision = 0
         self._stream_cache = None
         self.pit = PitControl(self)
 
@@ -371,7 +373,6 @@ class LiveService:
             own = next((d for d in entries if d.get('CarIdx') == player_idx), {})
             driver_id = str(own.get('UserID')) if own.get('UserID') is not None else None
             driver_name = own.get('UserName') or 'Unknown driver'
-            spotter_replay = False
             capacity = number(driver_info.get('DriverCarFuelMaxLtr'))
             max_pct = number(driver_info.get('DriverCarMaxFuelPct'))
             if capacity is not None and max_pct is not None: capacity *= max_pct/100 if max_pct > 1 else max_pct
@@ -384,7 +385,7 @@ class LiveService:
                        'tire_compounds': copy.deepcopy(driver_info.get('DriverTires') or []),
                        'elapsed_seconds': session_time, 'time_remaining_seconds': v.get('SessionTimeRemain') if number(v.get('SessionTimeRemain')) is not None and 0 <= v['SessionTimeRemain'] < 86400 else None,
                        'laps_total': v.get('SessionLapsTotal'), 'laps_remaining': v.get('SessionLapsRemainEx'),
-                       'replay': replay, 'spotter_replay': spotter_replay, 'finished': v.get('SessionState') in (5, 6),
+                       'replay': replay, 'spotter_replay': False, 'finished': v.get('SessionState') in (5, 6),
                        'flags': v.get('SessionFlags'), 'flag_labels': [name for bit, name in FLAGS.items() if bit != 268435456 and (v.get('SessionFlags') or 0)&bit],
                        'fuel_capacity_litres': capacity, 'electric': bool(driver_info.get('DriverCarIsElectric')),
                        'team_racing': bool(weekend.get('TeamRacing'))}
@@ -421,7 +422,8 @@ class LiveService:
             if replay: self.lap_reasons.add('replay')
             if (v.get('SessionFlags') or 0)&(8|16|256|16384|32768): self.lap_reasons.add('caution or red flag')
             fuel = number(v.get('FuelLevel'))
-            if fuel is not None and self.previous_fuel is not None and fuel-self.previous_fuel > .05:
+            filling = fuel is not None and self.previous_fuel is not None and fuel-self.previous_fuel > .05
+            if filling:
                 self.lap_reasons.add('refueling')
                 self.player_refueled = True
             self.previous_fuel = fuel
@@ -505,6 +507,20 @@ class LiveService:
                        'observed_pace_seconds': live_timing.observed_pace(old),
                        'reason_out': r.get('ReasonOutStr')}
                 cars.append(car)
+            # Spotter can receive fewer frames than the SDK produces. Invalidate a
+            # reading even when the camera switches away and back between packets.
+            camera = session['camera_car_idx']
+            target = next((car for car in cars if car['car_idx'] == camera), {})
+            live_view = (v.get('IsOnTrack') is True and not replay) or live_camera
+            team_view = player_idx == camera
+            service = team_view and any(v.get(k) for k in ('OnPitRoad', 'PitstopActive', 'PlayerCarInPitStall'))
+            identity = (session['id'], camera, player_idx, target.get('number'), target.get('driver_id'),
+                        target.get('observed_pits'), target.get('on_pit_road'), live_view, service)
+            if gap or identity != self.spotter_identity or (team_view and filling):
+                self.spotter_revision += 1
+                self.spotter_identity = identity
+            session.update(spotter_revision=self.spotter_revision, spotter_live=live_view,
+                           spotter_service=bool(service))
             self._timing(cars, player_idx, session['session_type'])
             cars.sort(key=lambda c: (c['position'] is None, c['position'] or 10000, c['best_lap_seconds'] or math.inf, c['car_idx']))
             key = (session['track_id'], session['configuration'])
@@ -698,7 +714,7 @@ class LiveService:
             result = {k: v for k, v in self.state.items() if k != 'map_checked'}
             if self.replay_frame:
                 result['session'] = dict(result['session'])
-                result['session'].update(replay=True, spotter_replay=True, track=self.replay_frame['track'],
+                result['session'].update(replay=True, spotter_replay=True, spotter_live=False, track=self.replay_frame['track'],
                                          elapsed_seconds=self.replay_frame['elapsed_seconds'])
                 result.update(player={}, cars=[], conditions={}, tires={}, map=None)
                 strategy = self._forecast(status, state=result)

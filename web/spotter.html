@@ -23,19 +23,30 @@
           <h2 id="spotter-fuel-heading">Fuel</h2>
           <span id="spotter-fuel-source" class="quiet">Waiting for a reading</span>
         </div>
-        <div class="spotter-fuel-total"><strong id="spotter-remaining">—</strong><span id="spotter-capacity">L</span></div>
+        <div class="spotter-mode">
+          <fieldset>
+            <legend>Fuel source</legend>
+            <label><input type="radio" name="spotter-mode" id="spotter-mode-manual" value="Manual" checked>Manual</label>
+            <label><input type="radio" name="spotter-mode" id="spotter-mode-hud" value="HUD">HUD capture</label>
+          </fieldset>
+          <span class="quiet" id="spotter-target"></span>
+        </div>
+        <p id="spotter-fuel-check" role="status"></p>
+        <div class="spotter-fuel-total"><span id="spotter-reading-label">Reading</span> <strong id="spotter-remaining">—</strong><span id="spotter-capacity">L</span></div>
         <meter id="spotter-tank-meter" aria-label="Fuel remaining" min="0" max="96" value="0" hidden></meter>
         <dl class="spotter-strip spotter-mini">
           <div><dt>Last lap</dt><dd id="spotter-burn-last">—</dd></div>
-          <div><dt>Session average</dt><dd id="spotter-burn-avg">—</dd></div>
-          <div><dt>Laps to empty</dt><dd id="spotter-range">—</dd></div>
+          <div><dt id="spotter-average-label">Average burn</dt><dd id="spotter-burn-avg">—</dd></div>
+          <div><dt>Est. laps left now</dt><dd id="spotter-range">—</dd></div>
         </dl>
+        <div id="spotter-hud-panel" hidden>
         <div class="live-actions">
           <button id="spotter-share" type="button" class="primary">Share iRacing window</button>
           <button id="spotter-refresh-fuel" type="button" disabled>Refresh fuel</button>
           <label class="live-check"><input id="spotter-auto-refresh" type="checkbox" checked> Auto refresh</label>
         </div>
-        <p id="spotter-capture-status" role="status" class="quiet">Share the simulator and select the Fuel widget once. Stint reads the crop locally.</p>
+        <span id="spotter-capture-age" class="quiet"></span>
+        <p id="spotter-capture-status" role="status" class="quiet">Select the iRacing window and check the moving race clock. Only the Fuel crop goes to local Windows OCR. Leaving Spotter stops capture.</p>
         <details id="spotter-capture-settings" hidden>
           <summary>Select fuel widget</summary>
           <p class="quiet">Drag around the left Fuel widget, including the heading and both usage rows.</p>
@@ -45,15 +56,15 @@
             <button id="spotter-preview-refresh" type="button">Refresh preview</button>
           </div>
         </details>
-        <details>
-          <summary>Enter fuel manually</summary>
+        </div>
+        <div id="spotter-manual-panel">
           <form id="spotter-manual-form" class="spotter-inputs">
             <label>Fuel remaining (L)<input id="spotter-manual-fuel" type="number" min="0" max="250" step="any" required></label>
             <label>Average burn (L/lap)<input id="spotter-manual-burn" type="number" min="0.1" max="50" step="any" required></label>
-            <button type="submit">Use reading</button>
+            <button type="submit" id="spotter-submit-manual">Use reading</button>
           </form>
-          <p id="spotter-manual-status" class="quiet" role="status"></p>
-        </details>
+          <p id="spotter-manual-status" class="quiet" role="status">Manual readings stay separate from HUD capture.</p>
+        </div>
         <section class="spotter-projection" aria-labelledby="spotter-projection-heading">
           <h2 id="spotter-projection-heading">Pit window</h2>
           <div class="spotter-inputs">
