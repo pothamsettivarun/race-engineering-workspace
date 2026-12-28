@@ -247,3 +247,33 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
  .compare-pace>div+div{border-left:1px solid var(--line);padding-left:15px}
  #saved-decision .decision-runs{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);width:fit-content;column-gap:12px}
 }
+
+/* Local recording recovery stays available even with an empty session browser. */
+.recording-actions,.import-footer,.restore-toolbar{display:flex;align-items:center;gap:8px}
+.recording-actions{gap:3px}
+.import-footer{justify-content:space-between;border-top:1px solid var(--line);padding-top:8px}
+.library-issues{padding:5px 8px;overflow-wrap:anywhere;color:#f2c877}
+.library-issues summary{cursor:pointer}
+.library-issues ul{padding-left:13px}
+#restore-dialog{width:min(640px,94vw)}
+#restore-help{max-width:76ch;color:#b6bec6}
+.restore-toolbar{min-width:0;justify-content:space-between;align-items:end;margin:10px 0 7px}
+#restore-search-label{margin:0;min-width:0;flex:1}
+#restore-search{max-width:320px}
+#restore-count{white-space:nowrap;margin:4px 3px}
+#restore-list{border-top:1px solid #555b63;max-height:51vh;overflow:auto}
+#restore-list:not(:has(.restore-entry)){padding:14px 0;color:#b6bec6}
+.restore-entry{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line)}
+.restore-entry:focus-within,.restore-entry:hover{background:#0a1016}
+.restore-entry>div{min-width:0;overflow-wrap:anywhere}
+.restore-entry p{margin:2px 0}
+.restore-entry b{color:#fff;font-size:12px}
+.restore-entry button{min-width:64px}
+#restore-message{margin:8px 0 0;overflow-wrap:anywhere}
+#restore-message:empty{display:none}
+@media(max-width:520px){
+ .restore-toolbar{flex-wrap:wrap;gap:5px}
+ #restore-search-label{flex-basis:100%}
+ .restore-entry{gap:8px;padding:10px 0}
+ .restore-entry button{min-height:32px}
+}

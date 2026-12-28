@@ -29,7 +29,7 @@ class OverviewTests(unittest.TestCase):
         self.assertEqual(documented, tabs)
 
     def test_internal_references(self):
-        for path in ('README.md', 'docs/OVERVIEW.md', 'docs/ROADMAP.md'):
+        for path in ('README.md', 'docs/OVERVIEW.md', 'docs/ROADMAP.md', 'docs/GUIDE.md', 'docs/UPGRADE.md'):
             for link in re.findall(r'\]\(([^ )]+)\)', read(path)):
                 if link.startswith(('http://', 'https://')): continue
                 target, _, fragment = link.partition('#')

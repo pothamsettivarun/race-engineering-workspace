@@ -24,7 +24,8 @@ from analysis import analyze, compare, corners, eligible, findings, summary
 from analysis_history import analysis_status, prepare_revision, record_exclusions, revision_token, set_revision
 from experiment import bind_verdict, comparison_revision, notes_revision, verdict_state
 from codex_bridge import CodexBridge
-from recordings import retain, validate_attachment
+from recordings import retain, validate_attachment, open_recording
+from session_store import archive_path, catalog, index_entry, read_run as _read_run, removed_sessions, restore_session, valid_id
 from corner_map import map_for, mapped_corners, save_profile, load_profile
 from evidence import Investigation, TOOLS, encode
 from ai_jobs import Jobs
@@ -39,6 +40,7 @@ from remote import RemoteGateway, render_page
 from pit_control import PitError
 from spotter_fuel import read_fuel_image
 
+VERSION = '0.6.0-dev'
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'data'
 LOCK = threading.RLock()
@@ -161,7 +163,7 @@ def atomic_json(path, value, compressed=False):
 
 
 def run_path(id):
-    if not re.fullmatch(r'[a-f0-9]{32}', str(id)):
+    if not valid_id(id):
         raise ValueError('Invalid run identifier.')
     return DATA / 'runs' / (id + '.json.gz')
 
@@ -171,13 +173,6 @@ def load_run(id):
     if not path.exists():
         raise ValueError('Run not found.')
     return _read_run(path)
-
-
-def _read_run(path):
-    with gzip.open(path, 'rt', encoding='utf-8') as f:
-        run = json.load(f)
-    run['summary'] = summary(run)
-    return run
 
 
 @lru_cache(maxsize=5)
@@ -211,11 +206,7 @@ def save_run(run):
     run['summary'] = summary(run)
     record_exclusions(run)
     atomic_json(run_path(run['id']), run, True)
-    brief = {key: run[key] for key in ['id', 'filename', 'imported_at', 'summary']}
-    brief['metadata'] = {key: run['metadata'].get(key) for key in ['car', 'track', 'configuration', 'recorded_at', 'setup_name']}
-    brief['notes'] = {key: run['notes'].get(key) for key in ['setup_label', 'objective', 'verdict']}
-    brief['analysis_version'] = run.get('analysis', {}).get('version')
-    brief['previous_id'] = run.get('analysis', {}).get('previous', {}).get('source_id')
+    brief = index_entry(run)
     atomic_json(DATA / 'index' / (run['id'] + '.json'), brief)
 
 
@@ -233,7 +224,7 @@ def remove_run(id):
                 if job['run_id'] == id or id in referenced:
                     raise ValueError('Finish or cancel the active investigation before removing this session.')
         index = DATA / 'index' / (id + '.json')
-        archive = DATA / 'removed-runs' / id
+        archive = archive_path(DATA, id).parent
         archive.mkdir(parents=True, exist_ok=True)
         if (archive / path.name).exists():
             raise ValueError('This session already has a removed copy.')
@@ -245,6 +236,11 @@ def remove_run(id):
             os.replace(archive / path.name, path)
             raise
         return {'removed': True, 'id': id}
+
+
+def restore_run(body):
+    with LOCK:
+        return restore_session(DATA, body.get('id'), body.get('token'), atomic_json)
 
 
 def import_run(path, filename=None):
@@ -651,17 +647,29 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(self.server.live.history(query.get('id', [None])[0],
                            query.get('kind', [None])[0], int(before) if before is not None else None))
             elif url.path == '/api/status':
-                self.reply({'product': 'stint', 'version': '0.5.0', **ai_status(),
+                self.reply({'product': 'stint', 'version': VERSION, **ai_status(),
                             'server_pid': os.getpid(), 'code_revision': SERVER_CODE_REVISION,
                             'project': project_profile(), 'telemetry_folders': [str(p) for p in telemetry_dirs()]})
             elif url.path == '/api/runs':
-                runs = [json.loads(p.read_text(encoding='utf-8')) for p in (DATA / 'index').glob('*.json')] if (DATA / 'index').exists() else []
-                self.reply(sorted(runs, key=lambda r: r['imported_at'], reverse=True))
+                with LOCK:
+                    result = catalog(DATA)
+                self.reply(result if query.get('view') == ['library'] else result['runs'])
+            elif url.path == '/api/removed-runs':
+                self.reply(removed_sessions(DATA))
             elif url.path == '/api/run':
                 reader = worksheet_run if query.get('view') == ['worksheet'] else load_run
                 run = reader(query.get('id', [''])[0])
+                if run.get('recording'):
+                    try:
+                        open_recording(DATA, run)
+                    except (ValueError, OSError) as exc:
+                        run['recording_missing'] = isinstance(exc, FileNotFoundError)
+                        run['recording_error'] = ('Original IBT is missing. Attach the matching recording.' if
+                            isinstance(exc, FileNotFoundError) else 'Original IBT unavailable. Verify your recording backup.')
                 run['development_project'] = project_profile(run)
                 run['analysis_status'] = analysis_status(run)
+                if run.get('recording_error'):
+                    run['analysis_status']['can_reanalyze'] = False
                 annotate_review(run)
                 run['findings'], run['zones'] = findings(run), corners(run)
                 try:
@@ -781,6 +789,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(reanalyze_run(body))
             elif url.path == '/api/remove-run':
                 self.reply(remove_run(body.get('id')))
+            elif url.path == '/api/restore-run':
+                self.reply(restore_run(body))
             elif url.path == '/api/plot-stats':
                 self.reply(calculate_plot_stats(DATA, worksheet_run(body.get('run_id')), body,
                                                reference_run=worksheet_run(body['reference_run_id']) if body.get('reference_run_id') else None))
@@ -905,7 +915,7 @@ def main():
     except OSError:
         server.remote.settings['enabled'] = False
         server.remote.settings_error = 'Remote listener could not start. Check the configured pitwall port.'
-    print(f'Race Engineering Workspace: http://127.0.0.1:{args.port}\nData stays in {DATA}\nPress Ctrl+C to stop.')
+    print(f'Stint {VERSION} · Race Engineering Workspace: http://127.0.0.1:{args.port}\nData stays in {DATA}\nPress Ctrl+C to stop.')
     if args.open:
         threading.Timer(.5, lambda: webbrowser.open(f'http://127.0.0.1:{args.port}')).start()
     try:

@@ -15,7 +15,8 @@ function showAnalysisReview(run) {
     `v${saved.version} · ${saved.importer} · ${saved.rules} · ${status?.current?'Current rules':'Earlier rules'}`:
     'Earlier import · analysis version unrecorded';
   const meta=[];
-  if(run.recording){
+  if(run.recording_error)meta.push(run.recording_error);
+  else if(run.recording){
     meta.push(`Original IBT · ${run.recording.tick_rate} Hz · ${run.recording.sha256.slice(0,12)}`);
     if(saved?.corner_revision)meta.push(`Corner map at import · ${saved.corner_revision}`);
     if(previous)meta.push(available?'Independent copy':'Previous analysis no longer listed');
@@ -173,4 +174,106 @@ function markExtremes(box,rows,options){
       node.replaceWith(button);
     }
   }
+}
+
+function renderLibraryIssues(issues){
+  for(const id of ['run-issues','import-issues']){
+    const host=$(id);
+    host.hidden=!issues.length;
+    host.querySelector('summary').textContent=`${issues.length} session ${issues.length===1?'notice':'notices'}`;
+    host.querySelector('ul').innerHTML=issues.map(x=>`<li>${esc(x.id.slice(0,8))} · ${esc(x.message)}</li>`).join('');
+  }
+}
+
+function bindRecovery(){
+  const dialog=$('restore-dialog'),list=$('restore-list'),search=$('restore-search'),info=$('restore-message');
+  let sessions=[],request=0,restoring=false;
+  function message(value,error=false){
+    info.textContent=value;
+    info.classList.toggle('error',error);
+  }
+  function busy(value){
+    restoring=value;
+    search.disabled=value;
+    $('refresh-removed').disabled=value;
+    list.querySelectorAll('button').forEach(b=>b.disabled=value);
+  }
+  function render(){
+    const filter=search.value.trim().toLowerCase();
+    const visible=sessions.filter(item=>
+      [item.filename,item.metadata?.car,item.metadata?.track,item.metadata?.configuration,item.notes?.setup_label,item.id]
+      .some(field=>String(field||'').toLowerCase().includes(filter)));
+    $('restore-count').textContent=filter?`${visible.length} of ${sessions.length} sessions`:
+      `${sessions.length} ${sessions.length===1?'session':'sessions'}`;
+    list.innerHTML=visible.map(item=>{
+      const heading=`<b>${esc(item.filename||'Session '+item.id.slice(0,8))}</b>`;
+      if(item.error)return `<div class="restore-entry"><div>${heading}<p class="error">${esc(item.error)}</p></div></div>`;
+      const meta=item.metadata;
+      const details=[meta.track,meta.configuration,meta.car].filter(Boolean).join(' · ');
+      const verdict={keep:'Keep the change',revert:'Revert the change',inconclusive:'Inconclusive'}[item.notes.verdict];
+      const evidence=[`${item.summary.usable_laps} usable ${item.summary.usable_laps===1?'lap':'laps'}`,verdict,
+        item.answer_count?`${item.answer_count} saved ${item.answer_count===1?'answer':'answers'}`:null,
+        item.recording_sha256?null:'Summary only'].filter(Boolean).join(' · ');
+      return `<div class="restore-entry">
+        <div>${heading}<p>${esc(details)}</p><p class="quiet">${esc(evidence)}</p>
+          <small class="quiet">Imported ${esc(new Date(item.imported_at).toLocaleString())} · ${esc(item.id.slice(0,8))}</small>
+        </div>
+        <button type="button" class="secondary" data-restore="${esc(item.id)}" aria-label="Restore ${esc(item.filename)}">Restore</button>
+      </div>`;
+    }).join('');
+    if(!visible.length)list.textContent=sessions.length?'No sessions match this search.':'No removed sessions on this PC.';
+    list.querySelectorAll('[data-restore]').forEach(b=>b.onclick=()=>restore(visible.find(s=>s.id===b.dataset.restore)));
+  }
+  async function refresh(){
+    if(restoring)return;
+    const token=++request;
+    sessions=[];list.replaceChildren();$('restore-count').textContent='';message('Reading local archive…');
+    try{
+      const data=await api('/api/removed-runs');
+      if(request!==token||!dialog.open)return;
+      sessions=data;
+      $('restore-search-label').hidden=sessions.length<4;
+      if($('restore-search-label').hidden)search.value='';
+      message('');render();
+    }catch(error){if(request===token)message(error.message,true);}
+  }
+  async function restore(item){
+    if(!item||restoring)return;
+    const sessionRequest=runRequest,token=++request;
+    busy(true);message(`Restoring ${item.filename}…`);
+    let saved=false;
+    try{
+      const result=await post('/api/restore-run',{id:item.id,token:item.token});
+      saved=true;
+      await refreshRuns();
+      if(!dialog.open||request!==token||sessionRequest!==runRequest){
+        if(dialog.open)message('Session restored. Refresh the list to see remaining sessions.');
+        return;
+      }
+      const comparison=window.LapComparison?.importTarget;
+      dialog.close();
+      if(comparison)await window.LapComparison.imported(result.id);
+      else{
+        if($('import-dialog').open)$('import-dialog').close();
+        if(!await loadRun(result.id))return;
+        activateWorksheet('telemetry');
+        if(state.run.recording_error){notice(state.run.recording_error,true);return;}
+      }
+      if($('import-dialog').open)$('import-dialog').close();
+      notice(`Restored ${item.filename}.`);
+    }catch(error){
+      const detail=saved?'Session restored. Refresh the recording list. '+error.message:error.message;
+      if(dialog.open&&request===token)message(detail,true);
+      else notice(detail,true);
+    }finally{busy(false);}
+  }
+  function open(){
+    if(restoring||state.importBusy)return;
+    search.value='';sessions=[];$('restore-search-label').hidden=true;
+    dialog.showModal();void refresh();
+  }
+  dialog.addEventListener('close',()=>{request++;sessions=[];list.replaceChildren();});
+  $('show-removed').onclick=$('import-removed').onclick=open;
+  $('refresh-removed').onclick=refresh;
+  search.oninput=render;
 }

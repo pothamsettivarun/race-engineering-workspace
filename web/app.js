@@ -152,7 +152,15 @@ function initLapPickers(){
 
 function runLabel(run){return (run.notes.setup_label||run.metadata.setup_name||run.filename)+revisionLabel(run);}
 
-async function refreshRuns(){const request=++listRequest, runs=await api('/api/runs');if(request!==listRequest)return;state.runs=runs;renderRuns();if(!state.run&&state.runs.length)document.querySelectorAll('[data-tab]').forEach(b=>b.disabled=false);window.LapComparison?.refreshRuns();}
+async function refreshRuns(){
+  const request=++listRequest,library=await api('/api/runs?view=library');
+  if(request!==listRequest)return;
+  state.runs=Array.isArray(library)?library:library.runs;
+  renderLibraryIssues(library.issues||[]);
+  renderRuns();
+  if(!state.run&&state.runs.length)document.querySelectorAll('[data-tab]').forEach(b=>b.disabled=false);
+  window.LapComparison?.refreshRuns();
+}
 function renderRuns(){
   $('runs').innerHTML=state.runs.length?state.runs.map(r=>`<div class="run-entry ${state.run?.id===r.id?'active':''}"><button class="run-button ${state.run?.id===r.id?'active':''}" data-run="${r.id}" title="${esc(r.filename)} · Imported ${esc(new Date(r.imported_at).toLocaleString())}"><strong>${esc(r.metadata.track)}</strong><small>${esc(runLabel(r))}</small><small>${lapTime(r.summary.best)} · ${r.summary.usable_laps} usable laps</small></button><button class="remove-run" data-remove-run="${r.id}" aria-label="Remove session ${esc(r.filename)}" title="Remove session">×</button></div>`).join(''):'<p class="quiet">Import a run to begin.</p>';
   $('runs').querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>loadRun(b.dataset.run));
@@ -228,7 +236,8 @@ function renderWorkspace(){
   $('lap-select').innerHTML=lapOptions(r);$('lap-select').value=state.lap;
   $('reference-select').innerHTML='<option value="">No reference</option>'+lapOptions(r);$('reference-select').value=state.reference??'';
   renderTelemetry();renderConditions();renderSetup();renderFindings();renderHistory();loadLibrary();Review.finish();
-  if(r.metadata.warnings.length)notice(r.metadata.warnings.join('\n'),true);
+  if(r.recording_error)notice(r.recording_error,true);
+  else if(r.metadata.warnings.length)notice(r.metadata.warnings.join('\n'),true);
 }
 function series(lap,key,label,color){return supportsTrace(lap,key)?{x:lap.traces.distance||[],y:lap.traces[key]||[],label,color,isReference:color===colors.reference,statChannel:key,statLap:lap.id}:null;}
 function chartSize(host){return [host.clientWidth,host.clientHeight].join('x');}
@@ -365,7 +374,7 @@ function renderChanges(changes){
 async function loadLibrary(){try{const items=await api('/api/library');$('library-list').innerHTML=items.length?items.map(x=>`<div class="library-entry"><strong>${esc(x.title)}</strong><small>${esc(x.source||'Private note')} · ${x.characters.toLocaleString()} characters${x.pages?` · ${x.pages} pages`:''}${x.generated_captions?' · auto captions':''} · ${esc(x.status||'imported')}</small>${x.caveat?`<p class="source-caveat">${esc(x.caveat)}</p>`:''}${x.characters?`<details data-source="${x.id}"><summary>Inspect imported text</summary><div class="source-content">Loading…</div></details>`:''}</div>`).join(''):'<p class="quiet">No private sources yet. Add your manuals, notes, or transcripts.</p>';$('library-list').querySelectorAll('details[data-source]').forEach(element=>element.ontoggle=async()=>{if(!element.open||element.dataset.loaded)return;try{const item=await api(`/api/library-source?id=${element.dataset.source}`);element.querySelector('.source-content').textContent=item.text;element.dataset.loaded='true';}catch(error){element.querySelector('.source-content').textContent=error.message;}});}catch(error){notice(error.message,true);}}
 function renderHistory(){const history=state.run.ai_history||[];$('ai-history').innerHTML=history.map(x=>`<article class="answer">${x.evidence_changed||x.evidence_manifest?.outdated?'<p class="review-alert">Evidence changed since this answer. Check the original coverage before applying it.</p>':''}<p class="question">${esc(x.question)}</p><div class="answer-text">${renderMarkdown(x.answer)}</div>${renderEvidenceManifest(x.evidence_manifest)}<span class="quiet">${esc(x.model)} · ${new Date(x.created_at).toLocaleString()}</span>${x.sources.length?`<details><summary>Retrieved source excerpts</summary>${x.sources.map(s=>`<h3>${esc(s.title)}</h3><p>${esc(s.excerpt)}</p><small>${esc(s.source)}</small>`).join('')}</details>`:''}</article>`).join('');bindEvidenceLinks();}
 function renderProject(){const p=state.run?state.run.development_project:state.status.project;if(!p){$('project-banner').hidden=true;return;}$('project-banner').hidden=false;$('project-title').textContent=p.title;$('project-vision').textContent=p.vision;$('project-run-note').textContent=state.run?`This run matches the development car and ${state.run.metadata.track} · ${state.run.metadata.configuration||'default configuration'}. Confirm your test conditions.`:'Matching car and track imports start with this objective and vision.';}
-function updateAIStatus(){const s=state.status,c=s.codex||{},provider=s.provider||'api';$('ai-status').textContent=s.ai_connected?(provider==='chatgpt'?`ChatGPT connected${c.plan_type?' · '+c.plan_type:''}`:'API connected · '+s.model):'Local analysis · AI not connected';$('ask-button').disabled=!s.ai_connected||!!activeJob||startingJob;$('ai-description').textContent=s.ai_connected?(provider==='chatgpt'?'Using your ChatGPT plan through local Codex. Questions send measured summaries and source excerpts; save your brief first.':'Using the OpenAI API. Questions send measured summaries and source excerpts; save your brief first.'):'Sign in with ChatGPT in Connect AI to ask questions using your plan’s Codex access. Local findings require no connection.';$('codex-auth-status').textContent=c.connected?`Signed in with ChatGPT${c.plan_type?' · '+c.plan_type+' plan':''}.`:c.login_pending?'Waiting for you to complete browser sign-in…':c.error||'Not signed in. Complete the official browser sign-in to continue.';$('chatgpt-login').disabled=!!c.login_pending||c.available===false;$('chatgpt-cancel').hidden=!c.login_pending;renderProject();}
+function updateAIStatus(){const s=state.status,c=s.codex||{},provider=s.provider||'api';$('stint-version').textContent=s.version?'Stint v'+s.version:'';$('ai-status').textContent=s.ai_connected?(provider==='chatgpt'?`ChatGPT connected${c.plan_type?' · '+c.plan_type:''}`:'API connected · '+s.model):'Local analysis · AI not connected';$('ask-button').disabled=!s.ai_connected||!!activeJob||startingJob;$('ai-description').textContent=s.ai_connected?(provider==='chatgpt'?'Using your ChatGPT plan through local Codex. Questions send measured summaries and source excerpts; save your brief first.':'Using the OpenAI API. Questions send measured summaries and source excerpts; save your brief first.'):'Sign in with ChatGPT in Connect AI to ask questions using your plan’s Codex access. Local findings require no connection.';$('codex-auth-status').textContent=c.connected?`Signed in with ChatGPT${c.plan_type?' · '+c.plan_type+' plan':''}.`:c.login_pending?'Waiting for you to complete browser sign-in…':c.error||'Not signed in. Complete the official browser sign-in to continue.';$('chatgpt-login').disabled=!!c.login_pending||c.available===false;$('chatgpt-cancel').hidden=!c.login_pending;renderProject();}
 function providerOptions(){const chatgpt=$('ai-provider').value==='chatgpt';$('chatgpt-options').hidden=!chatgpt;$('api-options').hidden=chatgpt;}
 async function loadModels(){if(!state.status.codex?.connected)return;try{const models=await api('/api/codex/models');const selected=state.status.provider==='chatgpt'?state.status.model:'auto';$('codex-model').innerHTML='<option value="auto">Use Codex default model</option>'+models.map(m=>`<option value="${esc(m.id)}">${esc(m.name||m.id)}</option>`).join('');if(selected!=='auto'&&!models.some(m=>m.id===selected))$('codex-model').add(new Option(selected,selected));$('codex-model').value=selected;}catch(error){$('codex-auth-status').textContent=error.message;}}
 async function refreshAIStatus(){state.status=await api('/api/status');updateAIStatus();if(state.status.codex?.connected){if(state.loginTimer){clearInterval(state.loginTimer);state.loginTimer=null;}$('chatgpt-login-link').hidden=true;await loadModels();}}
@@ -373,6 +382,7 @@ async function refreshFiles(){try{const files=await api('/api/files');$('local-f
 async function openImport(){state.attachId=null;$('import-dialog').showModal();$('import-progress').textContent='';await refreshFiles();}
 async function doImport(action,label){if(state.importBusy)return;const comparisonImport=!!window.LapComparison?.importTarget;state.importBusy=true;$('import-progress').textContent='Reading telemetry and calculating laps… Large logs can take a little longer.';$('upload-file').disabled=true;$('local-files').querySelectorAll('button').forEach(b=>b.disabled=true);try{const result=await action();await refreshRuns();if(window.LapComparison?.importTarget){await window.LapComparison.imported(result.id);}else{await loadRun(result.id);activateWorksheet('telemetry');}$('import-dialog').close();notice(state.attachId?'Original recording attached; full-resolution evidence is available.':comparisonImport?'Recording ready in Lap comparison. Select a lap in each slot.':'Run imported. Confirm the setup snapshot and save your engineering brief.');state.attachId=null;}catch(error){$('import-progress').textContent=error.message;}finally{state.importBusy=false;$('upload-file').disabled=false;$('upload-file').value='';$('local-files').querySelectorAll('button').forEach(b=>b.disabled=false);}}
 
+bindRecovery();
 $('import-button').onclick=openImport;$('empty-import').onclick=openImport;$('refresh-files').onclick=refreshFiles;$('refresh-runs').onclick=()=>refreshRuns().catch(e=>notice(e.message,true));
 document.querySelectorAll('.close-dialog').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 $('upload-file').onchange=()=>{const file=$('upload-file').files[0];if(file)doImport(()=>api(`/api/upload?name=${encodeURIComponent(file.name)}${state.attachId?'&attach='+state.attachId:''}`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file}),file.name);};
@@ -481,8 +491,8 @@ function trackMapProjection(points,fitPoints=points){
 function mapPoint(distance){return mapCoordinates.reduce((best,p)=>Math.abs(p.distance-distance)<Math.abs(best.distance-distance)?p:best,mapCoordinates[0]);}
 function renderCornerMap(){
   const r=state.run,m=r.corner_map||{},profile=profileForEditing();
-  $('recording-status').textContent=r.recording?`Original recording retained · ${r.recording.sample_count.toLocaleString()} samples · ${r.recording.tick_rate} Hz · SHA-256 ${r.recording.sha256.slice(0,12)}…`:'Summary-only run · attach the matching original .ibt for full-resolution AI evidence.';
-  $('attach-recording').hidden=!!r.recording;$('map-status').textContent=m.message||'Corner map unavailable.';
+  $('recording-status').textContent=r.recording_error||(r.recording?`Original recording retained · ${r.recording.sample_count.toLocaleString()} samples · ${r.recording.tick_rate} Hz · SHA-256 ${r.recording.sha256.slice(0,12)}…`:'Summary-only run · attach the matching original .ibt for full-resolution AI evidence.');
+  $('attach-recording').hidden=!!r.recording&&!r.recording_missing;$('map-status').textContent=m.message||'Corner map unavailable.';
   const points=m.outline?.points||profile.geometry||[];
   if(points.length>1){
     mapCoordinates=points.map(trackMapProjection(points));
@@ -718,7 +728,7 @@ function updateWorkspaceStatus(){
  const r=state.run;if(!r)return;const l=r.laps.find(l=>l.id===state.lap);
  $('session-caption').textContent=`${r.metadata.track} · ${runLabel(r)}`;
  $('session-caption').title=`${r.metadata.car} · ${r.filename}`;
- $('workspace-status').textContent=`${runLabel(r)} | Lap ${l?.number??'—'} · ${lapTime(l?.duration)} | ${state.zoom.map(x=>number(x)).join('–')}% | ${r.recording?'Original recording':'See recording info'}`;
+ $('workspace-status').textContent=`${runLabel(r)} | Lap ${l?.number??'—'} · ${lapTime(l?.duration)} | ${state.zoom.map(x=>number(x)).join('–')}% | ${r.recording&&!r.recording_error?'Original recording':'See recording info'}`;
  $('job-status').textContent=typeof activeJob!=='undefined'&&activeJob?$('ai-progress').textContent.split('\n')[0]:'AI idle';
 }
 function renderBrowserLaps(){

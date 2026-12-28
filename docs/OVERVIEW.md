@@ -1011,7 +1011,7 @@ A successful attachment preserves the existing engineering brief and investigati
 
 Selecting a recording loads its associated telemetry, setup, conditions, findings, and engineering history.
 
-The browser remembers the previously selected run.
+The browser remembers the previously selected run. If a session index is missing, unreadable or older than its saved run, Stint reads the saved analysis and displays a notice. Listing a session leaves its files alone. Saving an edit refreshes the index.
 
 ### 8.6 Recoverable session removal
 
@@ -1020,6 +1020,8 @@ Imported sessions can be removed through a confirmation dialog.
 Stint preserves a recoverable copy of the session and its associated saved data under `data/removed-runs`.
 
 Original telemetry remains preserved, including recordings shared by multiple imports.
+
+Open **Removed** above the session list or choose **Import telemetry → Removed sessions**. The second route also works when no active sessions remain. Restoring the saved analysis reuses its original ID, reconnecting earlier baseline references. A changed archive requires another review, and an existing active run or index with that ID blocks the restore. Missing original telemetry is reported separately so you can still recover notes and attach the matching file.
 
 ### 8.7 Reviewing an earlier import
 
@@ -2191,6 +2193,8 @@ Other stored configuration includes AI provider preferences, development project
 
 The application uses atomic file replacement for important saved state and keeps bounded live-memory buffers for endurance use.
 
+The [backup utility](../workspace_backup.py) copies the whole local data folder, records SHA-256 checksums and verifies each copy before publishing the destination directory. Recovery writes to a new folder and preserves the backup. The archive includes private sources and access settings. Browser drafts and display preferences stay in the browser. Follow the [upgrade and recovery instructions](UPGRADE.md) before switching installations.
+
 ### 20.3 External data dependencies
 
 | Feature | External connection required |
@@ -2293,6 +2297,7 @@ The application has no separate frontend build requirement or mandatory cloud-ho
 | File | Responsibility |
 |---|---|
 | [server.py](../server.py) | Application server, API, storage, AI orchestration |
+| [session_store.py](../session_store.py) and [workspace_backup.py](../workspace_backup.py) | Recording list, removed sessions, verified data copies and restores |
 | [telemetry.py](../telemetry.py) | Native IBT parsing |
 | [analysis.py](../analysis.py) | Lap analysis, findings, setup comparisons |
 | [experiment.py](../experiment.py) and [web/review.js](../web/review.js) | Comparison identity, verdict history, drafts and concurrent edits |
@@ -2374,6 +2379,7 @@ node --test tests/spotter.test.js
 | --- | --- | --- |
 | Binary parser and telemetry calculations | Generated recordings, original-sample comparisons and segment sums | A given driver’s lap validity or setup causality |
 | Fuel, race strategy and pit control | Controlled SDK frames, numerical scenarios, command and readback tests | Actual simulator service and race-only options |
+| Upgrade and recovery | [Session recovery tests](../tests/test_recovery.py), [verified backups](../tests/test_workspace_backup.py) and [browser restores](../tests/browser_recovery.py) | Whether a particular backup was made from healthy inputs |
 | Browser workflows | [Browser checks](../tests) cover desktop, mobile, local and private views | Windows HUD capture under real display modes |
 | Long sessions | [Eight-hour collector test](../tests/validate_live_endurance.py) and [remote workload](../tests/validate_remote_endurance.py) | Behavior on a specific racing PC and internet connection |
 | Circuit profiles | [Indianapolis](../tests/validate_indy.py) and [Watkins Glen](../tests/validate_watkins.py) validate against local recordings and reference documents | A fresh clone does not include private IBTs or reference PDFs |

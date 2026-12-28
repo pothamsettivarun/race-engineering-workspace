@@ -110,7 +110,9 @@ Stop the server with Ctrl+C.
 
 ### What stays on your PC
 
-Back up `data/` to keep your recordings, race journals, notes and saved answers. Git ignores that folder. The Indianapolis example shares CSVs and screenshots. Import your own recordings for interactive analysis.
+Use [the backup and upgrade guide](docs/UPGRADE.md) before changing installations. Stint can verify a copy of your entire `data/` folder, including race journals, notes and saved answers. To bring back a single run, choose **Import telemetry → Removed sessions → Restore**.
+
+Git ignores `data/`. The Indianapolis example shares CSVs and screenshots. Import your own recordings for interactive analysis.
 
 Local findings work offline. Loading an aerial photo sends the circuit bounds to the imagery service.
 
@@ -134,6 +136,7 @@ Use synthetic fixtures for regression tests, keep private recordings out of comm
 ```sh
 python -m unittest discover -s tests -v
 python examples/indy-8-hour/summarize.py
+node --test tests/spotter.test.js
 ```
 
 </details>

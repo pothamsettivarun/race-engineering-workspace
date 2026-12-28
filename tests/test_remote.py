@@ -367,9 +367,9 @@ class RemoteHTTPTests(unittest.TestCase):
         self.assert_code(403,'/api/live/snapshot',headers={**self.headers,'Host':'evil.example'})
         self.assert_code(403,'/api/live/plan',{},headers={'Tailscale-User-Login':ENGINEER})
         self.assert_code(403,'/api/live/plan',{},headers={**self.headers,'Origin':'https://evil.example'})
-        for path in ['/api/status','/api/runs','/api/files','/api/ai-jobs','/api/remote/settings','/app.js','/../server.py']:
+        for path in ['/api/status','/api/runs','/api/removed-runs','/api/files','/api/ai-jobs','/api/remote/settings','/app.js','/../server.py']:
             self.assert_code(404,path)
-        for path in ['/api/remote/control','/api/upload','/api/ai-config']:self.assert_code(404,path,{})
+        for path in ['/api/remote/control','/api/upload','/api/ai-config','/api/restore-run']:self.assert_code(404,path,{})
 
     def test_standalone_assets_have_no_workspace_bootstrap(self):
         with self.fetch('/') as r:

@@ -360,6 +360,8 @@ python ingest_sources.py
 
 ## Data and accuracy
 
+**Changing installations or recovering a session?** See the [upgrade and recovery guide](UPGRADE.md) for a verified private backup, a restore into a new data folder and instructions for rolling back.
+
 - Files are read without modifying the originals. Runs, metadata, notes, and AI responses are stored in `data/` in this project. Saved previews preserve peaks on new imports. Telemetry loads the visible range from the original file for measurements and zoom. Back up `data/` to preserve your work.
 - Session YAML provides a single setup snapshot that may reflect the end of the recording. It does not prove each lap used those settings. Garage tire readings, aero calculator outputs, and measured static ride heights are clearly separate from continuously logged channels.
 - Complete-lap timing uses consecutive measured start-line sample timestamps and is subject to the original sampling resolution. Partial/outlaps, pit lane, off-track, incident increments, sample gaps, and discontinuities are flagged. Traffic and tire age are not automatically known. Flagged laps cannot be promoted as clean.
@@ -459,6 +461,8 @@ model; the live Corvette/Plus acceptance test is performed separately.
 **Stint** contains lap progression and exclusions. **Engineer** contains the brief, findings, and AI conversation in independently scrolling columns. Supporting evidence links return to **Telemetry** with the cited lap and distance range. **Run info** opens metadata, the development objective, summary measurements, and display-resolution guidance.
 
 To remove an imported session, choose **×** beside its recording in **Telemetry → Sessions** and confirm the filename and import time. Stint removes it from the list and keeps its saved data in `data/removed-runs/<run id>` for recovery. Original telemetry files and recordings shared by another import are preserved. Finish or cancel any investigation using the session before removing it.
+
+To restore the saved run, choose **Removed** above the list or **Import telemetry → Removed sessions**. Check the import time, circuit and car, then select **Restore**. The session ID stays the same so earlier comparison references can resolve again. If the list changed, refresh and check the matching entry again.
 
 Repeated SDK timestamps are preserved as original samples and do not split laps. A backwards clock, session change, lap-counter reset, or interrupted circuit still marks a discontinuity. Complete laps containing pit-lane activity remain visible and are excluded from pace analysis; this does not imply an incident.
 

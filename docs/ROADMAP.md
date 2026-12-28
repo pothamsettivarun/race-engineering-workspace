@@ -12,7 +12,7 @@ The release goal is to make a race call or setup conclusion traceable to its evi
 | 2 | [Recording integrity](OVERVIEW.md#section-8) | Implemented | Verify near-zero timing-line crossings, version analyses, preserve historical decisions and recover transient telemetry events |
 | 3 | [Spectator fuel](OVERVIEW.md#section-7) | Implemented, simulator checks pending | Separate manual and HUD sources, detect suspect captures, reset after changes of car or stint, verify freshness |
 | 4 | [Engineering evidence](OVERVIEW.md#section-15) | Implemented | Compare compatible evidence, bound AI context and tool scope, protect edits and avoid stale results |
-| 5 | Release checks | Next | Repeat software checks, validate saved examples, document upgrade and recovery, record the outstanding simulator tests |
+| 5 | [Release checks](#upgrade-and-recovery-checks) | Recovery implemented, final checks in progress | Repeat software checks, validate saved examples, document upgrade and recovery, record the outstanding simulator tests |
 
 ### Live decision checks
 
@@ -67,6 +67,18 @@ python tests/browser_response_formatting.py
 python tests/browser_evidence.py
 python tests/browser_lap_comparison.py
 ```
+
+### Upgrade and recovery checks
+
+Follow the [upgrade guide](UPGRADE.md) to back up an existing installation. The [session tests](../tests/test_recovery.py) restore exact saved run bytes and check linked decisions, a lost index, missing telemetry, simultaneous requests and interrupted writes. The [backup tests](../tests/test_workspace_backup.py) include a complete move to a new installation and verify that corrupt or changing files never become a published restore.
+
+```sh
+python -m unittest discover -s tests -p "test_recovery.py" -v
+python -m unittest discover -s tests -p "test_workspace_backup.py" -v
+python tests/browser_recovery.py
+```
+
+The [browser test](../tests/browser_recovery.py) starts without an active recording, checks desktop and phone layouts, restores a session, reopens the app and restores the session again. It uses a temporary data folder.
 
 ## Simulator acceptance
 
