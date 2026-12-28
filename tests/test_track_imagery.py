@@ -73,9 +73,11 @@ class ImageryTests(unittest.TestCase):
             self.assertEqual(imagery.get_for(self.data, self.run, server.atomic_json, force=True)['status'], 'available')
 
     def test_local_image_and_metadata_endpoints(self):
-        with patch.object(server, 'DATA', self.data), patch.object(server, 'load_run', return_value=self.run), \
+        with patch.object(server, 'DATA', self.data), \
                 patch.object(imagery, 'get_map', return_value={'points': self.points}), \
                 patch.object(imagery, 'download', return_value=(b'\xff\xd8aerial', [-86.24, 39.79, -86.23, 39.81])):
+            # Exercise the same on-disk session reader as the worksheet.
+            server.atomic_json(server.run_path('0' * 32), dict(self.run, laps=[]), compressed=True)
             http = server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
             threading.Thread(target=http.serve_forever, daemon=True).start()
             base = f'http://127.0.0.1:{http.server_port}'

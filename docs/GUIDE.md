@@ -240,7 +240,9 @@ is the sign convention: positive means time lost, negative means time gained.
 Sorting also supports largest gains, absolute difference, and track order. Select
 a segment to highlight its map range, zoom the traces, and inspect both laps’
 entry/exit and minimum/maximum speeds, maximum brake percentage, and pedal durations.
-Measurements use retained original samples; displayed charts are reduced traces.
+Measurements use retained original samples. The **Min/max** display preserves peaks at full-lap zoom.
+Select a minimum or maximum to inspect the samples around it. **Native** shows each recorded
+sample in the visible interval. Select **Full lap** to reset the range.
 Comparison charts use the same order and colors as Telemetry: speed blue, throttle
 green, brake red, steering cyan, with white reference traces. Each header shows
 **▼ minimum / ▲ maximum / ◆ arithmetic average** for the visible range, separately
@@ -330,7 +332,7 @@ python ingest_sources.py
 
 ## Data and accuracy
 
-- Files are read without modifying the originals. Runs, metadata, notes, and AI responses are stored in `data/` in this project. Imported dense chart traces are resampled; metrics are calculated from the original selected scalar samples. Back up `data/` to preserve your work.
+- Files are read without modifying the originals. Runs, metadata, notes, and AI responses are stored in `data/` in this project. Saved previews preserve peaks on new imports. Telemetry loads the visible range from the original file for measurements and zoom. Back up `data/` to preserve your work.
 - Session YAML provides a single setup snapshot that may reflect the end of the recording. It does not prove each lap used those settings. Garage tire readings, aero calculator outputs, and measured static ride heights are clearly separate from continuously logged channels.
 - Complete-lap timing uses consecutive measured start-line sample timestamps and is subject to the original sampling resolution. Partial/outlaps, pit lane, off-track, incident increments, sample gaps, and discontinuities are flagged. Traffic and tire age are not automatically known. Flagged laps cannot be promoted as clean.
 - Charts use lap-distance percentage and validated numbered corners for Indy track 448 / Road Course and Watkins Glen track 434 / Boot. Unknown configurations retain heuristic zones. Steering demand or coasting is not a diagnosis of understeer by itself.
@@ -357,13 +359,23 @@ Existing runs have an **Attach original recording** action; attachment checks se
 setup, channel metadata, lap boundaries and saved display traces, preserving briefs and history.
 The current Corvette Indy recording has been attached and verified.
 
+### Review a saved recording with the current lap rules
+
+1. Open the run and choose **Run info**. Older imports can show an unrecorded analysis version.
+2. Select **Preview new analysis**. Compare the best and median times, usable lap count and any corrections near the timing line. Check which exclusions matched.
+3. Use **Save as new analysis** to keep both versions. When a manual exclusion has no matching sample range, review it before confirming and reapply it in **Stint** if needed.
+4. Check **Stint** for timing-line corrections and other flags. A recovered crossing can still be unrepresentative. Check traffic, incidents, fuel and tires before saving a new verdict.
+5. Open **Run info** in the new copy to return to the earlier analysis. Its notes, verdict and AI history remain intact.
+
+### Track profiles
+
 Indy track ID 448 / Road Course uses the versioned T1–T14 profile in `profiles`.
 Numbering was matched against the Speedway P150 numbered map, recorded GPS path,
 travel direction and steering traces. Reference distances are approximate editable anchors,
 not measured apexes. Entry/exit windows can overlap for linked turns. Click a turn to focus
 charts; choose **Edit map** to drag handles or edit percentages. Saving keeps a new profile
 revision. Geometry mismatches reject numbering; other configurations remain unnumbered
-until a sourced profile is confirmed. Map and chart geometry is reduced for display only.
+until a sourced profile is confirmed. Track outlines use simplified geometry. Chart measurements come from the recording.
 
 Watkins Glen track ID 434 / Boot uses `profiles/434-boot.json`, with T1–T11
 calibrated against original GPS and steering samples and the IMSA event track map.

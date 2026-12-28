@@ -150,9 +150,9 @@ function initLapPickers(){
  window.addEventListener('resize',closeLapPicker);renderLapPickers();
 }
 
-function runLabel(run){return run.notes.setup_label||run.metadata.setup_name||run.filename;}
+function runLabel(run){return (run.notes.setup_label||run.metadata.setup_name||run.filename)+revisionLabel(run);}
 
-async function refreshRuns(){state.runs=await api('/api/runs');renderRuns();if(!state.run&&state.runs.length)document.querySelectorAll('[data-tab]').forEach(b=>b.disabled=false);window.LapComparison?.refreshRuns();}
+async function refreshRuns(){const request=++listRequest, runs=await api('/api/runs');if(request!==listRequest)return;state.runs=runs;renderRuns();if(!state.run&&state.runs.length)document.querySelectorAll('[data-tab]').forEach(b=>b.disabled=false);window.LapComparison?.refreshRuns();}
 function renderRuns(){
   $('runs').innerHTML=state.runs.length?state.runs.map(r=>`<div class="run-entry ${state.run?.id===r.id?'active':''}"><button class="run-button ${state.run?.id===r.id?'active':''}" data-run="${r.id}" title="${esc(r.filename)} · Imported ${esc(new Date(r.imported_at).toLocaleString())}"><strong>${esc(r.metadata.track)}</strong><small>${esc(runLabel(r))}</small><small>${lapTime(r.summary.best)} · ${r.summary.usable_laps} usable laps</small></button><button class="remove-run" data-remove-run="${r.id}" aria-label="Remove session ${esc(r.filename)}" title="Remove session">×</button></div>`).join(''):'<p class="quiet">Import a run to begin.</p>';
   $('runs').querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>loadRun(b.dataset.run));
@@ -165,6 +165,7 @@ function renderRuns(){
   });
 }
 function clearRunWorkspace(){
+  runRequest++;
   closeLapPicker();state.run=null;state.lap=null;state.reference=null;state.baseline=null;state.charts=[];
   localStorage.removeItem('stint.lastRun');
   for(const id of ['browser-laps','channel-browser','charts','stint-summary','stint-chart','lap-table','condition-cards','condition-charts','condition-metadata','comparison','setup-snapshot','findings','ai-history','track-map','zones','summary','lap-select','reference-select','baseline-select'])$(id).innerHTML='';
@@ -189,13 +190,21 @@ $('confirm-remove-run').onclick=async()=>{
   }catch(error){$('remove-run-error').textContent=error.message;notice(error.message,true);}
   finally{button.disabled=false;}
 };
+let runRequest=0, listRequest=0;
 async function loadRun(id){
+  const request=++runRequest;
   try{
-    notice('Loading run…');state.run=await api(`/api/run?id=${id}`);state.lap=state.run.summary.best_lap_id??state.run.laps[0]?.id;
-    const candidates=usable(state.run).filter(l=>l.id!==state.lap).sort((a,b)=>a.duration-b.duration);
-    state.reference=candidates[0]?.id??state.lap;state.zoom=[0,100];state.baseline=null;
-    localStorage.setItem('stint.lastRun',id);renderWorkspace();renderRuns();notice('');
-  }catch(error){notice(error.message,true);}
+    notice('Loading run…');
+    const run=await runView(id);
+    if(request!==runRequest)return false;
+    state.run=run;
+    state.lap=run.summary.best_lap_id??run.laps[0]?.id;
+    const candidates=usable(run).filter(l=>l.id!==state.lap).sort((a,b)=>a.duration-b.duration);
+    state.reference=candidates[0]?.id??state.lap;
+    state.zoom=[0,100];state.baseline=null;
+    localStorage.setItem('stint.lastRun',id);notice('');renderWorkspace();renderRuns();
+    return true;
+  }catch(error){if(request===runRequest)notice(error.message,true);return false;}
 }
 function renderWorkspace(){
   const r=state.run;if(!r)return;
@@ -207,6 +216,7 @@ function renderWorkspace(){
   const s=r.summary;
   const summaryHtml=[['Best eligible lap',lapTime(s.best)],['Median pace',lapTime(s.median)],['Lap variation',s.stdev==null?'—':`${s.stdev.toFixed(3)} s`],['Usable laps / recorded segments',`${s.usable_laps} / ${s.total_laps}`],['Track temperature',`${number(r.conditions.track_temp?.start)} °C`]].map(([label,value])=>`<div class="stat"><strong>${esc(value)}</strong><span>${esc(label)}</span></div>`).join('');
   for(const id of ['summary','stint-summary'])$(id).innerHTML=summaryHtml;
+  $('info-button').title=r.analysis_status?.current?'Run information and recording analysis':'Review analysis rules for this import';
   $('lap-select').innerHTML=lapOptions(r);$('lap-select').value=state.lap;
   $('reference-select').innerHTML='<option value="">No reference</option>'+lapOptions(r);$('reference-select').value=state.reference??'';
   const bind={'setup-label':'setup_label',objective:'objective',vision:'vision',feedback:'feedback','setup-notes':'setup_notes',changes:'changes','manual-conditions':'manual_conditions',verdict:'verdict','verdict-notes':'verdict_notes'};
@@ -216,16 +226,32 @@ function renderWorkspace(){
   renderTelemetry();renderConditions();renderSetup();renderFindings();renderHistory();loadLibrary();
   if(r.metadata.warnings.length)notice(r.metadata.warnings.join('\n'),true);
 }
-function series(lap,key,label,color){return lap&&lap.traces[key]?{x:lap.traces.distance,y:lap.traces[key],label,color,isReference:color===colors.reference,statChannel:key,statLap:lap.id}:null;}
-function renderTelemetry(){
+function series(lap,key,label,color){return supportsTrace(lap,key)?{x:lap.traces.distance||[],y:lap.traces[key]||[],label,color,isReference:color===colors.reference,statChannel:key,statLap:lap.id}:null;}
+function chartSize(host){return [host.clientWidth,host.clientHeight].join('x');}
+let telemetryFocus=null;
+function renderTelemetry(focusPoint=null){
+  telemetryFocus=focusPoint?.sample!=null?focusPoint:null;
+  $('charts').dataset.renderSize=chartSize($('charts'));
   const r=state.run,lap=r.laps.find(l=>l.id===state.lap),ref=r.laps.find(l=>l.id===state.reference);
   state.charts=[];$('charts').innerHTML='';
   $('zoom-label').textContent=`${number(state.zoom[0])}–${number(state.zoom[1])}% lap distance`;
   const selected=lap?`Lap ${lap.number}`:'Selected',reference=ref?`Ref ${ref.number}`:'Reference';
   const statChannels=['Speed','Throttle','Brake',...($('channel-select').value==='rideHeight'?['LFrideHeight','RFrideHeight','LRrideHeight','RRrideHeight']:[$('channel-select').value]),'TimeDelta'];
-  const statRequest={run_id:r.id,lap_ids:[...new Set([state.lap,state.reference].filter(x=>x!=null))],channels:statChannels,distance_range:[...state.zoom],reference_lap_id:state.reference};
+  const statRequest={trace_pixels:traceWidth($('charts')),run_id:r.id,lap_ids:[...new Set([state.lap,state.reference].filter(x=>x!=null))],channels:statChannels,distance_range:[...state.zoom],reference_lap_id:state.reference};
   const statsPromise=requestPlotStats(statRequest);
-  const add=(title,unit,seriesList,options={})=>{const host=document.createElement('div');$('charts').append(host);makeChart(host,title,unit,seriesList.filter(Boolean),{range:state.zoom,linked:true,statsPromise,...options});};
+  const traceLabel=$('trace-quality');
+  traceLabel.textContent=r.recording?'Loading samples…':'Summary only';
+  const add=(title,unit,seriesList,options={})=>{
+    const host=document.createElement('div');
+    $('charts').append(host);
+    makeChart(host,title,unit,seriesList.filter(Boolean),{range:state.zoom,linked:true,statsPromise,traceLabel,
+      onExtreme:point=>{
+        state.zoom=point.range.slice();
+        renderTelemetry(point);
+        $('charts').focus({preventScroll:true});
+        highlightMapPosition(point.distance);
+      },focusPoint:focusPoint?.sample!=null?focusPoint:null,...options});
+  };
   add('Speed','km/h',[series(lap,'Speed',selected,colors.selected),series(ref,'Speed',reference,colors.reference)]);
   add('Throttle','%',[series(lap,'Throttle',selected,colors.throttle),series(ref,'Throttle',reference,colors.reference)],{fixedY:[0,100]});
   add('Brake','%',[series(lap,'Brake',selected,colors.brake),series(ref,'Brake',reference,colors.reference)],{fixedY:[0,100]});
@@ -238,8 +264,10 @@ function renderTelemetry(){
   }
   if(lap&&ref&&lap.complete&&ref.complete){
     const x=[],y=[];
+    if(lap.traces.distance&&ref.traces.distance){
     const lo=Math.max(lap.traces.distance[0],ref.traces.distance[0]),hi=Math.min(lap.traces.distance.at(-1),ref.traces.distance.at(-1));
     for(let d=lo;d<=hi;d+=.1){x.push(d);y.push(interpolate(lap.traces.distance,lap.traces.time,d)-interpolate(ref.traces.distance,ref.traces.time,d));}
+    }
     add('Elapsed time delta · positive is slower','s',[{x,y,label:'Selected − reference',color:colors.delta,statChannel:'TimeDelta',statLap:lap.id}],{zeroLine:true});
   }
   $('zones').innerHTML=r.zones.length?r.zones.map((z,i)=>`<button data-zone="${i}" class="${state.zoom[0]===z.start&&state.zoom[1]===z.end?'active':''}" title="${z.start}–${z.end}% · min ${number(z.min_speed)} km/h">${esc(z.label)}</button>`).join(''):'<span class="quiet">No driving zones detected in an eligible lap.</span>';
@@ -251,35 +279,63 @@ function interpolate(x,y,target){let lo=0,hi=x.length-1;while(lo<hi){let mid=Mat
 function makeChart(host,title,unit,seriesList,options={}){
   host.className='chart';host.innerHTML=`<div class="chart-heading"><span>${esc(title)} <span class="quiet">${esc(unit)}</span></span><div class="plot-statistics" aria-label="Visible range statistics"></div></div><div class="readout"></div>`;
   if(!seriesList.length){host.querySelector('.plot-statistics').textContent='Statistics unavailable';host.innerHTML+='<p class="quiet">This channel is not available in this log.</p>';return;}
+  const linked={x:options.focusPoint?.distance??null};
+  if(options.linkGroup)options.linkGroup.push(linked);else if(options.linked)state.charts.push(linked);
+  if(options.traceLabel)host.dataset.traceKind='loading';
   if(options.noStats)host.querySelector('.plot-statistics').textContent='Original-sample measurements below';else populatePlotStats(host,seriesList,options);
+  host.drawTraces=()=>{
+  host.querySelector('svg')?.remove();
   const fitted=host.closest('#charts');const width=Math.max(180,host.clientWidth-10)||850,height=fitted?Math.max(45,host.clientHeight-host.querySelector('.chart-heading').offsetHeight-16):180,left=43,right=18,top=8,bottom=22,plotW=width-left-right,plotH=height-top-bottom;
   const minX=options.range?.[0]??Math.min(...seriesList.map(s=>s.x[0])),maxX=options.range?.[1]??Math.max(...seriesList.map(s=>s.x.at(-1)));
-  const values=[];seriesList.forEach(s=>s.x.forEach((x,i)=>{if(x>=minX&&x<=maxX&&s.y[i]!=null&&Number.isFinite(s.y[i]))values.push(s.y[i]);}));
-  let minY=options.fixedY?.[0]??(values.length?Math.min(...values):0),maxY=options.fixedY?.[1]??(values.length?Math.max(...values):1);
+  let low=Infinity,high=-Infinity;
+  for(const s of seriesList)s.x.forEach((x,i)=>{
+    const y=s.y[i];
+    if(x>=minX&&x<=maxX&&Number.isFinite(y)){low=Math.min(low,y);high=Math.max(high,y);}
+  });
+  let minY=options.fixedY?.[0]??(Number.isFinite(low)?low:0),maxY=options.fixedY?.[1]??(Number.isFinite(high)?high:1);
   if(options.zeroLine&&!options.fixedY){minY=Math.min(0,minY);maxY=Math.max(0,maxY);}
-  if(minY===maxY){minY-=1;maxY+=1;}else if(!options.fixedY){const pad=(maxY-minY)*.08;minY-=pad;maxY+=pad;}
+  // Keep sub-millisecond rounding noise from filling the whole delta plot.
+  const deltaAxis=seriesList.some(s=>s.statChannel==='TimeDelta');
+  if(deltaAxis&&Math.max(Math.abs(minY),Math.abs(maxY))<=.005){minY=-.005;maxY=.005;}
+  else if(minY===maxY){minY-=1;maxY+=1;}else if(!options.fixedY){const pad=(maxY-minY)*.08;minY-=pad;maxY+=pad;}
   const sx=x=>left+(x-minX)/(maxX-minX||1)*plotW,sy=y=>top+(maxY-y)/(maxY-minY)*plotH;
   let svg=`<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${esc(title)} chart"><title>${esc(title)} in ${esc(unit)}</title>`;
-  for(let i=0;i<=4;i++){const y=top+plotH*i/4,value=maxY-(maxY-minY)*i/4;if(options.zeroLine&&Math.abs(y-sy(0))<9)continue;svg+=`<line class="grid" x1="${left}" y1="${y}" x2="${width-right}" y2="${y}"/><text x="${left-7}" y="${y+3}" text-anchor="end">${value.toFixed(Math.abs(maxY-minY)<5?2:0)}</text>`;}
+  for(let i=0;i<=4;i++){const y=top+plotH*i/4,value=maxY-(maxY-minY)*i/4;if(options.zeroLine&&Math.abs(y-sy(0))<9)continue;svg+=`<line class="grid" x1="${left}" y1="${y}" x2="${width-right}" y2="${y}"/><text x="${left-7}" y="${y+3}" text-anchor="end">${number(value,deltaAxis&&maxY-minY<=.01?4:deltaAxis&&maxY-minY<.1?3:Math.abs(maxY-minY)<5?2:0)}</text>`;}
   if(options.zeroLine)svg+=`<line class="zero-line" x1="${left}" y1="${sy(0)}" x2="${width-right}" y2="${sy(0)}"/><text class="zero-label" x="${left-7}" y="${sy(0)+3}" text-anchor="end">0</text>`;
   for(let i=0;i<=5;i++){const x=minX+(maxX-minX)*i/5;svg+=`<text x="${sx(x)}" y="${height-8}" text-anchor="middle">${x.toFixed(options.linked?1:0)}${options.linked?'%':''}</text>`;}
   // Paint reference overlays first; selected traces remain visible at intersections.
-  [...seriesList].sort((a,b)=>Number(!!b.isReference)-Number(!!a.isReference)).forEach(s=>{let path='',started=false;s.x.forEach((x,i)=>{const y=s.y[i];if(x<minX||x>maxX||y==null||!Number.isFinite(y)){started=false;return;}path+=`${started?'L':'M'}${sx(x).toFixed(2)},${sy(y).toFixed(2)} `;started=true;});svg+=`<path class="trace" stroke="${s.color}" d="${path}"/>`;if(options.dots)s.x.forEach((x,i)=>{if(s.y[i]!=null)svg+=`<circle cx="${sx(x)}" cy="${sy(s.y[i])}" r="3.5" fill="${s.color}"/>`;});});
+  [...seriesList].sort((a,b)=>Number(!!b.isReference)-Number(!!a.isReference)).forEach(s=>{let path='',started=false;s.x.forEach((x,i)=>{const y=s.y[i];if(s.breaks?.has(i))started=false;if(x<minX||x>maxX||y==null||!Number.isFinite(y)){started=false;return;}path+=`${started?'L':'M'}${sx(x).toFixed(2)},${sy(y).toFixed(2)} `;started=true;});svg+=`<path class="trace" stroke="${s.color}" d="${path}"/>`;if(options.dots)s.x.forEach((x,i)=>{if(s.y[i]!=null)svg+=`<circle cx="${sx(x)}" cy="${sy(s.y[i])}" r="3.5" fill="${s.color}"/>`;});});
   svg+=`<line class="crosshair" x1="${left}" x2="${left}" y1="${top}" y2="${top+plotH}" visibility="hidden"/></svg>`;host.insertAdjacentHTML('beforeend',svg);
   const element=host.querySelector('svg'),cross=host.querySelector('.crosshair'),readout=host.querySelector('.readout');
   readout.textContent=seriesList.map(s=>s.label).join(' / ');
-  const update=x=>{const px=sx(x);cross.setAttribute('x1',px);cross.setAttribute('x2',px);cross.setAttribute('visibility','visible');readout.textContent=seriesList.map(s=>`${s.label}: ${number(interpolate(s.x,s.y,x),unit==='s'?3:1)}`).join(' · ');};
-  const hide=()=>{cross.setAttribute('visibility','hidden');readout.textContent=seriesList.map(s=>s.label).join(' / ');};
+  const update=x=>{
+    linked.x=x;
+    const px=sx(x);
+    cross.setAttribute('x1',px);cross.setAttribute('x2',px);cross.setAttribute('visibility','visible');
+    readout.textContent=seriesList.map(s=>{
+      const at=traceValue(s,x,options.focusPoint);
+      const detail=at?.sample!=null?` #${at.sample}`:'';
+      return `${s.label}: ${number(at?.value,unit==='s'?3:unit==='mm'?2:1)}${detail}`;
+    }).join(' · ');
+    readout.title=seriesList.map(s=>{
+      const at=traceValue(s,x,options.focusPoint);
+      return `${s.label} · ${at?.sample!=null?`sample ${at.sample} at ${at.distance.toFixed(4)}%`:'no recorded sample here'}${s.statChannel==='TimeDelta'?' · interpolated reference':''}`;
+    }).join('\n');
+  };
+  const hide=()=>{linked.x=null;cross.setAttribute('visibility','hidden');readout.title='';readout.textContent=seriesList.map(s=>s.label).join(' / ');};
   element.addEventListener('pointermove',event=>{const rect=element.getBoundingClientRect();const px=(event.clientX-rect.left)/rect.width*width;const x=Math.max(minX,Math.min(maxX,minX+(px-left)/plotW*(maxX-minX)));if(options.onCursor)options.onCursor(x);else if(options.linked){state.charts.forEach(c=>c.update(x));highlightMapPosition(x);}else update(x);});
   element.addEventListener('pointerleave',()=>{if(options.onLeave)options.onLeave();else if(options.linked)state.charts.forEach(c=>c.hide());else hide();});
-  if(options.linkGroup)options.linkGroup.push({update,hide});else if(options.linked)state.charts.push({update,hide});
+  linked.update=update;linked.hide=hide;
+  if(linked.x!=null)update(linked.x);
+  };
+  host.drawTraces();
 }
 function renderLapTable(){
   const r=state.run;
   const visible=r.laps.filter(l=>$('show-flagged').checked||l.eligible||l.id===state.lap);
-  $('lap-table').innerHTML=visible.map(l=>{const excluded=r.notes.excluded_laps.includes(l.id);return `<tr class="${state.lap===l.id?'selected':''} ${!l.eligible||excluded?'excluded':''}"><td><input type="checkbox" data-use="${l.id}" aria-label="Include lap ${l.number}" ${l.eligible&&!excluded?'checked':''} ${!l.eligible?'disabled':''}></td><td><button class="lap-link" data-lap="${l.id}">${lapNumberMarkup(l)}</button></td><td>${lapTimeMarkup(l)}${!l.complete?' <small>partial</small>':''}</td><td>${number(l.metrics.fuel_start_l)} L</td><td>${number(l.metrics.TrackTemp)} °C</td><td>${esc(l.reasons.join('; ')|| (excluded?'Excluded by you':'Eligible · review traffic / tires'))}</td></tr>`;}).join('');
+  $('lap-table').innerHTML=visible.map(l=>{const excluded=r.notes.excluded_laps.includes(l.id);return `<tr class="${state.lap===l.id?'selected':''} ${!l.eligible||excluded?'excluded':''}"><td><input type="checkbox" data-use="${l.id}" aria-label="Include lap ${l.number}" ${l.eligible&&!excluded?'checked':''} ${!l.eligible?'disabled':''}></td><td><button class="lap-link" data-lap="${l.id}">${lapNumberMarkup(l)}</button></td><td>${lapTimeMarkup(l)}${!l.complete?' <small>partial</small>':''}</td><td>${number(l.metrics.fuel_start_l)} L</td><td>${number(l.metrics.TrackTemp)} °C</td><td>${esc(lapQualityText(l,excluded))}</td></tr>`;}).join('');
   $('lap-table').querySelectorAll('[data-lap]').forEach(b=>b.onclick=()=>{state.lap=Number(b.dataset.lap);$('lap-select').value=state.lap;renderTelemetry();});
-  $('lap-table').querySelectorAll('[data-use]').forEach(box=>box.onchange=async()=>{const id=Number(box.dataset.use),excluded=new Set(r.notes.excluded_laps);box.checked?excluded.delete(id):excluded.add(id);try{await post('/api/notes',{id:r.id,notes:{excluded_laps:[...excluded]}});state.run=await api(`/api/run?id=${r.id}`);await refreshRuns();renderSummaryOnly();renderTelemetry();renderFindings();if(state.baseline)await updateComparison();}catch(error){notice(error.message,true);renderLapTable();}});
+  $('lap-table').querySelectorAll('[data-use]').forEach(box=>box.onchange=async()=>{const id=Number(box.dataset.use),excluded=new Set(r.notes.excluded_laps);box.checked?excluded.delete(id):excluded.add(id);try{await post('/api/notes',{id:r.id,notes:{excluded_laps:[...excluded]}});const updated=await runView(r.id);if(state.run?.id!==r.id)return;state.run=updated;await refreshRuns();renderSummaryOnly();renderTelemetry();renderFindings();if(state.baseline)await updateComparison();}catch(error){notice(error.message,true);renderLapTable();}});
 }
 function renderSummaryOnly(){const s=state.run.summary;const values=[lapTime(s.best),lapTime(s.median),s.stdev==null?'—':`${s.stdev.toFixed(3)} s`,`${s.usable_laps} / ${s.total_laps}`,`${number(state.run.conditions.track_temp?.start)} °C`];for(const id of ['summary','stint-summary'])$(id).querySelectorAll('strong').forEach((e,i)=>e.textContent=values[i]);}
 function renderStint(){const r=state.run,ls=usable(r);$('stint-chart').innerHTML='';if(!ls.length){$('stint-chart').innerHTML='<p class="quiet">No eligible complete laps for a stint chart.</p>';return;}makeChart($('stint-chart'),'Eligible lap progression · recorded segment index','s',[{x:ls.map(l=>l.id+1),y:ls.map(l=>l.duration),label:'Lap time',color:colors.selected,statChannel:'LapTime',statLap:null}],{dots:true,statsScope:'stint'});}
@@ -295,7 +351,7 @@ function renderSetup(){const flat=state.run.metadata.setup_flat;let group='';$('
 function renderFindings(){const r=state.run;$('findings').innerHTML=r.findings.map((f,i)=>`<article class="finding"><span class="kind">${esc(f.kind)}</span><h3>${esc(f.title)}</h3><p><strong>Evidence.</strong> ${esc(f.evidence)}</p><p><strong>Interpretation.</strong> ${esc(f.hypothesis)}</p><p><strong>Next experiment.</strong> ${esc(f.experiment)}</p><p><strong>Success.</strong> ${esc(f.success)}</p>${f.zone?`<button class="text-button" data-finding="${i}">Inspect ${esc(f.zone.label)}</button>`:''}</article>`).join('');$('findings').querySelectorAll('[data-finding]').forEach(b=>b.onclick=()=>zoomZone(r.findings[Number(b.dataset.finding)].zone));}
 async function saveNotes(extra={}){
   if(!state.run)return;const values={setup_label:$('setup-label').value,objective:$('objective').value,vision:$('vision').value,feedback:$('feedback').value,setup_notes:$('setup-notes').value,changes:$('changes').value,...extra};
-  $('save-status').textContent='Saving…';await post('/api/notes',{id:state.run.id,notes:values});state.run=await api(`/api/run?id=${state.run.id}`);await refreshRuns();renderFindings();renderSummaryOnly();$('save-status').textContent='Saved locally';
+  $('save-status').textContent='Saving…';await post('/api/notes',{id:state.run.id,notes:values});state.run=await runView(state.run.id);await refreshRuns();renderFindings();renderSummaryOnly();$('save-status').textContent='Saved locally';
 }
 async function updateComparison(){
   const id=$('baseline-select').value;state.baseline=id||null;
@@ -303,7 +359,7 @@ async function updateComparison(){
   $('comparison').textContent='Comparing runs…';
   try{const c=await api(`/api/compare?current=${state.run.id}&baseline=${id}`);
     $('comparison').innerHTML=`<div class="comparison-result"><span class="quiet">Current minus baseline · negative is faster</span><strong class="delta">${delta(c.median_delta)}</strong><p>Median ${lapTime(c.baseline.median)} → ${lapTime(c.current.median)} · best-lap difference ${delta(c.best_delta)}</p><p><strong>${esc(c.verdict)}</strong></p></div><h3>Comparison constraints</h3><ul class="warning-list">${c.warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul><h3>Recorded setup differences</h3><p class="quiet">Garage readings and calculated values are separated from candidate adjustable settings.</p>${renderChanges(c.setup_changes)}<h3>Cross-run traces</h3><p class="quiet">Best eligible laps from each run. Confirm similar fuel and tire state before interpreting.</p><div id="cross-run-chart"></div>`;
-    const baseline=await api(`/api/run?id=${id}`),a=state.run.laps.find(l=>l.id===state.run.summary.best_lap_id),b=baseline.laps.find(l=>l.id===baseline.summary.best_lap_id);
+    const baseline=await runView(id),a=state.run.laps.find(l=>l.id===state.run.summary.best_lap_id),b=baseline.laps.find(l=>l.id===baseline.summary.best_lap_id);
     makeChart($('cross-run-chart'),'Best eligible lap speed','km/h',[series(a,'Speed','Current',colors.selected),{...series(b,'Speed','Baseline',colors.reference),statsRunId:baseline.id,statsRecording:baseline.recording?.sha256}].filter(x=>x&&x.statChannel));
   }catch(error){$('comparison').textContent=error.message;notice(error.message,true);}
 }
@@ -409,17 +465,17 @@ window.addEventListener('pointerup',()=>mapDrag=null);
 $('map-editor').ontoggle=()=>{if(state.run)renderCornerMap();};$('edit-corner').onchange=()=>{editorCorner=$('edit-corner').value;renderCornerMap();};
 $('map-source-title').oninput=()=>{profileForEditing().source.title=$('map-source-title').value;};$('map-source-url').oninput=()=>{profileForEditing().source.url=$('map-source-url').value;};$('map-confirmed').onchange=()=>profileForEditing().validated=$('map-confirmed').checked;
 $('add-map-corner').onclick=()=>{const p=profileForEditing(),previous=p.corners.at(-1)?.reference||0,ref=Math.min(99,previous+5);if(ref<=previous){notice('No room after the final corner. Adjust its reference first.',true);return;}p.corners.push({label:`T${p.corners.length+1}`,start:Math.max(0,ref-2),reference:ref,end:Math.min(100,ref+2)});editorCorner=p.corners.at(-1).label;renderCornerMap();};
-async function saveCornerProfile(reset=false){try{await post('/api/corner-profile',{id:state.run.id,profile:profileForEditing(),reset});editingRun=null;state.run=await api(`/api/run?id=${state.run.id}`);renderTelemetry();notice('Corner profile revision saved. Previous answers retain their original mapping.');}catch(e){notice(e.message,true);}}
+async function saveCornerProfile(reset=false){try{await post('/api/corner-profile',{id:state.run.id,profile:profileForEditing(),reset});editingRun=null;state.run=await runView(state.run.id);renderTelemetry();notice('Corner profile revision saved. Previous answers retain their original mapping.');}catch(e){notice(e.message,true);}}
 $('save-corner-map').onclick=()=>saveCornerProfile();$('reset-corner-map').onclick=()=>saveCornerProfile(true);
 $('attach-recording').onclick=async()=>{state.attachId=state.run.id;$('import-dialog').showModal();$('import-progress').textContent='Choose the original recording for this run. Notes and conversation will be preserved after verification.';await refreshFiles();};
 function updateScopeHint(){const scope=$('question-scope').value;$('question-corners-label').hidden=scope!=='corners';$('scope-hint').textContent=scope==='region'?`Focus: lap ${state.run?.laps.find(l=>l.id===state.lap)?.number??'—'}, ${number(state.zoom[0])}–${number(state.zoom[1])}% distance.`:scope==='corners'?'Select numbered corners. Explicit corner references in your question must agree with this selection.':'The engineer chooses relevant sections. Corner references in your question take priority.';}
 $('question-scope').onchange=updateScopeHint;
 function selectedScope(){const kind=$('question-scope').value;return {kind,lap_id:state.lap,reference_lap_id:state.reference,...(kind==='corners'?{corners:[...$('question-corners').selectedOptions].map(o=>o.value)}:{}),...(kind==='region'?{distance_range:state.zoom}:{} )};}
 async function submitInvestigation(event){event.preventDefault();const question=$('question').value.trim();if(!question)return;if(activeJob)return;const scope=selectedScope();try{validateQuestionScope(question,scope);}catch(e){notice(e.message,true);return;}if(scope.kind==='corners'&&!scope.corners.length){notice('Select at least one numbered corner.',true);return;}$('ask-button').disabled=true;try{await saveNotes();const job=await post('/api/ai-jobs',{id:state.run.id,baseline:state.baseline,question,scope});activeJob={id:job.id,run_id:job.run_id};localStorage.setItem('stint.activeJob',JSON.stringify(activeJob));$('ai-progress').hidden=false;$('cancel-investigation').hidden=false;notice('Investigation started. Original samples are inspected on request.');pollInvestigation();}catch(error){notice(error.message,true);$('ask-button').disabled=!state.status.ai_connected;}}
-async function pollInvestigation(){if(!activeJob)return;try{const job=await api(`/api/ai-jobs/${activeJob.id}`);$('ai-progress').hidden=false;$('ai-progress').textContent=job.progress;$('cancel-investigation').hidden=!['pending','running','cancelling'].includes(job.status);$('ask-button').disabled=true;if(['completed','failed','cancelled','interrupted'].includes(job.status)){const runId=activeJob.run_id;activeJob=null;localStorage.removeItem('stint.activeJob');$('cancel-investigation').hidden=true;$('ask-button').disabled=!state.status.ai_connected;if(job.status==='completed'){if(state.run?.id===runId){state.run=await api(`/api/run?id=${runId}`);renderHistory();$('question').value='';}notice('Engineering response saved with inspection coverage.');}else{notice(job.error||job.progress,true);$('ai-progress').innerHTML=`${esc(job.progress)}${renderEvidenceManifest(job.evidence_manifest)}`;bindEvidenceLinks();}return;}pollTimer=setTimeout(pollInvestigation,1500);}catch(error){$('ai-progress').textContent=error.message+' Retrying status…';pollTimer=setTimeout(pollInvestigation,3000);}}
+async function pollInvestigation(){if(!activeJob)return;try{const job=await api(`/api/ai-jobs/${activeJob.id}`);$('ai-progress').hidden=false;$('ai-progress').textContent=job.progress;$('cancel-investigation').hidden=!['pending','running','cancelling'].includes(job.status);$('ask-button').disabled=true;if(['completed','failed','cancelled','interrupted'].includes(job.status)){const runId=activeJob.run_id;activeJob=null;localStorage.removeItem('stint.activeJob');$('cancel-investigation').hidden=true;$('ask-button').disabled=!state.status.ai_connected;if(job.status==='completed'){if(state.run?.id===runId){state.run=await runView(runId);renderHistory();$('question').value='';}notice('Engineering response saved with inspection coverage.');}else{notice(job.error||job.progress,true);$('ai-progress').innerHTML=`${esc(job.progress)}${renderEvidenceManifest(job.evidence_manifest)}`;bindEvidenceLinks();}return;}pollTimer=setTimeout(pollInvestigation,1500);}catch(error){$('ai-progress').textContent=error.message+' Retrying status…';pollTimer=setTimeout(pollInvestigation,3000);}}
 $('cancel-investigation').onclick=async()=>{if(activeJob){try{await post(`/api/ai-jobs/${activeJob.id}/cancel`,{});$('ai-progress').textContent='Stopping investigation…';}catch(e){notice(e.message,true);}}};
 async function recoverInvestigation(){try{const stored=localStorage.getItem('stint.activeJob');if(stored){activeJob=JSON.parse(stored);pollInvestigation();}}catch{localStorage.removeItem('stint.activeJob');}}
-function renderEvidenceManifest(manifest){if(!manifest)return '<p class="quiet">Saved before detailed evidence tracking was added.</p>';const sections=manifest.sections||[],measurements=manifest.supplied_measurements||[],calculated=manifest.calculated||[];const button=(s,label)=>`<button type="button" class="text-button evidence-link" data-evidence-run="${esc(s.run_id)}" data-evidence-lap="${s.lap_id}" data-evidence-range="${esc(JSON.stringify(s.distance_range))}" data-evidence-profile="${esc(s.profile_revision||manifest.profiles?.[s.run_id]?.revision||'unmapped')}">${esc(label)} · View supporting telemetry</button>`;return `<details class="evidence-coverage"><summary>Inspection coverage · ${sections.length} original-sample pages supplied</summary><p>Calculated across ${calculated.reduce((n,c)=>n+c.lap_ids.length,0)} eligible laps; ${measurements.length} corner measurements supplied to AI. ${sections.reduce((n,s)=>n+s.sample_count,0)} sample rows supplied across these pages (ranges can overlap).</p>${sections.length?sections.map(s=>`<p>${button(s,`${s.evidence_id} · ${s.corner||'range'} · ${s.sample_count} rows`)}<small>${s.distance_range.map(x=>Number(x).toFixed(3)).join('–')}% · native channels: ${esc(s.channels.join(', '))} · ${s.complete?'requested range complete':'partial page; see subsequent coverage'} · profile ${esc(s.profile_revision||'unmapped')}</small></p>`).join(''):'<p>No original traces were supplied to the AI. This response used summaries or calculated measurements.</p>'}${measurements.length?`<details><summary>Calculated evidence supplied</summary>${measurements.map(m=>`<p>${button(m,`${m.evidence_id} · ${m.corner}`)}</p>`).join('')}</details>`:''}${(manifest.limits||[]).map(l=>`<p class="source-caveat">${esc(l)}</p>`).join('')}<p class="quiet">Numbered ranges reflect the saved profile revision. Graphs use reduced display traces; original samples supplied to AI retain their native precision.</p></details>`;}
+function renderEvidenceManifest(manifest){if(!manifest)return '<p class="quiet">Saved before detailed evidence tracking was added.</p>';const sections=manifest.sections||[],measurements=manifest.supplied_measurements||[],calculated=manifest.calculated||[];const button=(s,label)=>`<button type="button" class="text-button evidence-link" data-evidence-run="${esc(s.run_id)}" data-evidence-lap="${s.lap_id}" data-evidence-range="${esc(JSON.stringify(s.distance_range))}" data-evidence-profile="${esc(s.profile_revision||manifest.profiles?.[s.run_id]?.revision||'unmapped')}">${esc(label)} · View supporting telemetry</button>`;return `<details class="evidence-coverage"><summary>Inspection coverage · ${sections.length} original-sample pages supplied</summary><p>Calculated across ${calculated.reduce((n,c)=>n+c.lap_ids.length,0)} eligible laps; ${measurements.length} corner measurements supplied to AI. ${sections.reduce((n,s)=>n+s.sample_count,0)} sample rows supplied across these pages (ranges can overlap).</p>${sections.length?sections.map(s=>`<p>${button(s,`${s.evidence_id} · ${s.corner||'range'} · ${s.sample_count} rows`)}<small>${s.distance_range.map(x=>Number(x).toFixed(3)).join('–')}% · native channels: ${esc(s.channels.join(', '))} · ${s.complete?'requested range complete':'partial page; see subsequent coverage'} · profile ${esc(s.profile_revision||'unmapped')}</small></p>`).join(''):'<p>No original traces were supplied to the AI. This response used summaries or calculated measurements.</p>'}${measurements.length?`<details><summary>Calculated evidence supplied</summary>${measurements.map(m=>`<p>${button(m,`${m.evidence_id} · ${m.corner}`)}</p>`).join('')}</details>`:''}${(manifest.limits||[]).map(l=>`<p class="source-caveat">${esc(l)}</p>`).join('')}<p class="quiet">Numbered ranges reflect the saved profile revision. Zoom into a range to inspect individual samples. Summary-only runs use cached charts.</p></details>`;}
 function bindEvidenceLinks(){document.querySelectorAll('.evidence-link').forEach(button=>button.onclick=async()=>{try{if(state.run.id!==button.dataset.evidenceRun)await loadRun(button.dataset.evidenceRun);state.lap=Number(button.dataset.evidenceLap);$('lap-select').value=state.lap;const range=JSON.parse(button.dataset.evidenceRange);zoomZone({start:range[0],end:range[1]});highlightMapPosition((range[0]+range[1])/2);const saved=button.dataset.evidenceProfile,current=state.run.corner_map?.profile?.revision;if(saved&&saved!==current)notice(`Showing the saved distance range from profile ${saved}. The current map uses ${current||'unmapped'}.`);}catch(e){notice(e.message,true);}});}
 
 function validateQuestionScope(question,scope){
@@ -459,13 +515,15 @@ function activateWorksheet(name){
  if(!document.querySelector(`[data-tab="${name}"]`))name='telemetry';worksheet=name;
  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
  document.querySelectorAll('.tab-panel').forEach(p=>p.hidden=p.id!==`tab-${name}`);
- localStorage.setItem('stint.worksheet',name);applyLayout();if(state.run){if(name==='telemetry')renderTelemetry();else if(name==='stint')renderStint();else if(name==='conditions')renderConditions();}scheduleCharts();
+ localStorage.setItem('stint.worksheet',name);applyLayout();if(state.run){if(name==='telemetry')renderTelemetry();else if(name==='stint')renderStint();else if(name==='conditions')renderConditions();else if(name==='compare'&&state.baseline)updateComparison();}
  if(window.LivePitwall)window.LivePitwall.activate(name==='live');
  window.Spotter?.activate(name==='spotter');
  window.LapComparison?.activate(name==='lap-comparison');
  if(!state.run&&!['live','spotter','library','lap-comparison'].includes(name))notice('Import a completed .ibt recording to use this worksheet.');else if(name==='live'||name==='spotter')notice('');
 }
-function scheduleCharts(){clearTimeout(shellResizeTimer);shellResizeTimer=setTimeout(()=>{if(worksheet==='lap-comparison'){window.LapComparison?.resize();return;}if(!state.run)return;if(worksheet==='telemetry')renderTelemetry();else if(worksheet==='stint')renderStint();else if(worksheet==='conditions')renderConditions();else if(worksheet==='compare'&&state.baseline)updateComparison();},80);}
+function scheduleCharts(){clearTimeout(shellResizeTimer);shellResizeTimer=setTimeout(()=>{if(worksheet==='lap-comparison'){window.LapComparison?.resize();return;}if(!state.run)return;if(worksheet==='telemetry'){
+  if($('charts').dataset.renderSize!==chartSize($('charts')))renderTelemetry(telemetryFocus);
+ }else if(worksheet==='stint')renderStint();else if(worksheet==='conditions')renderConditions();else if(worksheet==='compare'&&state.baseline)updateComparison();},80);}
 function updateWorkspaceStatus(){
  const r=state.run;if(!r)return;const l=r.laps.find(l=>l.id===state.lap);
  $('session-caption').textContent=`${r.metadata.track} · ${runLabel(r)}`;
@@ -475,19 +533,20 @@ function updateWorkspaceStatus(){
 }
 function renderBrowserLaps(){
  if(!state.run)return;const r=state.run;
- $('browser-laps').innerHTML=r.laps.map(l=>{const eligible=l.eligible&&!r.notes.excluded_laps.includes(l.id);return `<button class="browser-lap ${state.lap===l.id?'active':''} ${eligible?'':'excluded'}" data-browser-lap="${l.id}" title="${esc(l.reasons.join('; ')||(eligible?'Eligible · traffic / tires need review':'Manually excluded'))}">${lapNumberMarkup(l)}${lapTimeMarkup(l)}<span>${eligible?'✓':'×'}</span></button>`;}).join('');
+ $('browser-laps').innerHTML=r.laps.map(l=>{const eligible=l.eligible&&!r.notes.excluded_laps.includes(l.id);return `<button class="browser-lap ${state.lap===l.id?'active':''} ${eligible?'':'excluded'}" data-browser-lap="${l.id}" title="${esc(lapQualityText(l,r.notes.excluded_laps.includes(l.id)))}">${lapNumberMarkup(l)}${lapTimeMarkup(l)}<span>${eligible?'✓':'×'}</span></button>`;}).join('');
  $('browser-laps').querySelectorAll('[data-browser-lap]').forEach(b=>b.onclick=()=>{state.lap=Number(b.dataset.browserLap);$('lap-select').value=state.lap;renderTelemetry();if(innerWidth<=700){layoutPrefs.mobileBrowser=false;applyLayout();}});
 }
 function renderChannelBrowser(){
  if(!state.run)return;const lap=state.run.laps.find(l=>l.id===state.lap),traces=lap?.traces||{};
  const choices=[['Speed','Speed','km/h',colors.selected],['Throttle','Throttle','%',colors.throttle],['Brake','Brake','%',colors.brake],['SteeringWheelAngle','Steering','deg',colors.additional],['YawRate','Yaw rate','deg/s',colors.additional],['LatAccel','Lateral acceleration','m/s²',colors.additional],['LongAccel','Longitudinal acceleration','m/s²',colors.additional],['FuelLevel','Fuel','L',colors.additional],['rideHeight','Ride heights','mm',colors.lf]];
- $('channel-browser').innerHTML=choices.map(([key,label,unit,color])=>{const available=key==='rideHeight'?['LF','RF','LR','RR'].some(x=>traces[x+'rideHeight']):!!traces[key];return `<button class="channel-row ${$('channel-select').value===key?'active':''}" data-display-channel="${key}" ${available?'':'disabled'} title="${available?'Show '+label:'Unavailable in selected lap'}"><span class="channel-swatch" style="background:${color}"></span><span>${label}</span><small>${unit}</small></button>`;}).join('');
+ $('channel-browser').innerHTML=choices.map(([key,label,unit,color])=>{const available=key==='rideHeight'?['LF','RF','LR','RR'].some(x=>supportsTrace(lap,x+'rideHeight')):supportsTrace(lap,key);return `<button class="channel-row ${$('channel-select').value===key?'active':''}" data-display-channel="${key}" ${available?'':'disabled'} title="${available?'Show '+label:'Unavailable in selected lap'}"><span class="channel-swatch" style="background:${color}"></span><span>${label}</span><small>${unit}</small></button>`;}).join('');
  $('channel-browser').querySelectorAll('[data-display-channel]').forEach(b=>b.onclick=()=>{const key=b.dataset.displayChannel;if(['Speed','Brake','Throttle'].includes(key)){activateWorksheet('telemetry');$('charts').children[key==='Speed'?0:key==='Throttle'?1:2]?.focus({preventScroll:true});}else{$('channel-select').value=key;activateWorksheet('telemetry');renderTelemetry();}if(innerWidth<=700){layoutPrefs.mobileBrowser=false;applyLayout();}});
 }
 for(const b of document.querySelectorAll('[data-browser-tab]'))b.onclick=()=>{browserTab=b.dataset.browserTab;document.querySelectorAll('[data-browser-tab]').forEach(x=>x.classList.toggle('active',x===b));$('browser-sessions').hidden=browserTab!=='sessions';$('browser-channels').hidden=browserTab!=='channels';};
 $('toggle-browser').onclick=()=>{if(innerWidth<=700)layoutPrefs.mobileBrowser=!layoutPrefs.mobileBrowser;else layoutPrefs.browserCollapsed=!layoutPrefs.browserCollapsed;applyLayout();persistLayout();scheduleCharts();};
 $('toggle-map').onclick=()=>{if(innerWidth<=700)layoutPrefs.mobileMap=!layoutPrefs.mobileMap;else layoutPrefs.mapCollapsed=!layoutPrefs.mapCollapsed;applyLayout();persistLayout();scheduleCharts();};
-$('info-button').onclick=()=>$('info-dialog').showModal();
+$('info-button').onclick=()=>{showAnalysisReview(state.run);$('info-dialog').showModal();};
+$('info-dialog').addEventListener('close',()=>{reviewGeneration++;});
 $('edit-map-button').onclick=()=>{$('map-editor-host').append($('corner-map-panel'));$('map-editor').hidden=false;$('map-editor').open=true;$('map-dialog').showModal();renderCornerMap();};
 $('map-dialog').addEventListener('close',()=>{$('map-editor').open=false;$('map-editor').hidden=true;$('map-dock').insertBefore($('corner-map-panel'),$('zones'));if(state.run)renderCornerMap();});
 for(const [id,key,direction] of [['browser-splitter','browser',1],['map-splitter','map',-1]]){
@@ -529,9 +588,12 @@ function populatePlotStats(host,seriesList,options){
    const row=result.find(x=>x.series===spec.series)?.stats,s=spec.series;
    const label=`<span class="stat-series">${esc(s.label)}</span>`;
    if(!row?.available)return `<div class="stat-readout" title="${esc(row?.reason||'No original statistics available')}">${label} <span class="quiet">unavailable</span></div>`;
-   const digits=row.unit==='s'?3:row.unit==='category'?0:1;
+   const digits=row.unit==='s'?3:row.unit==='mm'?2:row.unit==='category'?0:1;
    const title=`${row.valid_sample_count} valid samples · ${row.invalid_sample_count} invalid · ${row.provenance?.method||''}${row.provenance?.interpolation?' · '+row.provenance.interpolation:''} · ${row.unit}${row.eligible===false?' · flagged/excluded lap':''}`;
-   return `<div class="stat-readout" data-channel="${esc(row.channel)}" data-lap="${row.lap_id??''}" data-valid-count="${row.valid_sample_count}" title="${esc(title)}">${label} <span class="stat-min" aria-label="Minimum"><i>▼</i> ${number(row.min,digits)}</span> <span class="stat-max" aria-label="Maximum"><i>▲</i> ${number(row.max,digits)}</span> <span class="stat-mean" aria-label="Average"><i>◆</i> ${number(row.mean,digits)}</span></div>`;
+   return `<div class="stat-readout" data-trace="${esc(s.label)}" data-channel="${esc(row.channel)}" data-lap="${row.lap_id??''}" data-valid-count="${row.valid_sample_count}" title="${esc(title)}">${label} <span class="stat-min" aria-label="Minimum"><i>▼</i> ${number(row.min,digits)}</span> <span class="stat-max" aria-label="Maximum"><i>▲</i> ${number(row.max,digits)}</span> <span class="stat-mean" aria-label="Average"><i>◆</i> ${number(row.mean,digits)}</span></div>`;
   }).join('');
+  const rows=specs.map(spec=>result.find(x=>x.series===spec.series));
+  markExtremes(box,rows,options);
+  applyRecordedTraces(host,rows,options);
  });
 }

@@ -1,5 +1,6 @@
 """Content-addressed original recordings. No lossy trace cache is read here."""
 import hashlib
+from functools import lru_cache
 import os
 import shutil
 import uuid
@@ -35,7 +36,20 @@ def retain(data, path):
         temporary.unlink(missing_ok=True)
 
 
-_verified = {}
+@lru_cache(maxsize=12)
+def _verified_header(path, sha, signature):
+    """Cache only immutable layout and metadata, never open files or sample buffers."""
+    if digest(path) != sha:
+        raise ValueError('Original recording was changed. Evidence access is disabled.')
+    log = IBT(path, False)
+    if _signature(path) != signature:
+        raise ValueError('Original recording changed while opening it. Try again.')
+    return log
+
+
+def _signature(path):
+    stat = path.stat()
+    return stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino
 
 
 def open_recording(data, run):
@@ -46,14 +60,7 @@ def open_recording(data, run):
     if len(sha) != 64 or any(c not in '0123456789abcdef' for c in sha):
         raise ValueError('Invalid recording identifier.')
     path = Path(data) / 'recordings' / (sha + '.ibt')
-    stat = path.stat()
-    signature = (stat.st_size, stat.st_mtime_ns)
-    key = str(path.resolve())
-    if _verified.get(key) != signature:
-        if digest(path) != sha:
-            raise ValueError('Original recording was changed. Evidence access is disabled.')
-        _verified[key] = signature
-    return IBT(path, False)
+    return _verified_header(path.resolve(), sha, _signature(path))
 
 
 def validate_attachment(old, candidate):

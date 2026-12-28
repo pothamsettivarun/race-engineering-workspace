@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import atexit
 import gzip
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -20,6 +21,7 @@ from pathlib import Path
 from urllib import error, parse, request
 
 from analysis import analyze, compare, corners, eligible, findings, summary
+from analysis_history import analysis_status, prepare_revision, record_exclusions, revision_token, set_revision
 from codex_bridge import CodexBridge
 from recordings import retain, validate_attachment
 from corner_map import map_for, mapped_corners, save_profile, load_profile
@@ -166,18 +168,52 @@ def load_run(id):
     path = run_path(id)
     if not path.exists():
         raise ValueError('Run not found.')
+    return _read_run(path)
+
+
+def _read_run(path):
     with gzip.open(path, 'rt', encoding='utf-8') as f:
         run = json.load(f)
     run['summary'] = summary(run)
     return run
 
 
+@lru_cache(maxsize=5)
+def _worksheet(path, signature):
+    """Read-only view, invalidated by atomic replacement of the run on disk."""
+    run = _read_run(path)
+    if run.get('recording'):
+        # Show the initial pair immediately. Other traces come from the original
+        # IBT for the requested range, without transporting a whole race twice.
+        initial = sorted(eligible(run), key=lambda l: l['duration'])[:2] or run['laps'][:1]
+        previews = {lap['id'] for lap in initial}
+        for lap in run['laps']:
+            lap['trace_channels'] = list(lap['traces'])
+            if lap['id'] not in previews:
+                lap['traces'] = {}
+    return run
+
+
+def worksheet_run(id):
+    """For read paths only. Edits and exports must always use load_run()."""
+    path = run_path(id)
+    try:
+        stat = path.stat()
+        signature = stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+        return _worksheet(path, signature).copy()
+    except FileNotFoundError as exc:
+        raise ValueError('Run not found.') from exc
+
+
 def save_run(run):
     run['summary'] = summary(run)
+    record_exclusions(run)
     atomic_json(run_path(run['id']), run, True)
     brief = {key: run[key] for key in ['id', 'filename', 'imported_at', 'summary']}
     brief['metadata'] = {key: run['metadata'].get(key) for key in ['car', 'track', 'configuration', 'recorded_at', 'setup_name']}
     brief['notes'] = {key: run['notes'].get(key) for key in ['setup_label', 'objective', 'verdict']}
+    brief['analysis_version'] = run.get('analysis', {}).get('version')
+    brief['previous_id'] = run.get('analysis', {}).get('previous', {}).get('source_id')
     atomic_json(DATA / 'index' / (run['id'] + '.json'), brief)
 
 
@@ -211,8 +247,9 @@ def remove_run(id):
 
 def import_run(path, filename=None):
     recording = retain(DATA, path)
-    run = analyze(DATA / 'recordings' / (recording['sha256'] + '.ibt'))
+    run = analyze(DATA / 'recordings' / (recording['sha256'] + '.ibt'), recording_sha=recording['sha256'])
     run['recording'] = recording
+    set_revision(DATA, run)
     run.update(id=uuid.uuid4().hex, filename=filename or Path(path).name,
                imported_at=datetime.now(timezone.utc).isoformat(), ai_history=[])
     profile = project_profile(run)
@@ -228,7 +265,11 @@ def import_run(path, filename=None):
 def attach_recording(id, path):
     old = load_run(id)
     recording = retain(DATA, path)
-    candidate = analyze(DATA / 'recordings' / (recording['sha256'] + '.ibt'))
+    expected = old.get('analysis', {}).get('recording_sha256')
+    if expected and expected != recording['sha256']:
+        raise ValueError('This analysis belongs to a different recording. Check the original file.')
+    candidate = analyze(DATA / 'recordings' / (recording['sha256'] + '.ibt'),
+                        recording_sha=recording['sha256'], legacy_attachment='analysis' not in old)
     validate_attachment(old, candidate)
     with LOCK:
         old = load_run(id)
@@ -238,6 +279,25 @@ def attach_recording(id, path):
         save_run(old)
     cache_run(DATA, old, atomic_json)
     return old
+
+
+def reanalyze_run(body):
+    old = load_run(body.get('id'))
+    candidate, preview = prepare_revision(DATA, old)
+    if body.get('action') == 'preview': return preview
+    if body.get('action') != 'copy' or body.get('token') != preview['token']:
+        raise ValueError('The recording or review changed. Preview the analysis again.')
+    if preview['unmatched_exclusions'] and body.get('accept_unmatched') is not True:
+        raise ValueError('Review unmatched manual exclusions before saving the new analysis.')
+    with LOCK:
+        source = load_run(old['id'])
+        profile = load_profile(DATA, source) or {}
+        if revision_token(source, profile.get('revision')) != preview['token']:
+            raise ValueError('The recording or review changed. Preview the analysis again.')
+        candidate.update(id=uuid.uuid4().hex, imported_at=datetime.now(timezone.utc).isoformat())
+        save_run(candidate)
+    cache_run(DATA, candidate, atomic_json)
+    return {'id': candidate['id'], 'previous_id': old['id']}
 
 
 def telemetry_dirs():
@@ -504,8 +564,10 @@ class Handler(BaseHTTPRequestHandler):
                 runs = [json.loads(p.read_text(encoding='utf-8')) for p in (DATA / 'index').glob('*.json')] if (DATA / 'index').exists() else []
                 self.reply(sorted(runs, key=lambda r: r['imported_at'], reverse=True))
             elif url.path == '/api/run':
-                run = load_run(query.get('id', [''])[0])
+                reader = worksheet_run if query.get('view') == ['worksheet'] else load_run
+                run = reader(query.get('id', [''])[0])
                 run['development_project'] = project_profile(run)
+                run['analysis_status'] = analysis_status(run)
                 run['findings'], run['zones'] = findings(run), corners(run)
                 try:
                     run['corner_map'] = map_for(DATA, run)
@@ -518,7 +580,7 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == '/api/files':
                 self.reply(local_files())
             elif url.path == '/api/compare':
-                self.reply(compare(load_run(query.get('current', [''])[0]), load_run(query.get('baseline', [''])[0])))
+                self.reply(compare(worksheet_run(query.get('current', [''])[0]), worksheet_run(query.get('baseline', [''])[0])))
             elif url.path == '/api/track-imagery/image':
                 content = imagery_file(DATA, query.get('key', [''])[0]).read_bytes()
                 self.send_response(200)
@@ -540,13 +602,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(get_codex().models())
             elif url.path == '/api/export':
                 run = load_run(query.get('id', [''])[0])
+                run['findings'] = findings(run)
+                run['analysis_status'] = analysis_status(run)
                 # Report omits dense traces while retaining reproducible observations.
                 run['laps'] = [{k: v for k, v in lap.items() if k != 'traces'} for lap in run['laps']]
-                run['findings'] = findings(load_run(run['id']))
                 self.reply(run)
             else:
                 filename = {'/': 'index.html', '/spotter': 'index.html', '/spotter.js': 'spotter.js',
-                            '/app.js': 'app.js', '/live.js': 'live.js',
+                            '/recording.js': 'recording.js', '/app.js': 'app.js', '/live.js': 'live.js',
                             '/live-controls.js': 'live-controls.js', '/lap-comparison.js': 'lap-comparison.js', '/style.css': 'style.css'}.get(url.path)
                 if not filename:
                     self.reply({'error': 'Not found.'}, 404)
@@ -617,16 +680,18 @@ class Handler(BaseHTTPRequestHandler):
                 if time.time() - stat.st_mtime < 5:
                     raise ValueError('This file was just modified. Stop logging, wait a few seconds, and refresh.')
                 self.reply({'id': (attach_recording(body['attach'],path) if body.get('attach') else import_run(path))['id']})
+            elif url.path == '/api/reanalyze':
+                self.reply(reanalyze_run(body))
             elif url.path == '/api/remove-run':
                 self.reply(remove_run(body.get('id')))
             elif url.path == '/api/plot-stats':
-                self.reply(calculate_plot_stats(DATA, load_run(body.get('run_id')), body,
-                                               reference_run=load_run(body['reference_run_id']) if body.get('reference_run_id') else None))
+                self.reply(calculate_plot_stats(DATA, worksheet_run(body.get('run_id')), body,
+                                               reference_run=worksheet_run(body['reference_run_id']) if body.get('reference_run_id') else None))
             elif url.path == '/api/lap-comparison':
-                self.reply(compare_laps(DATA, load_run(body.get('selected_run_id')),
-                                        load_run(body.get('reference_run_id')), body))
+                self.reply(compare_laps(DATA, worksheet_run(body.get('selected_run_id')),
+                                        worksheet_run(body.get('reference_run_id')), body))
             elif url.path == '/api/track-imagery':
-                self.reply(get_track_imagery(DATA, load_run(body.get('run_id')), atomic_json,
+                self.reply(get_track_imagery(DATA, worksheet_run(body.get('run_id')), atomic_json,
                                             force=body.get('refresh') is True))
             elif url.path == '/api/comparison-segments':
                 with LOCK:

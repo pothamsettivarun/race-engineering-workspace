@@ -11,6 +11,8 @@ from analysis import TRACE_CHANNELS, corners
 from corner_map import key_for, map_for, profile_key
 from live_maps import get_map
 from recordings import open_recording
+from lap_quality import distance_view, crossing, gap_limit
+from trace_samples import extrema_indices
 
 
 def validate_corners(items):
@@ -80,7 +82,7 @@ def confirmed_corners(profile):
 
 def estimated_corners(run, lap, samples):
     # Reuse the established detection rules, but supply all original points.
-    traces = {'distance': (samples['LapDistPct'] * 100).tolist(),
+    traces = {'distance': (distance_view(samples['LapDistPct']) * 100).tolist(),
               'Speed': (samples['Speed'] * 3.6).tolist()}
     for name, factor in [('Brake', 100), ('SteeringWheelAngle', 180 / math.pi)]:
         if name in samples:
@@ -129,14 +131,19 @@ def read_lap(data, run, lap_id):
     a = log.read_samples(names, start, stop)
     finish = log.read_samples(['SessionTime', 'LapDistPct'], stop, stop + 1)
     t = a['SessionTime'].astype(float) - float(a['SessionTime'][0])
-    d = a['LapDistPct'].astype(float) * 100
+    d = distance_view(a['LapDistPct']) * 100
     duration = float(finish['SessionTime'][0]) - float(a['SessionTime'][0])
-    gap = max(.5, 3 / log.tick_rate)
+    gap = gap_limit(log.tick_rate)
+    edges = [k for k in ('SessionTime','LapDistPct','Lap','SessionNum','LapCompleted') if k in log.headers]
+    for index in (start, stop):
+        offset = max(0, index-1)
+        boundary = log.read_samples(edges, offset, min(log.count, index+2))
+        if not crossing(boundary, index-offset, log.tick_rate):
+            raise ValueError('Lap has a discontinuous start or finish crossing. Choose another lap.')
     if (len(t) < 2 or not np.isfinite(t).all() or not np.isfinite(d).all()
             or np.any(np.diff(t) < 0) or np.any(np.diff(t) > gap)
             or np.any(np.diff(d) < 0) or np.any(np.diff(d) > 50)
             or not 0 <= d[0] < 3 or not 97 < d[-1] < 100
-            or not 0 <= float(finish['LapDistPct'][0]) * 100 < 3
             or not 0 <= duration - t[-1] <= gap):
         raise ValueError('Lap distance/time is discontinuous or runs backwards; choose another lap.')
     # Importer lap timing starts at the first recorded sample, ending at the next lap sample.
@@ -207,7 +214,7 @@ def trajectory(lap):
 
 def display(lap):
     d = lap['raw_distance']
-    ids = np.unique(np.linspace(0, len(d) - 1, min(2400, len(d)), dtype=int))
+    ids = extrema_indices(d, [lap['samples'][k] for k in TRACE_CHANNELS if k in lap['samples']], 2400)
     traces = {'distance': [0., *d[ids].tolist(), 100.],
               'time': [0., *lap['raw_time'][ids].tolist(), lap['duration']]}
     for name in TRACE_CHANNELS:

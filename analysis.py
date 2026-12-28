@@ -2,6 +2,10 @@
 from __future__ import annotations
 import math
 import statistics
+from datetime import datetime, timezone
+from recordings import digest
+from lap_quality import RULES, assess, distance_view
+from trace_samples import extrema_indices
 import numpy as np
 from telemetry import IBT, finite, flatten_setup
 
@@ -47,8 +51,13 @@ def lap_metrics(ch, start, stop):
     return result
 
 
-def analyze(path):
+ANALYSIS_VERSION = '0.6.0'
+IMPORTER_VERSION = 'ibt-2'
+
+
+def analyze(path, *, recording_sha=None, legacy_attachment=False):
     log = IBT(path)
+    recording_sha = recording_sha or digest(path)
     ch = log.channels
     time, dist, lap = ch['SessionTime'], ch['LapDistPct'], ch['Lap']
     session = ch.get('SessionNum', np.zeros(len(time)))
@@ -61,39 +70,35 @@ def analyze(path):
     for start, stop in zip(bounds[:-1], bounds[1:]):
         if stop - start < 3:
             continue
-        reasons = []
-        p = dist[start:stop]
-        ended = stop < len(time) and lap[stop] == lap[start] + 1 and session[stop] == session[start]
-        started = 0 <= p[0] < .03 and (start == 0 or (
-            dist[start - 1] > .97 and lap[start] == lap[start - 1] + 1 and
-            session[start] == session[start - 1] and time[start] >= time[start - 1]))
-        complete = (started and ended and 0 <= dist[stop] < .03 and
-                    p[-1] > .97 and np.all(np.diff(p) >= -.002) and
-                    np.all(np.diff(p) <= .5) and time[stop] >= time[stop - 1])
-        duration = float(time[stop] - time[start]) if ended else float(time[stop - 1] - time[start])
-        if not complete:
-            reasons.append('Partial lap / outlap / discontinuity')
-        if duration < 15:
-            reasons.append('Too short for a representative lap')
-        if np.any(np.diff(time[start:stop]) > max(.5, 3 / log.tick_rate)):
-            reasons.append('Telemetry gap')
-        if 'OnPitRoad' in ch and np.any(ch['OnPitRoad'][start:stop] > 0):
-            reasons.append('Pit lane')
-        if 'PlayerTrackSurface' in ch and np.any(ch['PlayerTrackSurface'][start:stop] <= 0):
-            reasons.append('Off track / not in world')
-        if 'PlayerCarMyIncidentCount' in ch:
-            incidents = ch['PlayerCarMyIncidentCount'][max(0, start - 1): min(len(time), stop + 1)]
-            if np.any(np.diff(incidents) > 0):
-                reasons.append('Incident counter increased')
-        indexes = np.unique(np.linspace(start, stop - 1, min(1400, stop - start), dtype=int))
-        traces = {'distance': [finite(v * 100) for v in dist[indexes]],
+        quality = assess(ch, start, stop, log.tick_rate)
+        complete, ended, reasons, duration = (quality[k] for k in ('complete','ended','reasons','duration'))
+        p = distance_view(dist[start:stop])
+        if legacy_attachment:
+            # An unversioned summary must be matched with its original display
+            # and eligibility rules. Never substitute a new analysis on attach.
+            p = dist[start:stop]
+            started = 0 <= p[0] < .03 and (start == 0 or (
+                dist[start-1] > .97 and lap[start] == lap[start-1]+1 and
+                session[start] == session[start-1] and time[start] >= time[start-1]))
+            complete = (started and ended and 0 <= dist[stop] < .03 and p[-1] > .97
+                        and np.all(np.diff(p) >= -.002) and np.all(np.diff(p) <= .5)
+                        and time[stop] >= time[stop-1])
+            reasons = [r for r in reasons if r in ('Too short for a representative lap','Pit lane',
+                       'Off track / not in world','Incident counter increased')]
+            if not complete: reasons.append('Partial lap / outlap / discontinuity')
+            if np.any(np.diff(time[start:stop]) > max(.5, 3/log.tick_rate)): reasons.append('Telemetry gap')
+            local = np.unique(np.linspace(0, stop-start-1, min(1400,stop-start), dtype=int))
+        else:
+            local = extrema_indices(p, [ch[k][start:stop] for k in TRACE_CHANNELS if k in ch], 1400)
+        indexes = local + start
+        traces = {'distance': [finite(v * 100) for v in p[local]],
                   'time': [finite(v - time[start]) for v in time[indexes]]}
         for name in TRACE_CHANNELS:
             if name in ch:
                 factor = 3.6 if name == 'Speed' else 100 if name in ['Throttle', 'Brake'] else 180 / math.pi if name in ['SteeringWheelAngle', 'YawRate'] else 1000 if 'rideHeight' in name else 1
                 traces[name] = [finite(v * factor) for v in ch[name][indexes]]
         # Append the measured boundary for complete laps so time deltas reach the finish.
-        if ended:
+        if complete or (legacy_attachment and ended):
             traces['distance'].append(100.0)
             traces['time'].append(finite(duration))
             for name in TRACE_CHANNELS:
@@ -101,6 +106,8 @@ def analyze(path):
                     traces[name].append(traces[name][-1])
         laps.append({'id': len(laps), 'number': int(lap[start]), 'session': int(session[start]),
                      'sample_start': start, 'sample_stop': stop,
+                     'key': f'{recording_sha}:{start}:{stop}',
+                     'timing': quality['timing'], 'corrected_boundary': quality['corrected_boundary'],
                      'duration': round(duration, 4), 'complete': bool(complete), 'eligible': not reasons,
                      'reasons': reasons, 'metrics': lap_metrics(ch, start, stop) if ended else {}, 'traces': traces})
     condition_data = {}
@@ -115,6 +122,10 @@ def analyze(path):
                                    'time': [finite(v - time[0]) for v in time[indexes]],
                                    'values': [finite(v) for v in vals[indexes]]}
     result = {'metadata': log.metadata(), 'laps': laps, 'conditions': condition_data,
+              'analysis': {'version': ANALYSIS_VERSION, 'importer': IMPORTER_VERSION,
+                           'rules': RULES, 'recording_sha256': recording_sha,
+                           'analyzed_at': datetime.now(timezone.utc).isoformat(),
+                           'corner_revision': None},
               'notes': {'objective': 'endurance', 'vision': '', 'feedback': '', 'setup_label': '',
                         'setup_notes': '', 'changes': '', 'manual_conditions': '', 'excluded_laps': [],
                         'verdict': 'untested', 'verdict_notes': ''}}

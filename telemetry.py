@@ -12,7 +12,7 @@ import yaml
 
 TYPES = {0: 'S1', 1: '?', 2: '<i4', 3: '<u4', 4: '<f4', 5: '<f8'}
 CHANNELS = (
-    'SessionTime Lap LapDistPct LapCurrentLapTime SessionNum Speed Throttle Brake '
+    'SessionTime Lap LapDistPct LapCurrentLapTime LapLastLapTime LapCompleted SessionNum SessionFlags Speed Throttle Brake '
     'SteeringWheelAngle Gear RPM Yaw YawRate LatAccel LongAccel FuelLevel OnPitRoad '
     'PlayerTrackSurface PlayerCarMyIncidentCount TrackTemp TrackTempCrew AirTemp '
     'WindVel WindDir RelativeHumidity Precipitation TrackWetness '
@@ -76,6 +76,8 @@ class IBT:
         required = {'SessionTime', 'Lap', 'LapDistPct', 'Speed'}
         if not required.issubset(self.headers):
             raise TelemetryError('Required time, lap, distance, or speed channels are missing.')
+        if any(self.headers[name]['count'] != 1 or self.headers[name]['type'] == 0 for name in required):
+            raise TelemetryError('Required timing, distance and speed channels must be numeric scalars.')
         self.warnings = [] if self.session else ['Session YAML could not be decoded; setup metadata may be unavailable.']
         self.channels = {}
         if not load_channels:
@@ -84,7 +86,7 @@ class IBT:
         try:
             for name in CHANNELS:
                 v = self.headers.get(name)
-                if v and v['count'] == 1:
+                if v and v['count'] == 1 and v['type'] != 0:
                     self.channels[name] = np.ndarray((self.count,), dtype=TYPES[v['type']], buffer=mm,
                                                      offset=self.data_offset + v['offset'], strides=(self.row_size,)).astype(float)
         finally:

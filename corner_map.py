@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 from analysis import eligible
 from recordings import open_recording
+from lap_quality import distance_view
 
 ROOT = Path(__file__).resolve().parent
 
@@ -54,6 +55,7 @@ def outline(log, run):
         meters = np.hypot(np.diff(a['Lat'][ids])*111320,
             np.diff(a['Lon'][ids])*111320*math.cos(math.radians(float(np.median(a['Lat'][ids])))))
         if np.any(dt < 0) or np.any(dt > .5) or np.any(meters > dt*150+3):continue
+        a['LapDistPct'] = distance_view(a['LapDistPct'])
         if a['LapDistPct'][ids[0]] > .03 or a['LapDistPct'][ids[-1]] < .97:continue
         # Reduced map geometry is for UI only; evidence is always read from IBT.
         shown = ids[np.unique(np.linspace(0,len(ids)-1,min(600,len(ids)),dtype=int))]

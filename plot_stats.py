@@ -4,6 +4,8 @@ import numpy as np
 from analysis import CONDITIONS, TRACE_CHANNELS, eligible
 from corner_map import key_for
 from recordings import open_recording
+from lap_quality import distance_view, gap_limit
+from trace_samples import extrema_indices
 
 DISPLAY = {
     'Speed': (3.6, 'km/h'), 'Throttle': (100, '%'), 'Brake': (100, '%'),
@@ -21,6 +23,33 @@ def aggregate(values, *, categorical=False):
             'max': float(valid.max()) if len(valid) else None,
             'mean': float(valid.mean()) if len(valid) and not categorical else None,
             'valid_sample_count': int(len(valid)), 'invalid_sample_count': int(len(values) - len(valid))}
+
+
+def _trace(log, sample_start, axis, times, positions, values, bounds, pixels):
+    """Original points or a min/max envelope. Preserve order, invalid readings and gaps."""
+    x = axis[positions]*100
+    t = times[positions]
+    breaks = np.r_[False, (np.diff(t) > gap_limit(log.tick_rate)) | (np.diff(t) < 0)
+                   | (np.diff(x) < 0) | (np.diff(positions) != 1)]
+    # A break marker is paired with the last sample before it.
+    neighbors = breaks | np.r_[breaks[1:], False]
+    ids = extrema_indices(x, [values], 2*pixels+2, bounds=bounds, breaks=neighbors)
+    if len(ids) > 20000:
+        raise ValueError('Too many discontinuities to draw this range. Select a smaller interval.')
+
+    def point(i):
+        center = int(positions[i])
+        a, b = max(0,center-log.tick_rate), min(len(axis)-1,center+log.tick_rate)
+        return {'distance': float(x[i]), 'sample': sample_start+center,
+                'elapsed': float(t[i]-times[0]),
+                'range': [max(0.,float(axis[a]*100)), min(100.,float(axis[b]*100))]}
+
+    valid = np.flatnonzero(np.isfinite(values))
+    return {'kind': 'native' if len(ids) == len(x) else 'envelope', 'tick_rate': log.tick_rate,
+            'x': x[ids].tolist(), 'y': [float(v) if np.isfinite(v) else None for v in values[ids]],
+            'sample': (positions[ids]+sample_start).tolist(),
+            'breaks': np.flatnonzero(breaks[ids]).tolist(),
+            'min': point(valid[np.argmin(values[valid])]), 'max': point(valid[np.argmax(values[valid])])}
 
 
 def calculate(data, run, args, reference_run=None):
@@ -54,8 +83,12 @@ def calculate(data, run, args, reference_run=None):
         recording_error = None
     except (ValueError, OSError) as exc:
         log, recording_error = None, str(exc)
-    arrays = log.read_samples([name for name in dict.fromkeys(['LapDistPct', 'SessionTime', *channels])
-                               if name in log.headers and log.headers[name]['count'] == 1]) if log else {}
+    pixels = args.get('trace_pixels')
+    if pixels is not None and (type(pixels) is not int or not 40 <= pixels <= 4096
+                               or scope != 'laps' or len(ids) > 2):
+        raise ValueError('Trace display requires one or two laps and a width from 40 to 4096 pixels.')
+    names = [name for name in dict.fromkeys(['LapDistPct', 'SessionTime', *channels])
+             if log and name in log.headers and log.headers[name]['count'] == 1 and log.headers[name]['type'] != 0]
     rows = []
 
     def row(channel, lap=None):
@@ -75,6 +108,7 @@ def calculate(data, run, args, reference_run=None):
         result = row('LapTime')
         selected = eligible(run)
         durations = []
+        arrays = log.read_samples(['SessionTime']) if log else {}
         for lap in selected:
             if log:
                 start, stop = lap['sample_start'], lap['sample_stop']
@@ -88,6 +122,15 @@ def calculate(data, run, args, reference_run=None):
         return {'run_id': run['id'], 'scope': scope, 'rows': rows}
 
     for lap in ([laps[i] for i in dict.fromkeys(ids)] if scope == 'laps' else [None]):
+        if log:
+            start, stop = (lap['sample_start'], lap['sample_stop']) if lap else (0, log.count)
+            arrays = log.read_samples(names, start, stop)
+            times = arrays['SessionTime'].astype(np.float64)
+            if lap:
+                axis = distance_view(arrays['LapDistPct'])
+                base_positions = np.flatnonzero((axis*100 >= distance[0]) & (axis*100 <= distance[1]))
+            else:
+                base_positions = np.arange(stop-start)
         for channel in dict.fromkeys(channels):
             result = row(channel, lap)
             if not log:
@@ -96,11 +139,7 @@ def calculate(data, run, args, reference_run=None):
             if channel == 'LapTime' or (scope == 'session' and channel == 'TimeDelta'):
                 result['reason'] = 'Channel is not supported in this scope.'
                 continue
-            start, stop = (lap['sample_start'], lap['sample_stop']) if lap else (0, log.count)
-            positions = np.arange(start, stop)
-            if lap:
-                d = arrays['LapDistPct'][start:stop].astype(np.float64) * 100
-                positions = positions[(d >= distance[0]) & (d <= distance[1])]
+            positions = base_positions
             result['provenance'] = {'method': 'finite original samples; arithmetic mean',
                                     'original_samples': True, 'recording_sha256': run['recording']['sha256'],
                                     'sample_start': start, 'sample_stop': stop, 'synthetic_finish_samples': False}
@@ -116,21 +155,24 @@ def calculate(data, run, args, reference_run=None):
                 except (ValueError, OSError) as exc:
                     result['reason'] = str(exc)
                     continue
-                rd = ref_arrays['LapDistPct'].astype(np.float64)
+                rd = distance_view(ref_arrays['LapDistPct'])
                 rt = ref_arrays['SessionTime'].astype(np.float64) - float(ref_arrays['SessionTime'][0])
-                if len(rd) < 2 or np.any(np.diff(rd) < 0) or np.any(np.diff(rt) < 0):
-                    result['reason'] = 'Reference distance/time must be monotonic for interpolation.'
+                if (len(rd) < 2 or np.any(np.diff(rd) < 0) or np.any(np.diff(rt) < 0)
+                        or np.any(np.diff(axis) < 0) or np.any(np.diff(times) < 0)
+                        or np.any(np.diff(rt) > gap_limit(ref_log.tick_rate))
+                        or np.any(np.diff(times) > gap_limit(log.tick_rate))):
+                    result['reason'] = 'Selected and reference distance/time must be monotonic and continuous for interpolation.'
                     continue
                 rd, unique = np.unique(rd, return_index=True)
                 rt = rt[unique]
-                d = arrays['LapDistPct'][positions].astype(np.float64)
+                d = axis[positions]
                 in_range = (d >= rd[0]) & (d <= rd[-1])
                 positions, d = positions[in_range], d[in_range]
                 j = np.searchsorted(rd, d, side='left')
                 left = np.maximum(0, j - 1)
                 # Exact recorded reference points remain usable; do not bridge telemetry gaps.
                 gap = (rt[j] - rt[left] > max(.5, 3 / ref_log.tick_rate)) & (rd[j] != d)
-                values = arrays['SessionTime'][positions].astype(np.float64) - arrays['SessionTime'][start] - np.interp(d, rd, rt)
+                values = times[positions] - times[0] - np.interp(d, rd, rt)
                 values[gap] = np.nan
                 result['provenance'].update(method='selected original timestamps minus distance-aligned reference elapsed time',
                                             reference_lap_id=reference, reference_run_id=reference_run['id'],
@@ -145,4 +187,6 @@ def calculate(data, run, args, reference_run=None):
             result['available'] = result['valid_sample_count'] > 0
             if not result['available']:
                 result['reason'] = 'No finite original samples in this range.'
+            elif pixels is not None:
+                result['trace'] = _trace(log, start, axis, times, positions, values, distance, pixels)
     return {'run_id': run['id'], 'scope': scope, 'rows': rows}

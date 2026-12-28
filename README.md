@@ -104,6 +104,8 @@ Stop the server with Ctrl+C.
 2. **After the run** · Choose **Import telemetry** and open the completed `.ibt`. In **Stint**, exclude laps affected by traffic. Pick two laps in **Telemetry** or open **Lap comparison** for separate recordings of the same layout.
 3. **Before the next run** · Check fuel and **Conditions**, inspect the saved garage values in **Setup**, then use **Compare Stints** to review pace and consistency. Record driver feedback and a test objective in **Engineer**. The **Library** holds your reference material.
 
+**Chasing a brief spike?** Click a chart’s minimum or maximum to zoom to the original sample. Check the brake, steering and ride-height traces at that instant. For an older import, use [Run info → Preview new analysis](docs/GUIDE.md#review-a-saved-recording-with-the-current-lap-rules) to see how the current lap rules affect your times before saving a separate copy.
+
 ### What stays on your PC
 
 Back up `data/` to keep your recordings, race journals, notes and saved answers. Git ignores that folder. The Indianapolis example shares CSVs and screenshots. Import your own recordings for interactive analysis.

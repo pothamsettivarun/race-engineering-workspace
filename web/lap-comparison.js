@@ -17,7 +17,7 @@
   function refresh(){
     for(const side of sides){
       const select=$(`lc-run-${side}`), id=slots[side]?.run.id||'';
-      select.innerHTML='<option value="">Choose a recording</option>'+state.runs.map(run=>`<option value="${esc(run.id)}">${esc(run.filename||runLabel(run))} · ${esc(run.metadata.track)} · ${esc(run.metadata.car)}</option>`).join('');
+      select.innerHTML='<option value="">Choose a recording</option>'+state.runs.map(run=>`<option value="${esc(run.id)}">${esc(run.filename?run.filename+revisionLabel(run):runLabel(run))} · ${esc(run.metadata.track)} · ${esc(run.metadata.car)}</option>`).join('');
       if(id&&!state.runs.some(r=>r.id===id)){selectionVersion[side]++;slots[side]=null;requestVersion++;result=null;$('lc-results').hidden=true;renderSlot(side);status('A selected recording was removed. Choose another recording.');}
       select.value=slots[side]?.run.id||'';
     }
@@ -38,7 +38,7 @@
     if(!id){persist();status('Choose or import two recordings to compare their laps.');return;}
     status('Loading recording…');
     try{
-      const run=await api('/api/run?id='+encodeURIComponent(id));if(token!==selectionVersion[side])return;
+      const run=await runView(id);if(token!==selectionVersion[side])return;
       const valid=run.laps.filter(l=>l.complete), clean=valid.filter(l=>!flags(run,l).length).sort((a,b)=>a.duration-b.duration);
       const lap=valid.find(l=>l.id===lapId)||clean[0]||valid[0];
       slots[side]={run,lap:lap?.id??null};$(`lc-run-${side}`).value=id;renderSlot(side);persist();range=[0,100];selectedSegment=null;mapView=null;lineDistance=null;lineSpan=1.6;
@@ -77,14 +77,21 @@
     if(!lineFrame)lineFrame=requestAnimationFrame(()=>{lineFrame=0;renderLineDetail();});
   }
   function leave(){charts.forEach(c=>c.hide());sides.forEach(s=>$(`lc-cursor-${s}`)?.setAttribute('visibility','hidden'));$('lc-map').querySelectorAll('.hovered').forEach(el=>el.classList.remove('hovered'));}
-  function renderCharts(){
+  function renderCharts(focusPoint=null){
     charts=[];$('lc-charts').innerHTML='';if(!result)return;
     $('lc-range').textContent=range.map(x=>value(x,2)).join('–')+'%';$('lc-from').value=range[0];$('lc-to').value=range[1];
-    const requests={},statsPromises={};
-    for(const side of sides){const lap=result[side];if(!requests[lap.run_id])requests[lap.run_id]={run_id:lap.run_id,lap_ids:[],channels:['Speed','Throttle','Brake','SteeringWheelAngle'],distance_range:[...range]};if(!requests[lap.run_id].lap_ids.includes(lap.lap_id))requests[lap.run_id].lap_ids.push(lap.lap_id);}
+    const requests={},statsPromises={},trace_pixels=traceWidth($('lc-charts')),traceLabel=$('lc-trace-quality');
+    traceLabel.textContent='Loading samples…';
+    const onExtreme=point=>{
+      range=point.range.slice();
+      renderCharts(point);
+      cursor(point.distance);
+      $('lc-from').focus({preventScroll:true});
+    };
+    for(const side of sides){const lap=result[side];if(!requests[lap.run_id])requests[lap.run_id]={trace_pixels,run_id:lap.run_id,lap_ids:[],channels:['Speed','Throttle','Brake','SteeringWheelAngle'],distance_range:[...range]};if(!requests[lap.run_id].lap_ids.includes(lap.lap_id))requests[lap.run_id].lap_ids.push(lap.lap_id);}
     for(const [run,body] of Object.entries(requests))statsPromises[run]=requestPlotStats(body,sides.map(s=>result[s]).find(l=>l.run_id===run).sha256);
-    const deltaStats=requestPlotStats({run_id:result.selected.run_id,lap_ids:[result.selected.lap_id],channels:['TimeDelta'],distance_range:[...range],reference_run_id:result.reference.run_id,reference_lap_id:result.reference.lap_id},`${result.selected.sha256}:${result.reference.sha256}`);
-    const add=(title,unit,series,opts={})=>{const host=document.createElement('div');$('lc-charts').append(host);makeChart(host,title,unit,series,{range,linked:true,linkGroup:charts,statsPromises,onCursor:cursor,onLeave:leave,...opts});};
+    const deltaStats=requestPlotStats({trace_pixels,run_id:result.selected.run_id,lap_ids:[result.selected.lap_id],channels:['TimeDelta'],distance_range:[...range],reference_run_id:result.reference.run_id,reference_lap_id:result.reference.lap_id},`${result.selected.sha256}:${result.reference.sha256}`);
+    const add=(title,unit,series,opts={})=>{const host=document.createElement('div');$('lc-charts').append(host);makeChart(host,title,unit,series,{range,linked:true,linkGroup:charts,statsPromises,traceLabel,focusPoint,onExtreme,onCursor:cursor,onLeave:leave,...opts});};
     for(const [channel,title,unit,color] of [['Speed','Speed','km/h',colors.selected],['Throttle','Throttle','%',colors.throttle],['Brake','Brake','%',colors.brake],['SteeringWheelAngle','Steering wheel','degrees',colors.additional]]){
       const traces=sides.filter(s=>result[s].traces[channel]).map(side=>({x:result[side].traces.distance,y:result[side].traces[channel],label:side==='selected'?`Lap ${result[side].number}`:`Ref ${result[side].number}`,color:side==='selected'?color:colors.reference,isReference:side==='reference',statChannel:channel,statLap:result[side].lap_id,statsRunId:result[side].run_id,statsRecording:result[side].sha256}));
       add(title,unit,traces,['Brake','Throttle'].includes(channel)?{fixedY:[0,100]}:channel==='SteeringWheelAngle'?{zeroLine:true}:{});

@@ -7,6 +7,7 @@ import threading
 import time
 import numpy as np
 from analysis import eligible, summary, corners
+from lap_quality import distance_view
 from recordings import open_recording
 from corner_map import map_for, mapped_corners, references
 
@@ -44,7 +45,8 @@ def events(mask,t,dist,offset,values):
 def measure(log,lap,zone):
     names=['SessionTime','LapDistPct','Speed']+[n for n in ['Brake','Throttle','SteeringWheelAngle','YawRate','LatAccel','LongAccel','FuelLevel'] if n in log.headers]
     data=log.read_samples(names,lap['sample_start'],lap['sample_stop'])
-    ids=np.flatnonzero((data['LapDistPct']*100>=zone['start']) & (data['LapDistPct']*100<=zone['end']))
+    axis=distance_view(data['LapDistPct'])*100
+    ids=np.flatnonzero((axis>=zone['start']) & (axis<=zone['end']))
     if len(ids)<2:return None
     first,last=int(ids[0]),int(ids[-1])+1
     a={k:v[first:last] for k,v in data.items()};t=a['SessionTime'];d=a['LapDistPct'];offset=lap['sample_start']+first
@@ -260,11 +262,11 @@ class Investigation:
             if corner:
                 zone=next((z for z in mapped_corners(self.maps[rid]) if z['label']==corner),None)
                 if not zone:raise ValueError('Corner has no validated mapping for this configuration.')
-                bounds=[zone['start'],zone['end']];corner_range=bounds.copy();axis=a['LapDistPct']*100
+                bounds=[zone['start'],zone['end']];corner_range=bounds.copy();axis=distance_view(a['LapDistPct'])*100
             elif args.get('time_range'):
                 bounds=args['time_range'];axis=a['SessionTime'] # absolute recorded session seconds
             else:
-                bounds=args.get('distance_range',[0,100]);axis=a['LapDistPct']*100
+                bounds=args.get('distance_range',[0,100]);axis=distance_view(a['LapDistPct'])*100
             if not isinstance(bounds,list) or len(bounds)!=2 or any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in bounds) or bounds[0]>=bounds[1]:raise ValueError('Range needs two increasing finite numbers.')
             if not args.get('time_range') and not 0<=bounds[0]<bounds[1]<=100:raise ValueError('Distance range must be within 0–100%.')
             ids=np.flatnonzero((axis>=bounds[0])&(axis<=bounds[1]))
@@ -291,7 +293,9 @@ class Investigation:
         end=start+len(result['rows'])
         if end==start:raise ValueError('A sample exceeds the page budget; choose fewer channels.')
         result['sample_start']=start;result['sample_stop']=end;result['requested_sample_stop']=stop
-        result['distance_range']=[float(data['LapDistPct'][0]*100),float(data['LapDistPct'][len(result['rows'])-1]*100)]
+        # Links use the display axis. Numerical rows keep the exact SDK value.
+        page_axis = distance_view(data['LapDistPct'][:len(result['rows'])])*100
+        result['distance_range'] = [float(page_axis[0]), float(page_axis[-1])]
         result['time_range']=[float(data['SessionTime'][0]),float(data['SessionTime'][len(result['rows'])-1])]
         result['complete']=end==stop
         if end<stop:result['next_cursor']=self._cursor({'kind':'samples','run_id':rid,'start':end,'stop':stop,'channels':names,'lap_id':lap_id,'corner':corner,'corner_range':corner_range})

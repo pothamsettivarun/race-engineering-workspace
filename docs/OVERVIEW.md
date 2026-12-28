@@ -1017,6 +1017,14 @@ Stint preserves a recoverable copy of the session and its associated saved data 
 
 Original telemetry remains preserved, including recordings shared by multiple imports.
 
+### 8.7 Reviewing an earlier import
+
+Open **Run info** to see the analysis version, importer, lap rules, sampling rate, recording checksum and the corner profile revision used at import, when available. Unversioned runs keep their saved results. Attaching a recording to an older run checks the original import rules.
+
+**Preview new analysis** reads the retained IBT and lists timing-line corrections, changes in eligible laps, the best and median times, and the status of manual exclusions. Nothing is saved during preview. If the source run or corner profile changes before you save, preview it again.
+
+**Save as new analysis** creates an independent run that shares the same original recording. It copies setup notes, test objectives and feedback. Exclusions transfer only when the recording checksum and exact start and stop sample indices match. You must review exclusions that cannot be matched. The original keeps its verdict, history and answers. The new copy starts untested. Use **Run info** to return to the previous analysis while it is still in the session list.
+
 [Back to contents](#stint-application-overview)
 
 ---
@@ -1097,9 +1105,17 @@ They are calculated independently for the displayed laps or channels using the r
 - Display units
 - Lap eligibility
 
-The normal telemetry charts use up to approximately 1,400 display samples per lap to maintain responsiveness. Fast suspension events can be missing from the line even when the original-sample extrema in the header capture them.
+Telemetry and Lap comparison read the selected distance range from the retained IBT. Check the rate and display mode above the plots.
 
-Measurements and statistics retain access to the original sampling resolution.
+| Mode | What the line represents |
+| --- | --- |
+| Min/max | The low and high original samples in each horizontal interval, in acquisition order. Short peaks remain visible. |
+| Native | Every recorded sample in the selected range. Time delta still interpolates the reference by distance. |
+| Summary only | A saved preview. Attach the matching recording to inspect the originals. |
+
+Select **▼** or **▲** to zoom to roughly one second either side of that reading. The linked cursor shows the original sample index, so you can compare a suspension dip with brake application at the same instant. Missing readings and discontinuities break the recorded line. Choose **Full lap** to return to the whole lap.
+
+The mean, minimum and maximum use all finite samples in the requested range. At full-lap zoom the cursor follows a displayed point. Zoom to Native for readings between displayed points.
 
 ### 9.5 Time-delta analysis
 
@@ -1446,12 +1462,16 @@ Changing eligibility updates the run summary, findings, and applicable compariso
 - Backward clock movement
 - Session changes
 - Lap-counter resets
+- Caution, yellow or red flags when recorded
+- Disagreement between the recorded crossing interval and a simulator lap result
 
 Flagged laps cannot be manually promoted into the clean-lap population.
 
 #### Timing-line edge cases
 
-A tiny negative lap-distance value at the line can exclude a timed lap and its neighbor. Check the lap counter, wrap, session time and the delayed simulator lap result before drawing setup conclusions. Never discard pit, incident or discontinuity evidence just to recover a time.
+At the timing line, a single negative `LapDistPct` sample as small as −0.00005 of a lap can represent a real crossing. Stint checks the lap increment, any recorded completed-lap counter, the end of the previous lap, the next sample, the session and time continuity. Each affected lap must also match its own simulator time. The result may arrive up to five seconds after the line. The tolerance is the larger of 0.12 seconds and two sample intervals.
+
+Only the derived distance axis is set to zero at that crossing. The IBT, original sample indices and numerical evidence rows keep the recorded value. **Stint** marks corrected boundaries. A correction leaves other flags and manual exclusions in place. Gaps longer than the larger of 0.5 seconds and three sample intervals break continuity, including at the finish.
 
 [Back to contents](#stint-application-overview)
 
@@ -2265,6 +2285,9 @@ The application has no separate frontend build requirement or mandatory cloud-ho
 | [server.py](../server.py) | Application server, API, storage, AI orchestration |
 | [telemetry.py](../telemetry.py) | Native IBT parsing |
 | [analysis.py](../analysis.py) | Lap analysis, findings, setup comparisons |
+| [lap_quality.py](../lap_quality.py) | Lap crossings, continuity and timing evidence |
+| [analysis_history.py](../analysis_history.py) | Version review and independent copies of earlier imports |
+| [plot_stats.py](../plot_stats.py) and [trace_samples.py](../trace_samples.py) | Native range measurements and peak-preserving charts |
 | [live.py](../live.py) | Simulator collection and race history |
 | [live_fuel.py](../live_fuel.py) | Fuel calculations |
 | [live_plan.py](../live_plan.py) | Committed stop lifecycle and planned request identity |

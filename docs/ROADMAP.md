@@ -9,8 +9,8 @@ The release goal is to make a race call or setup conclusion traceable to its evi
 | Priority | Milestone | Status | Exit criteria |
 | --- | --- | --- | --- |
 | 1 | [Live race decisions](OVERVIEW.md#section-4) | Implemented, simulator checks pending | Fixed stop targets, reviewed missed stops, bounded fuel windows, field timing, driver identity, replay isolation, usable history and validated pit drafts |
-| 2 | [Recording integrity](OVERVIEW.md#section-8) | Next | Verify near-zero timing-line crossings, version analyses, preserve historical decisions and recover transient telemetry events |
-| 3 | [Spectator fuel](OVERVIEW.md#section-7) | Planned | Separate manual and HUD sources, detect suspect captures, reset after changes of car or stint, verify freshness |
+| 2 | [Recording integrity](OVERVIEW.md#section-8) | Implemented | Verify near-zero timing-line crossings, version analyses, preserve historical decisions and recover transient telemetry events |
+| 3 | [Spectator fuel](OVERVIEW.md#section-7) | Next | Separate manual and HUD sources, detect suspect captures, reset after changes of car or stint, verify freshness |
 | 4 | [Engineering evidence](OVERVIEW.md#section-15) | Planned | Compare compatible evidence, bound AI context and tool scope, protect edits and avoid stale results |
 | 5 | Release checks | Planned | Repeat software checks, validate saved examples, document upgrade and recovery, record the outstanding simulator tests |
 
@@ -32,6 +32,18 @@ python tests/validate_remote_endurance.py
 - The [race decision tests](../tests/test_race_decisions.py) exercise closure of the fuel window, interrupted stops, service readback, driver linkage, delayed timing and a plan revised between submission and dispatch.
 - The [browser test](../tests/browser_decisions.py) checks a stale draft, an explicit manual change, stop review and 2,003 journal entries. It issues no simulator command.
 - The [stream test](../tests/test_live_stream.py) reconstructs the original state, including dropped updates, a reorder, a session change and replay. With 64 cars and 20 stored laps each, 30 synthetic frames measured about 5.15 MB in full versus 0.59 MB in compact mode. These are serialized event bytes before network overhead.
+
+### Recording checks
+
+The [recording tests](../tests/test_recording_quality.py) build temporary IBTs with delayed timing, repeated timestamps, tiny timing-line undershoots, discontinuities, flag changes and a one-tick suspension event. They also verify that a preview leaves the original file unchanged and that manual exclusions follow exact sample spans. The [browser check](../tests/browser_recordings.py) opens an older import, reviews a copy, follows a transient event in both worksheets and returns to the previous analysis.
+
+```sh
+python tests/browser_recordings.py
+python tests/browser_lap_comparison.py
+python tests/browser_evidence.py
+```
+
+An offline cross-check on 18 local recordings reopened all 293 eligible laps against their original timestamps, including three confirmed timing-line corrections. All 3,516 tested channel ranges preserved their extrema in the saved previews. All 879 tested chart ranges at 320 pixels retained both extrema. These recordings are private and are separate from the public synthetic fixtures.
 
 ## Simulator acceptance
 
