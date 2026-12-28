@@ -46,7 +46,7 @@ For the [Indianapolis 8 Hour](examples/indy-8-hour/README.md), I tested a baseli
 
 **Did the setup help?** The track was cooler on v5 and the fuel loads differed. For a [closer match](docs/media/indy-matched.png), I compared lap 7 from the baseline and v1 runs. The track was 43.89 °C on both laps, and starting fuel differed by less than 0.012 L. The v1 lap was **0.533 s faster**. Two settings changed together, so it would take another test to isolate either one.
 
-[**Compare Stints**](docs/GUIDE.md#review-a-setup-experiment) puts both runs’ pace, variation, fuel and track temperature side by side. Open the lap list to see which laps counted. Save your decision with the setup differences and the exact selection you reviewed. Stint flags it if the evidence changes.
+[**Compare Stints**](docs/GUIDE.md#review-a-setup-experiment) puts both runs’ pace, variation, fuel and track temperature side by side. Expand **Matched laps** to see one-to-one pairs with similar fuel, track temperature and wetness. Check how far the median moves when you drop one pair. [Build a local report](docs/GUIDE.md#reproduce-comparisons-from-original-recordings) to trace the evidence back to the original recordings. Save your decision with the setup differences and the exact selection you reviewed. Stint flags it if the evidence changes.
 
 ### Try the Indy data
 

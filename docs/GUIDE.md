@@ -329,10 +329,24 @@ fallback, retry, and local image endpoints without external downloads.
 1. Open the **test run**. Save the brief in **Engineer** and tire, traffic or weather notes in **Conditions**. Each button saves only its own fields. In **Stint**, check the lap list for flags or exclusions on both runs.
 2. In **Compare Stints**, choose the **baseline**. The car, track ID and layout must match. To study driving lines across cars, use **Lap comparison** on the same circuit layout.
 3. Read the median change as tested minus baseline. A negative value means the test run was faster. Check how many laps counted, their spread, fuel, track temperature and setup changes. Open **Inspect included laps** for individual times and omissions. A star marks a corrected crossing.
-4. Record your decision and reasoning. **Keep the change** and **Revert the change** require two separate, identified recordings with eligible laps. Two imports of one recording can illustrate the effect of an exclusion. Choose **Inconclusive** if a repeat is needed.
-5. Use **Saved lap selection** or **Setup and warnings at save** to check an earlier decision. If the evidence changes, inspect the new selection before choosing **Use decision with reviewed laps**. Saving again archives the previous decision.
+4. In **Matched laps**, check the number of pairs and how the median changes if you remove one pair at a time. Expand the list for each baseline → current lap, both lap times, starting fuel, track temperature, wetness category and unmatched laps. A reversal means even one pair can change which run appears quicker. If there is no overlap, treat the comparison as inconclusive.
+5. Record your decision and reasoning. **Keep the change** and **Revert the change** require two separate, identified recordings with eligible laps. Two imports of one recording can illustrate the effect of an exclusion. Choose **Inconclusive** if a repeat is needed.
+6. Use **Saved lap selection** or **Setup and warnings at save** to check an earlier decision. If the evidence changes, inspect the new selection before choosing **Use decision with reviewed laps**. Saving again archives the previous decision.
 
 An unsaved brief, map, condition note, verdict or question stays in this browser tab when you switch sessions. Save before closing the tab. If a second window saved different values, open **Compare Stints → Reload saved run**, return to the edited fields, and choose **Keep my draft** or **Use saved value**. A changed map has a similar choice in **Edit map**. Lap comparison keeps separate layout drafts under **Edit segments → Restore draft**.
+
+### Reproduce comparisons from original recordings
+
+From the project folder in PowerShell, create a private report folder and run the offline inventory.
+
+```powershell
+New-Item -ItemType Directory -Force output | Out-Null
+python calibration.py --retained --track-id 448 --output output/indy.json --markdown output/indy.md
+```
+
+Use different output names on each run. Replace `--retained` with paths to finished IBTs to select specific recordings. Omit `--track-id` to include every layout and use `--car-id` to limit the car. The tool reads original bytes and reapplies automatic eligibility. It leaves imports untouched. **Compare Stints** also honors worksheet exclusions, so its sample can be smaller.
+
+Read the Markdown table for overlap and sensitivity. Inspect the JSON for exact checksums, source sample ranges (stop exclusive), signal units, setup fields, omitted laps, session metadata, and brake bias, ABS and traction control events at native sample positions. Unknown session groups cannot establish independence. Treat both reports as private. The repository ignores `output/`.
 
 ## AI and your engineering library
 

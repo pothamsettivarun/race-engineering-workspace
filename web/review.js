@@ -309,6 +309,41 @@ const Review=(()=>{
     }).join('')}</tbody></table></div>
       <p class="quiet">¹ Medians across eligible laps with a recorded value.</p>${selectionTable(ctx,'Inspect included laps')}`;
   }
+  function matchedLaps(report){
+    const {baseline,current,pairs,rules,unmatched,leave_one_out_s:span}=report;
+    const laps=run=>new Map(run.laps.map(l=>[l.id,l]));
+    const byId={baseline:laps(baseline),current:laps(current)};
+    const label=l=>`S${esc(l.session)} L${esc(l.number)}`;
+    const pairRows=pairs.map(pair=>{
+      const b=byId.baseline.get(pair.baseline),a=byId.current.get(pair.current);
+      const values=(key,digits)=>`${number(b[key],digits)} → ${number(a[key],digits)}`;
+      return `<tr><td>${label(b)} → ${label(a)}</td><td>${delta(pair.delta_s)}</td>
+        <td data-title="Start (L)">${values('fuel_start_l',2)}</td><td data-title="Track (°C)">${values('TrackTemp',1)}</td>
+        <td data-title="Wetness">${esc(a.TrackWetness)}</td>
+        <td data-title="Lap times">${lapTime(b.duration)} → ${lapTime(a.duration)}</td></tr>`;
+    }).join('');
+    const reasons=new Map();
+    for(const item of unmatched){
+      const key=(item.side==='current'?'Current':'Baseline')+' · '+esc(item.reason);
+      if(!reasons.has(key))reasons.set(key,[]);
+      reasons.get(key).push(label(byId[item.side].get(item.id)));
+    }
+    const flip=span&&span[0]<0&&span[1]>0;
+    return `<section class="matched-review" aria-label="Matched laps"><h3>Matched laps</h3>
+      ${pairs.length?`<p><strong>${delta(report.median_s)}</strong> median paired change · ${report.faster} of ${pairs.length} quicker
+      ${report.mad_s==null?' · Single pair':` · Median absolute deviation ${number(report.mad_s,3)} s`}</p>
+      ${span?`<p>Drop one pair at a time · ${span[0]===span[1]?'unchanged at '+delta(span[0]):delta(span[0])+' to '+delta(span[1])}
+      ${flip?'<b> · The advantage can change sides.</b>':''}</p>`:''}`:`<p>Inconclusive. ${esc(report.reason)}</p>`}
+      <p class="quiet">Each lap pairs once. Start fuel within ${rules.fuel_l} L, median track temperature within ${rules.track_c} °C and the same known median wetness.
+      Tire age, traffic and driver inputs can still explain time differences.</p>
+      ${pairs.length||unmatched.length?`<details><summary>Inspect ${pairs.length} matched ${pairs.length===1?'pair':'pairs'} · ${unmatched.length} unmatched ${unmatched.length===1?'lap':'laps'}</summary>
+        <p>Baseline → current · ${esc(baseline.setup_label)} → ${esc(current.setup_label)}</p>
+        ${pairs.length?`<div class="table-wrap"><table><thead><tr><th>Session / lap</th><th>Change</th>
+          <th>Start (L)</th><th>Track (°C)</th><th>Wetness</th><th>Lap times</th></tr></thead><tbody>${pairRows}</tbody></table></div>`:''}
+        ${[...reasons].map(([reason,items])=>`<p><b>${reason}</b> · ${items.join(', ')}</p>`).join('')}
+        <p class="quiet">Selection maximizes overlap, then minimizes fuel and temperature gaps relative to their limits. Lap time plays no part in matching. See “Inspect included laps” for sample ranges and exclusions.</p>
+      </details>`:''}</section>`;
+  }
   async function updateComparison(){
     const current=state.run;
     if(!current)return;
@@ -336,12 +371,13 @@ const Review=(()=>{
       host.innerHTML=`<div class="compare-pace"><div class="comparison-result">
           <span class="quiet">${esc(c.evidence.current.filename)} minus ${esc(c.evidence.baseline.filename)}</span>
           <strong class="delta">${delta(c.median_delta)}</strong>
-          <p>Median change · negative is faster<br>Best-lap change ${delta(c.best_delta)}</p>
+          <p>All eligible laps · negative is faster<br>Best-lap change ${delta(c.best_delta)}</p>
           <p><strong>${esc(c.verdict)}</strong></p>
         </div><div>${summaryTable(c.evidence)}</div></div>
+        ${matchedLaps(c.matched)}
         <h3>Comparison constraints</h3><ul class="warning-list">${c.warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
         <h3>Recorded setup differences</h3><p class="quiet">Garage readings and calculated values are separated from candidate adjustable settings.</p>
-        ${renderChanges(c.setup_changes)}
+        ${renderChanges(c.matched.changes.map(c=>({...c,before:c.baseline,after:c.current})))}
         ${c.median_delta==null?'':`<h3>Cross-run traces</h3><p class="quiet">Best eligible laps from each run. Confirm similar fuel and tire state before interpreting.</p>
         <div id="review-trace-label"></div><div id="cross-run-chart"></div>`}`;
       if(c.median_delta!=null){

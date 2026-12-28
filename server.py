@@ -21,6 +21,7 @@ from pathlib import Path
 from urllib import error, parse, request
 
 from analysis import analyze, compare, corners, eligible, findings, summary
+from setup_evidence import matched_report
 from analysis_history import analysis_status, prepare_revision, record_exclusions, revision_token, set_revision
 from experiment import bind_verdict, comparison_revision, notes_revision, verdict_state
 from codex_bridge import CodexBridge
@@ -684,7 +685,12 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == '/api/files':
                 self.reply(local_files())
             elif url.path == '/api/compare':
-                self.reply(compare(worksheet_run(query.get('current', [''])[0]), worksheet_run(query.get('baseline', [''])[0])))
+                current = worksheet_run(query.get('current', [''])[0])
+                baseline = worksheet_run(query.get('baseline', [''])[0])
+                comparison = compare(current, baseline)
+                if comparison['compatible']:
+                    comparison['matched'] = matched_report(current, baseline)
+                self.reply(comparison)
             elif url.path == '/api/track-imagery/image':
                 content = imagery_file(DATA, query.get('key', [''])[0]).read_bytes()
                 self.send_response(200)

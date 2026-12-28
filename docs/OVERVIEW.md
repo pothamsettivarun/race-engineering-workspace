@@ -1635,6 +1635,20 @@ Two imports of one recording can show how exclusions or analysis rules affect th
 
 The displayed sign convention is current minus baseline. A negative median means the test run was faster. The table includes the median starting fuel and track temperature from eligible laps with recorded values. **Inspect included laps** shows the lap times, manual exclusions, flags, condition notes and timing-line corrections on each side. Hover over a lap for its session, lap ID and original sample range when available.
 
+#### Matched laps
+
+The second comparison uses unique lap pairs. It requires distinct recording checksums, a shared known simulator build and matching analysis, importer and eligibility versions. The worksheet removes flagged and manually excluded laps, then checks three recorded conditions.
+
+- Starting fuel differs by at most 1 L.
+- Median track temperature differs by at most 2 °C.
+- Both median wetness readings have the same integer category from 1 to 7. A median can hide changes within a lap.
+
+Stint first finds the largest possible set of pairs. Among those sets it minimizes the sum of absolute fuel and temperature gaps divided by their respective tolerances, rounded to millionths per pair. Lap times play no role. Each lap is used at most once per comparison. A lap can therefore miss out even if it has a possible partner. Missing measurements, insufficient overlap and workloads beyond the matching limits have explicit explanations.
+
+The headline above this section compares whole-run medians. **Matched laps** reports the median of the individual paired deltas, the number quicker and, from two pairs onward, the median absolute deviation and range of medians obtained by omitting one pair at a time. This range describes sensitivity to individual pairs. It cannot quantify uncertainty across independent sessions. A single pair has no spread estimate.
+
+Tire history, rubber, air, wind, traffic, cockpit changes and driver adaptation remain uncontrolled. Cross-run traces still use the best eligible laps. Saved decisions retain the existing whole-run evidence. Pairing is recalculated when comparing. The [offline inventory](GUIDE.md#reproduce-comparisons-from-original-recordings) can preserve a separate automatic comparison of original files.
+
 ### 15.2 Automated condition checks
 
 The comparison looks for factors that could compromise the validity of an experiment.

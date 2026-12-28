@@ -1,0 +1,94 @@
+"""Readable companion to the local development inventory."""
+from html import escape
+
+
+def safe(value):
+    text = ' '.join(str(value).split())
+    for char in r'\|`*_[]()#!~':
+        text = text.replace(char, '\\' + char)
+    return escape(text)
+
+
+def seconds(value):
+    return '—' if value is None else f'{value:+.4f}'
+
+
+def lap_label(lap):
+    return f"S{lap['session']} L{lap['number']} (#{lap['id']})"
+
+
+def markdown(report):
+    records = {r['recording_sha256']: r for r in report['records']}
+    names = {key: f"R{i} {safe(r['setup_label'])}" for i, (key, r) in enumerate(records.items(), 1)}
+    laps = {key: {l['id']: l for l in r['laps']} for key, r in records.items()}
+    lines = ['# Stint · Setup comparisons', '',
+             f"Development only · {len(records)} recordings · {sum(map(len, laps.values()))} eligible laps · "
+             f"{report['duplicate_inputs']} duplicate inputs ignored.", '',
+             'Original recordings in UTC order. Worksheet exclusions are separate. '
+             'Session groups identify shared events. Unknown groups cannot establish independence.', '',
+             '| Run | Recorded UTC | Build | Candidate signature | Session group | Eligible | Omitted |',
+             '| --- | --- | --- | --- | --- | ---: | ---: |']
+    for key, r in records.items():
+        signature = r['setup']['candidate_sha256'] or 'unavailable'
+        lines.append(f"| {names[key]} | {r['recorded_at'][:19]} | {safe(r['build'])} | "
+                     f"{signature[:12]} | {(r['session_group'] or 'unknown')[:12]} | "
+                     f"{len(r['laps'])} | {len(r['omitted'])} |")
+
+    lines.extend(['', '## Overlap', '',
+                  'Only recordings with the same car, track, layout and build are listed. '
+                  'Negative seconds mean the later run was quicker. MAD is the median absolute deviation '
+                  'of paired time differences. The range drops one pair at a time. '
+                  'Tire age, traffic, wind, rubber, cockpit settings and driver adaptation remain uncontrolled. '
+                  'No comparison establishes a setup effect.', ''])
+    if report['comparisons']:
+        rules = report['comparisons'][0]['rules']
+        lines.extend([f"Pair each lap once per comparison within {rules['fuel_l']:g} L of starting fuel "
+                      f"and {rules['track_c']:g} °C of median track temperature, with the same known "
+                      "median wetness category. Maximize pair count, then minimize the total gap "
+                      "relative to those limits. Pace does not enter selection.", '',
+                      '| Baseline → current | Pairs | Quicker | Median (s) | MAD (s) | Drop one (s) | Session |',
+                      '| --- | ---: | ---: | ---: | ---: | --- | --- |'])
+    else:
+        lines.append('No recordings share all four identifiers.')
+    details = []
+    for c in report['comparisons']:
+        b, a = c['baseline'], c['current']
+        title = f'{names[b]} → {names[a]}'
+        span = ' to '.join(map(seconds, c['leave_one_out_s'] or [])) or '—'
+        mad = '—' if c['mad_s'] is None else f"{c['mad_s']:.4f}"
+        lines.append(f"| {title} | {len(c['pairs'])} | {c['faster']} | {seconds(c['median_s'])} | "
+                     f"{mad} | {span} | {c['session_relation']} |")
+        details.extend(['', f'### {title}', ''])
+        if c['reason']:
+            details.append('Inconclusive. ' + safe(c['reason']))
+        for change in c['changes']:
+            if change['group'] != 'readouts':
+                details.append(f"- {change['group']} · {safe(change['setting'])} · "
+                               f"{safe(change['baseline'])} → {safe(change['current'])}")
+        if c['pairs']:
+            details.extend(['', '| Baseline | Current | Start L | Track °C | Wetness | Times (s) | Δ (s) |',
+                            '| --- | --- | --- | --- | ---: | --- | ---: |'])
+            for pair in c['pairs']:
+                x, y = laps[b][pair['baseline']], laps[a][pair['current']]
+                details.append(f"| {lap_label(x)} | {lap_label(y)} | "
+                               f"{x['fuel_start_l']:.2f} → {y['fuel_start_l']:.2f} | "
+                               f"{x['TrackTemp']:.2f} → {y['TrackTemp']:.2f} | {x['TrackWetness']:g} | "
+                               f"{x['duration']:.4f} → {y['duration']:.4f} | {seconds(pair['delta_s'])} |")
+        groups = {}
+        for row in c['unmatched']:
+            key = c[row['side']]
+            groups.setdefault((key, row['reason']), []).append(lap_label(laps[key][row['id']]))
+        details.append('')
+        for (key, reason), labels in groups.items():
+            details.append(f"- {names[key]} · {reason} · {', '.join(labels)}")
+    lines.extend(details)
+    lines.extend(['', '## Source exclusions', '',
+                  'The companion JSON includes sample ranges, control events, readouts and full checksums.'])
+    for key, r in records.items():
+        lines.extend(['', f'### {names[key]}', '', f'`{key}`', ''])
+        for lap in r['omitted']:
+            reasons = (['Manual exclusion'] if lap['manual'] else []) + lap['reasons']
+            lines.append(f"- {lap_label(lap)} · {safe(', '.join(reasons) or 'Ineligible')}")
+        if not r['omitted']:
+            lines.append('No excluded laps.')
+    return '\n'.join(lines) + '\n'

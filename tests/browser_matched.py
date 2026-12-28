@@ -1,0 +1,81 @@
+"""Inspect paired evidence at workstation and phone widths using temporary IBTs."""
+from pathlib import Path
+import sys
+import tempfile
+import threading
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from playwright.sync_api import sync_playwright
+
+import server
+from test_lap_comparison import recording
+from test_workspace import make_log
+
+
+def check(browser, url, baseline, current, hot):
+    page = browser.new_page(viewport={'width': 1440, 'height': 900})
+    page.set_default_timeout(10000)
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(url)
+    page.wait_for_selector('#workspace:visible')
+    page.locator(f'.run-button[data-run="{current}"]').click()
+    page.wait_for_function('id => state.run?.id===id', arg=current)
+    page.click('[data-tab=compare]')
+    page.select_option('#baseline-select', baseline)
+    panel = page.locator('.matched-review')
+    panel.locator('summary').click()
+    assert panel.locator('tbody tr').count() == 2
+    assert '2 of 2 quicker' in panel.inner_text(), panel.inner_text()
+    assert 'Starting fuel outside limit' in panel.inner_text()
+    assert panel.locator('img').count() == 0
+    for width, height in ((1440, 900), (390, 844)):
+        page.set_viewport_size({'width': width, 'height': height})
+        panel.evaluate("el => el.scrollIntoView({block:'center'})")
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        assert panel.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        assert panel.locator('.table-wrap').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        page.screenshot(path=f'test-results/matched-{width}.png')
+    page.select_option('#baseline-select', hot)
+    page.get_by_text('Inconclusive. No eligible laps', exact=False).wait_for()
+    panel.locator('summary').click()
+    assert 'Track temperature outside limit' in panel.inner_text()
+    assert not panel.locator('tbody tr').count()
+    assert not errors, errors
+
+
+def main():
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        server.DATA = root / 'data'
+        class OfflineConnection:
+            def status(self, force=False):
+                return dict(available=False, connected=False, login_pending=False)
+
+        server.CODEX = OfflineConnection()
+        server.API_KEY = ''
+        server.AI_PROVIDER = 'api'
+        recording(root / 'Baseline.ibt', slower=True)
+        make_log(root / 'Hot track.ibt', track_temp=40)
+        make_log(root / 'Front bar.ibt', arb=3)
+        baseline, hot, current = [server.import_run(p) for p in
+                                  (root / 'Baseline.ibt', root / 'Hot track.ibt', root / 'Front bar.ibt')]
+        current['notes'].update(excluded_laps=[1], setup_label='Front bar · B')
+        server.save_run(current)
+        with server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler) as http:
+            threading.Thread(target=http.serve_forever, daemon=True).start()
+            try:
+                with sync_playwright() as p:
+                    browser = p.chromium.launch(channel='msedge', headless=True)
+                    try:
+                        check(browser, f'http://127.0.0.1:{http.server_port}',
+                              baseline['id'], current['id'], hot['id'])
+                    finally:
+                        browser.close()
+            finally:
+                http.shutdown()
+    print('Passed paired laps, manual exclusion, missing overlap, desktop and phone.')
+
+
+if __name__ == '__main__':
+    main()

@@ -141,6 +141,16 @@ Record the build, car, circuit, session time, expected result and observed resul
 
 - [ ] Compare Spotter captures against the current fuel and advancing race clock in the intended display mode. Check liters and US gallons. Include a frozen capture, camera switch, pit visit, refill, driver change and Manual override during recognition. Verify that each invalid reading clears the projection.
 
+## Setup development and simulation evidence
+
+The first v0.7 work is available alongside v0.6 acceptance. [Matched laps](OVERVIEW.md#matched-laps) and the [offline inventory](GUIDE.md#reproduce-comparisons-from-original-recordings) link setup snapshots, build, source checksums, sample ranges, lap eligibility and pairing decisions. Name-based grouping of candidate adjustments, fuel and readouts is provisional. An identical setup filename does not guarantee identical settings. All inventoried sessions count as development evidence.
+
+A local rehearsal reproduced the same 230 automatically eligible laps from eight recordings, with identical reports for all 28 comparisons after restoring the originals to a separate directory. Two recordings shared one known event. Five had no usable session identifier. The dataset remains private.
+
+Next, reconcile setup sheets and revisions with cockpit changes, track stint and tire history, examine traffic and coverage, and test repeatability across independent sessions. Record dependencies and reserve fresh sessions before fitting any physics model. Repeat the restore check as the cohort rules evolve. These tasks leave the seven live acceptance checks above unchanged.
+
+The physics work proceeds separately, starting with one car and circuit across multiple setups. Establish the circuit and timing reference, then test maneuver replay, vehicle dynamics and tire-state estimates against held-back iRacing sessions. Publish errors, uncertainty and unsupported conditions by channel. **Tire Use** will distinguish physical saturation from time consequences. **Perfect Lap** will compare session-specific and standardized scenarios with conservative and exploratory boundaries, using fixed cockpit settings before optional adjustment optimization. Both require independent validation. Automatic garage optimization remains a research idea.
+
 ## Later releases
 
 | Version | Focus | Intended outcome |
