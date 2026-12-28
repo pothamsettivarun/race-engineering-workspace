@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from analysis import TRACE_CHANNELS, corners
-from corner_map import key_for, map_for, profile_key
+from corner_map import key_for, load_profile, map_for, profile_key
 from live_maps import get_map
 from recordings import open_recording
 from lap_quality import distance_view, crossing, gap_limit
@@ -107,6 +107,10 @@ def segment_path(data, run):
 
 def save_segments(data, run, body, write):
     path = segment_path(data, run)
+    if 'revision' in body:
+        source = json.loads(path.read_text(encoding='utf-8')) if path.exists() else load_profile(data, run) or {}
+        if body['revision'] != source.get('revision'):
+            raise ValueError('Segment map changed. Refresh the recordings and review the saved boundaries before restoring your draft.')
     if body.get('reset'):
         path.unlink(missing_ok=True)
         return {'reset': True}
@@ -228,7 +232,7 @@ def display(lap):
 
 
 def calculate(data, selected, reference, body):
-    if not key_for(selected)[0] or key_for(selected)[0] == 'None' or key_for(selected) != key_for(reference):
+    if key_for(selected)[0].strip() in ('', 'None', '0', '-1') or key_for(selected) != key_for(reference):
         raise ValueError('Choose recordings from the same track ID and configuration.')
     a = read_lap(data, selected, body.get('selected_lap_id'))
     b = read_lap(data, reference, body.get('reference_lap_id'))
@@ -239,15 +243,18 @@ def calculate(data, selected, reference, body):
         warnings.append('Both laps are from the same recording.')
     warnings.append('Review fuel, tires, traffic, weather, and track conditions before interpreting differences.')
     path = segment_path(data, selected)
+    revision = None
     if 'corners' in body:
         zones, provenance = validate_corners(body['corners']), {'source': 'draft', 'revision': None}
     elif path.exists():
         saved = json.loads(path.read_text(encoding='utf-8'))
         if (str(saved.get('track_id')), saved.get('configuration')) != key_for(selected):
             raise ValueError('Saved comparison map does not match this configuration. Reset its map.')
+        revision = saved['revision']
         zones, provenance = validate_corners(saved['corners']), {'source': 'saved comparison map', 'revision': saved['revision']}
     else:
         mapping = map_for(data, reference)
+        revision = (mapping.get('profile') or {}).get('revision')
         if mapping['status'] == 'validated':
             zones, provenance = confirmed_corners(mapping['profile']), {'source': 'confirmed corner profile', 'revision': mapping['profile']['revision']}
         else:
@@ -265,6 +272,6 @@ def calculate(data, selected, reference, body):
     outline = get_map(data, *key_for(selected))
     return {'selected': display(a), 'reference': display(b), 'delta_s': a['duration'] - b['duration'],
             'delta_trace': {'distance': grid.tolist(), 'values': (np.interp(grid, a['distance'], a['time']) - np.interp(grid, b['distance'], b['time'])).tolist()},
-            'corners': zones, 'segments': rows, 'provenance': provenance, 'warnings': warnings,
+            'corners': zones, 'segments': rows, 'provenance': provenance, 'segment_revision': revision, 'warnings': warnings,
             'map': {'selected': trajectory(a), 'reference': trajectory(b), 'outline': outline['points'], 'display_only': True},
             'timing_method': 'Original timestamps, linearly aligned by lap distance; first/next-lap timestamps anchored at 0/100%.'}

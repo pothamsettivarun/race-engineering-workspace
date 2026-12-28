@@ -49,13 +49,73 @@
     if(ready||!state.runs.length)return;ready=true;
     await Promise.all(sides.map(side=>preferences[side]&&state.runs.some(r=>r.id===preferences[side].run)?choose(side,preferences[side].run,preferences[side].lap):Promise.resolve()));
   }
+  // Drafts follow the layout. A different lap always opens on the saved map.
+  const segmentDrafts=new Map();
+  let segmentRevision=null;
+  function segmentKey(){
+    const m=slots.selected.run.metadata;
+    return 'stint.segments.'+JSON.stringify([m.track_id,m.configuration||'']);
+  }
+  function getSegmentDraft(key){
+    if(!segmentDrafts.has(key)){
+      try{
+        const item=JSON.parse(sessionStorage.getItem(key));
+        if(Array.isArray(item?.corners))segmentDrafts.set(key,item);
+      }catch{}
+    }
+    return segmentDrafts.get(key);
+  }
+  function setSegmentDraft(key,item){
+    if(item)segmentDrafts.set(key,item);
+    else segmentDrafts.delete(key);
+    try{
+      if(item)sessionStorage.setItem(key,JSON.stringify(item));
+      else sessionStorage.removeItem(key);
+      return true;
+    }catch{return false;}
+  }
+  function editSegments(){
+    requestVersion++;
+    const stored=setSegmentDraft(segmentKey(),{revision:segmentRevision,corners:structuredClone(draft)});
+    $('lc-restore').hidden=true;
+    $('lc-discard').hidden=false;
+    $('lc-edit-status').textContent=stored?'Draft changed. Apply to recalculate, or save for this track.':'Unsaved draft. Keep this page open.';
+  }
+  function showSegmentDraft(){
+    const item=getSegmentDraft(segmentKey());
+    const restore=!!item&&JSON.stringify(item.corners)!==JSON.stringify(draft);
+    $('lc-restore').hidden=$('lc-discard').hidden=!restore;
+    $('lc-edit-status').textContent=!restore?'':item.revision!==segmentRevision?
+      'The saved map has changed. Inspect the new boundaries before restoring your draft.':
+      'A draft for this layout is available in this tab. The saved boundaries are shown.';
+  }
+  async function saveSegments(reset){
+    if(!result)return;
+    if(!reset&&!await compare(true))return;
+    const key=segmentKey(),previous=getSegmentDraft(key),version=requestVersion;
+    const request={run_id:slots.selected.run.id,revision:segmentRevision,...(reset?{reset:true}:{corners:draft})};
+    try{
+      const saved=await post('/api/comparison-segments',request);
+      const latest=getSegmentDraft(key);
+      if(previous===latest)setSegmentDraft(key,null);
+      if(version!==requestVersion){
+        if(result&&key===segmentKey()&&previous!==latest&&latest?.revision===request.revision&&!reset){
+          segmentRevision=saved.revision;setSegmentDraft(key,{...latest,revision:segmentRevision});
+        }
+        return;
+      }
+      if(await compare())$('lc-edit-status').textContent=reset?'Reset to confirmed profile or automatic detection.':'Saved for this track configuration.';
+    }catch(e){if(version===requestVersion)$('lc-edit-status').textContent=e.message;}
+  }
   async function compare(useDraft=false){
     const token=++requestVersion;
     if(!sides.every(s=>slots[s]&&slots[s].lap!=null)){result=null;$('lc-results').hidden=true;status('Choose a complete lap from each recording.');return false;}
     status('Calculating from original telemetry…');if(!useDraft){result=null;$('lc-results').hidden=true;}
     try{
       const data=await post('/api/lap-comparison',{...body(),...(useDraft?{corners:draft}:{})});if(token!==requestVersion)return false;
-      result=data;draft=structuredClone(data.corners);if(!data.segments.some(s=>s.id===selectedSegment))selectedSegment=null;
+      result=data;draft=structuredClone(data.corners);
+      if(!useDraft){segmentRevision=data.segment_revision??null;showSegmentDraft();}
+      if(!data.segments.some(s=>s.id===selectedSegment))selectedSegment=null;
       $('lc-results').hidden=false;status('Comparison ready. Select a segment to inspect its traces and measurements.');loadAerial();render();return true;
     }catch(error){if(token===requestVersion){status(error.message,true);$('lc-edit-status').textContent=error.message;if(useDraft&&result)$('lc-results').hidden=false;}return false;}
   }
@@ -122,8 +182,8 @@
   }
   function renderEditor(){
     $('lc-corner-inputs').innerHTML=draft.map((c,i)=>`<div class="lc-corner-row"><label>Name<input data-corner="${i}" data-field="label" value="${esc(c.label)}" maxlength="80"></label><label>Start %<input data-corner="${i}" data-field="start" type="number" min="0" max="100" step="0.01" value="${c.start}"></label><label>End %<input data-corner="${i}" data-field="end" type="number" min="0" max="100" step="0.01" value="${c.end}"></label><button type="button" data-delete="${i}" aria-label="Delete ${esc(c.label)}">×</button></div>`).join('');
-    $('lc-corner-inputs').querySelectorAll('input').forEach(input=>input.onchange=()=>{draft[Number(input.dataset.corner)][input.dataset.field]=input.dataset.field==='label'?input.value:Number(input.value);$('lc-edit-status').textContent='Draft changed. Apply to recalculate, or save for this track.';renderMap();});
-    $('lc-corner-inputs').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{draft.splice(Number(b.dataset.delete),1);renderEditor();renderMap();});
+    $('lc-corner-inputs').querySelectorAll('input').forEach(input=>input.onchange=()=>{draft[Number(input.dataset.corner)][input.dataset.field]=input.dataset.field==='label'?input.value:Number(input.value);editSegments();renderMap();});
+    $('lc-corner-inputs').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{draft.splice(Number(b.dataset.delete),1);editSegments();renderEditor();renderMap();});
   }
   function inSegment(d,row){return row?.ranges.some(([a,b])=>d>=a&&d<=b);}
   function segmentAnchor(row){
@@ -274,7 +334,7 @@
     const point=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());};
     svg.onpointerdown=e=>{if(e.target.closest('[data-segment]'))return;e.preventDefault();const handle=e.target.closest('.lc-handle');drag={start:point(e),view:[...mapView],corner:handle?Number(handle.dataset.corner):null,field:handle?.dataset.field};svg.setPointerCapture(e.pointerId);};
     svg.onpointermove=e=>{if(!drag)return;const p=point(e);if(drag.corner!=null){const nearest=background.reduce((best,q)=>Math.hypot(q.x-p.x,q.y-p.y)<Math.hypot(best.x-p.x,best.y-p.y)?q:best,background[0]);draft[drag.corner][drag.field]=Number(nearest.distance.toFixed(3));const handle=svg.querySelector(`.lc-handle[data-corner="${drag.corner}"][data-field="${drag.field}"]`);handle.setAttribute('cx',nearest.x);handle.setAttribute('cy',nearest.y);}else{mapView=[mapView[0]+drag.start.x-p.x,mapView[1]+drag.start.y-p.y,...mapView.slice(2)];svg.setAttribute('viewBox',mapView.join(' '));}};
-    svg.onpointerup=async()=>{const edit=drag?.corner!=null;drag=null;if(edit){renderEditor();await compare(true);}};svg.onpointercancel=()=>{drag=null;renderEditor();renderMap();};
+    svg.onpointerup=async()=>{const edit=drag?.corner!=null;drag=null;if(edit){editSegments();renderEditor();await compare(true);}};svg.onpointercancel=()=>{drag=null;renderEditor();renderMap();};
     renderLineDetail();
   }
   function mapZoom(factor){if(!mapView)return;const [x,y,w,h]=mapView;mapView=[x+w*(1-factor)/2,y+h*(1-factor)/2,w*factor,h*factor];const svg=$('lc-map').querySelector('svg');svg?.setAttribute('viewBox',mapView.join(' '));sizeMapLabels(svg);}
@@ -283,6 +343,23 @@
     get importTarget(){return importTarget;},
     async imported(id){const side=importTarget;importTarget=null;activateWorksheet('lap-comparison');await choose(side,id);},
     refreshRuns:refresh,
+    runChanged(run){
+      let changed=false;
+      for(const side of sides)if(slots[side]?.run.id===run.id){
+        slots[side].run=run;renderSlot(side);changed=true;
+      }
+      if(changed){
+        requestVersion++;
+        if(result){
+          for(const side of sides){
+            if(slots[side]?.run.id!==run.id)continue;
+            const lap=run.laps.find(l=>l.id===slots[side].lap);
+            if(lap)result[side].flags=flags(run,lap);
+          }
+          render();
+        }
+      }
+    },
     activate(enabled){if(!enabled&&active&&state.run)updateWorkspaceStatus();active=enabled;if(enabled){refresh();if(result){$('lc-results').hidden=false;render();}}},
     resize(){if(active&&result){renderCharts();sizeMapLabels($('lc-map').querySelector('svg'));}},
   };
@@ -304,10 +381,15 @@
   $('lc-line-out').onclick=()=>{lineSpan=Math.min(100,lineSpan*2);renderLineDetail();};
   $('lc-line-fit').onclick=()=>{const row=result?.segments.find(s=>s.id===selectedSegment)||result?.segments.find(s=>inSegment(lineDistance,s));if(row){lineSpan=row.ranges.reduce((n,[a,b])=>n+b-a,0);lineDistance=(row.ranges[0][0]+lineSpan/2)%100;renderLineDetail();}};
   $('lc-edit-toggle').onclick=()=>{$('lc-editor').hidden=!$('lc-editor').hidden;$('lc-edit-toggle').setAttribute('aria-expanded',String(!$('lc-editor').hidden));renderMap();};
-  $('lc-add').onclick=()=>{const occupied=result?.segments.filter(s=>s.kind==='straight').flatMap(s=>s.ranges).sort((a,b)=>(b[1]-b[0])-(a[1]-a[0]))[0]||[0,100];draft.push({label:`Corner ${draft.length+1}`,start:Number((occupied[0]+(occupied[1]-occupied[0])*.25).toFixed(3)),end:Number((occupied[0]+(occupied[1]-occupied[0])*.75).toFixed(3))});renderEditor();renderMap();};
+  $('lc-add').onclick=()=>{const occupied=result?.segments.filter(s=>s.kind==='straight').flatMap(s=>s.ranges).sort((a,b)=>(b[1]-b[0])-(a[1]-a[0]))[0]||[0,100];draft.push({label:`Corner ${draft.length+1}`,start:Number((occupied[0]+(occupied[1]-occupied[0])*.25).toFixed(3)),end:Number((occupied[0]+(occupied[1]-occupied[0])*.75).toFixed(3))});editSegments();renderEditor();renderMap();};
   $('lc-apply').onclick=async()=>{if(await compare(true))$('lc-edit-status').textContent='Draft applied. Save for track to reuse these boundaries.';};
-  $('lc-save').onclick=async()=>{try{if(!await compare(true))return;await post('/api/comparison-segments',{run_id:slots.selected.run.id,corners:draft});await compare();$('lc-edit-status').textContent='Saved for this track configuration.';}catch(e){$('lc-edit-status').textContent=e.message;}};
-  $('lc-reset').onclick=async()=>{try{await post('/api/comparison-segments',{run_id:slots.selected.run.id,reset:true});await compare();$('lc-edit-status').textContent='Reset to confirmed profile or automatic detection.';}catch(e){$('lc-edit-status').textContent=e.message;}};
+  $('lc-save').onclick=()=>saveSegments(false);
+  $('lc-reset').onclick=()=>saveSegments(true);
+  $('lc-restore').onclick=()=>{
+    const item=getSegmentDraft(segmentKey());
+    if(item){draft=structuredClone(item.corners);editSegments();renderEditor();renderMap();}
+  };
+  $('lc-discard').onclick=()=>{setSegmentDraft(segmentKey(),null);void compare();};
   window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>window.LapComparison.resize(),100);});
   refresh();if(worksheet==='lap-comparison')window.LapComparison.activate(true);
 })();

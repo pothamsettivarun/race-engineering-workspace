@@ -11,8 +11,8 @@ The release goal is to make a race call or setup conclusion traceable to its evi
 | 1 | [Live race decisions](OVERVIEW.md#section-4) | Implemented, simulator checks pending | Fixed stop targets, reviewed missed stops, bounded fuel windows, field timing, driver identity, replay isolation, usable history and validated pit drafts |
 | 2 | [Recording integrity](OVERVIEW.md#section-8) | Implemented | Verify near-zero timing-line crossings, version analyses, preserve historical decisions and recover transient telemetry events |
 | 3 | [Spectator fuel](OVERVIEW.md#section-7) | Implemented, simulator checks pending | Separate manual and HUD sources, detect suspect captures, reset after changes of car or stint, verify freshness |
-| 4 | [Engineering evidence](OVERVIEW.md#section-15) | Next | Compare compatible evidence, bound AI context and tool scope, protect edits and avoid stale results |
-| 5 | Release checks | Planned | Repeat software checks, validate saved examples, document upgrade and recovery, record the outstanding simulator tests |
+| 4 | [Engineering evidence](OVERVIEW.md#section-15) | Implemented | Compare compatible evidence, bound AI context and tool scope, protect edits and avoid stale results |
+| 5 | Release checks | Next | Repeat software checks, validate saved examples, document upgrade and recovery, record the outstanding simulator tests |
 
 ### Live decision checks
 
@@ -52,6 +52,20 @@ An offline cross-check on 18 local recordings reopened all 293 eligible laps aga
 ```sh
 node --test tests/spotter.test.js
 python tests/browser_spotter.py
+```
+
+### Engineering evidence checks
+
+[Review tests](../tests/test_engineering_review.py) cover recording identity, incompatible comparisons, changed exclusions, saved decisions, conflicting map edits and scoped native samples. The context test builds a pair of 115-lap runs with long multilingual notes and paged setup fields. It verifies that the measured prompt stays within its UTF-8 budget and the manifest counts only delivered pages.
+
+[Two-window browser checks](../tests/browser_review.py) delay the earlier comparison and a pending save, switch sessions, change the baseline during a decision, and confirm the next question survives a late response. The browser tests use isolated data and offline responses. They exercise the investigation workflow without sending a question to a provider.
+
+```sh
+python tests/browser_smoke.py
+python tests/browser_review.py
+python tests/browser_response_formatting.py
+python tests/browser_evidence.py
+python tests/browser_lap_comparison.py
 ```
 
 ## Simulator acceptance

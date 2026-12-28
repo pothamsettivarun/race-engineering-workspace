@@ -1397,7 +1397,7 @@ Engineers can customize the segmentation independently of the numbered analysis 
 - Save for the current track configuration
 - Reset to the original mapping
 
-Up to 100 corner zones are supported, with overlapping definitions rejected.
+Up to 100 corner zones are supported, with overlapping definitions rejected. Stint keeps an unsaved draft per layout in the browser tab. Changing laps shows the saved segmentation first. Choose **Restore draft** to resume your edits. A changed profile or comparison map must be reviewed before saving over a newer revision.
 
 [Back to contents](#stint-application-overview)
 
@@ -1613,9 +1613,9 @@ There is currently no dedicated `.sto` editor, HTML setup-sheet importer, or aut
 
 ## 15. Compare Stints — Setup experiment evaluation
 
-Compare Stints evaluates whether an engineering experiment produced a meaningful observed improvement.
+Open the test run and select a baseline. Stint checks both recording IDs, the simulator car and circuit IDs, and the layout before showing a setup delta. A missing car or circuit ID, a different car or configuration, or the same run on both sides blocks the comparison. For different cars on the same layout, use [Lap comparison](#section-11).
 
-You select the current run and a baseline run.
+Two imports of one recording can show how exclusions or analysis rules affect the result. Stint requires distinct original recording identities and eligible laps on each side before you can save **Keep the change** or **Revert the change**.
 
 ### 15.1 Pace comparison
 
@@ -1626,7 +1626,7 @@ You select the current run and a baseline run.
 - Sample variation
 - Number of eligible laps
 
-The displayed sign convention is current minus baseline.
+The displayed sign convention is current minus baseline. A negative median means the test run was faster. The table includes the median starting fuel and track temperature from eligible laps with recorded values. **Inspect included laps** shows the lap times, manual exclusions, flags, condition notes and timing-line corrections on each side. Hover over a lap for its session, lap ID and original sample range when available.
 
 ### 15.2 Automated condition checks
 
@@ -1639,13 +1639,10 @@ The comparison looks for factors that could compromise the validity of an experi
 | Wind speed | Difference greater than 1 m/s |
 | Track wetness | Any category difference |
 | Median starting lap fuel | Difference greater than 3 L |
-| Car | Different identity |
-| Circuit | Different identity |
-| Configuration | Different layout |
 | Simulator build | Different build |
 | Development objective | Different objective |
 
-It also checks for material environmental changes within either session.
+Stint also checks for material changes within either session, different lap-analysis rules, missing environmental channels or starting fuel, manual condition notes, and differences in track temperature across the eligible laps.
 
 Traffic, tire age, and driver adaptation remain manual considerations.
 
@@ -1692,6 +1689,10 @@ The engineer can save an explicit experiment decision.
 
 A free-text explanation records confidence, compromises, and planned follow-up work.
 
+Each new verdict keeps both recording identities, the setup differences, the lap selections and sample ranges, the pace summaries, comparison warnings and the time of the decision. Replacing a verdict moves the original into **Previous decisions**. Removing a baseline leaves the original snapshot readable. Earlier verdicts without a recorded baseline are identified separately.
+
+If the run, baseline, analysis inputs or reviewed laps change, Stint flags the old decision. A draft belongs to a particular pair of runs. Review changes and choose **Use decision with reviewed laps** before saving it against different evidence. A concurrent edit is checked again on the server at save time.
+
 [Back to contents](#stint-application-overview)
 
 ---
@@ -1724,6 +1725,8 @@ It functions with or without a connected AI model.
 - **Hotlap** — peak lap performance.
 
 The local findings engine includes specific endurance guidance, while all three objectives are available to the AI interpretation layer.
+
+The brief, condition notes and verdict have separate Save controls. Edits, map drafts and unfinished questions follow the run in the current browser tab. Switching runs or reloading keeps those drafts when session storage is available. A draft is separate from the saved run and the exported report. If the same field changed in another window, reload the saved session, inspect its value and choose which edit to keep. Save before closing the tab.
 
 ### 16.2 Project-specific engineering briefs
 
@@ -1847,7 +1850,9 @@ Suitable for investigating a specific portion of the selected telemetry lap.
 
 > Why am I losing time through this braking and throttle transition?
 
-The application checks explicitly named turns against the selected scope and rejects conflicting selections.
+A named turn in the question limits original samples to that turn even under Whole run. A selected chart region limits the current run to its selected eligible lap and optional eligible reference, and restricts both recordings to that distance interval. For numbered selections, Stint checks the validated map in each recording. Distance and time requests obey the same boundaries. Conflicting selections are rejected.
+
+A compatible baseline appears as an **Include baseline** option in Engineer. You must check it to include that run. The option clears when you open another run, change the baseline or reload.
 
 ### 17.3 Information supplied to the AI
 
@@ -1877,7 +1882,7 @@ The AI has three dedicated read-only evidence tools.
 
 | Tool | Function |
 |---|---|
-| `list_evidence` | Lists runs, laps, channels, units, and calculated measurements |
+| `list_evidence` | Pages through eligible laps, scalar channels and units, setup fields, corners or calculated measurements for a selected run |
 | `read_samples` | Retrieves consecutive original telemetry samples |
 | `read_knowledge` | Retrieves relevant engineering reference excerpts |
 
@@ -1913,7 +1918,7 @@ Before answering, the investigation engine calculates original-sample measuremen
 
 The engine uses explicit event thresholds and can distinguish short transient events from sustained events.
 
-Named-corner sample requests can include up to two seconds of approach and exit context.
+For a whole-run question without a named turn, a tool request for a corner can include up to two seconds on either side. Explicit corner and chart selections stay within the chosen boundaries.
 
 ### 17.6 Representative lap selection
 
@@ -1925,7 +1930,7 @@ Named-corner sample requests can include up to two seconds of approach and exit 
 - Lap closest to median pace
 - Explicitly selected eligible lap
 
-This helps support investigations into early-versus-late balance, consistency, and performance differences.
+The initial request prioritizes these laps within the chosen scope. Reports on a chart region still include whole-run pace summaries for context. The model can request additional pages of eligible lap metrics within scope.
 
 ### 17.7 Investigation limits
 
@@ -1941,7 +1946,7 @@ The current implementation sets explicit evidence budgets.
 | Question length | 5,000 characters |
 | Initial prompt budget | 180,000 bytes |
 
-These limits make focused engineering questions particularly valuable.
+The initial context budgets notes, setup fields, channels and lap metrics separately for each run. It records shortened notes, omitted fields and the number of entries available in the local catalogs. Only recent answers with matching run evidence, scope and map revisions can be reused. The 180,000-byte limit covers the initial measured context and question in UTF-8. It is separate from the tool budget.
 
 An investigation may calculate measurements across every eligible lap while inspecting only a subset of the underlying raw samples.
 
@@ -1960,11 +1965,12 @@ Every new AI answer includes an inspection record.
 - Distance ranges
 - Evidence identifiers
 - Incomplete pages
-- Investigation-budget limitations
+- Initial context size, omissions, previous answers and matching source counts
+- Catalog pages actually returned and investigation-budget limitations
 
 Supporting telemetry links return you to the appropriate recording, lap, and distance range.
 
-This allows you to evaluate the numerical evidence behind an AI recommendation.
+An earlier answer is marked when a source run, baseline or corner map changes or disappears. The saved ranges and original profile revision stay with the answer.
 
 ### 17.9 Investigation management
 
@@ -1978,7 +1984,7 @@ AI questions run as background jobs.
 - Interrupted-job identification after server restart
 - Prevention of duplicate active investigations for the same run
 
-AI responses are retained with the corresponding session, alongside the question, model, timestamp, and retrieved sources.
+AI responses are retained with the corresponding session, alongside the question, model, timestamp, and retrieved sources. Switching sessions while a job runs leaves the other run's history intact. A completed response leaves a newer draft question in place.
 
 Responses support formatted headings, tables, lists, links, emphasis, and other Markdown elements.
 
@@ -2289,6 +2295,8 @@ The application has no separate frontend build requirement or mandatory cloud-ho
 | [server.py](../server.py) | Application server, API, storage, AI orchestration |
 | [telemetry.py](../telemetry.py) | Native IBT parsing |
 | [analysis.py](../analysis.py) | Lap analysis, findings, setup comparisons |
+| [experiment.py](../experiment.py) and [web/review.js](../web/review.js) | Comparison identity, verdict history, drafts and concurrent edits |
+| [engineer_context.py](../engineer_context.py) | Scoped initial AI context, size limits and omissions |
 | [lap_quality.py](../lap_quality.py) | Lap crossings, continuity and timing evidence |
 | [analysis_history.py](../analysis_history.py) | Version review and independent copies of earlier imports |
 | [plot_stats.py](../plot_stats.py) and [trace_samples.py](../trace_samples.py) | Native range measurements and peak-preserving charts |

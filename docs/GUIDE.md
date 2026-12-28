@@ -313,9 +313,23 @@ fallback, retry, and local image endpoints without external downloads.
 5. Review the **Setup** worksheet, confirm that it matches the run, then open **Engineer** and fill in the engineering brief: objective, vision, corner/phase feedback, and relevant settings. Click **Save brief & update findings**.
 6. Inspect laps, pedal and chassis traces, heuristic driving zones, pace variation, and condition timelines. Exclude eligible laps affected by traffic or other issues using the lap table in **Stint**.
 7. Apply one human-reviewed change in the iRacing garage. Record the old/new values and repeat a comparable run.
-8. Import the new `.ibt`, record the change, then use **Compare** to select the baseline. Review pace, fuel/condition differences, and setup differences; record keep/revert/inconclusive.
+8. Import the new `.ibt`, record the change, then [review the experiment](#review-a-setup-experiment).
+
+## Review a setup experiment
+
+1. Open the **test run**. Save the brief in **Engineer** and tire, traffic or weather notes in **Conditions**. Each button saves only its own fields. In **Stint**, check the lap list for flags or exclusions on both runs.
+2. In **Compare Stints**, choose the **baseline**. The car, track ID and layout must match. To study driving lines across cars, use **Lap comparison** on the same circuit layout.
+3. Read the median change as tested minus baseline. A negative value means the test run was faster. Check how many laps counted, their spread, fuel, track temperature and setup changes. Open **Inspect included laps** for individual times and omissions. A star marks a corrected crossing.
+4. Record your decision and reasoning. **Keep the change** and **Revert the change** require two separate, identified recordings with eligible laps. Two imports of one recording can illustrate the effect of an exclusion. Choose **Inconclusive** if a repeat is needed.
+5. Use **Saved lap selection** or **Setup and warnings at save** to check an earlier decision. If the evidence changes, inspect the new selection before choosing **Use decision with reviewed laps**. Saving again archives the previous decision.
+
+An unsaved brief, map, condition note, verdict or question stays in this browser tab when you switch sessions. Save before closing the tab. If a second window saved different values, open **Compare Stints → Reload saved run**, return to the edited fields, and choose **Keep my draft** or **Use saved value**. A changed map has a similar choice in **Edit map**. Lap comparison keeps separate layout drafts under **Edit segments → Restore draft**.
 
 ## AI and your engineering library
+
+Choose **Whole run**, numbered corners or the selected chart region. The selected region uses the eligible primary lap and optional eligible reference lap from Telemetry. A named turn such as T3 limits sample requests to that turn even under Whole run. Check **Include baseline** to send a compatible comparison as well. Submitting saves the brief. Save condition notes separately before asking.
+
+Expand **Inspection coverage** to check the initial context size and omissions, catalog pages, calculated measurements and original samples supplied. Follow a telemetry link to inspect that range. A changed-evidence warning means the run, baseline or corner map has changed since the answer was generated. The previous answer keeps its original coverage. If you switch runs during an investigation, reopen the original run to follow progress or cancel.
 
 The **local analysis engine is deterministic**, not a pretrained proprietary race engineer. It produces measured findings, cautious driver-feedback hypotheses, and controlled test suggestions without internet access.
 
@@ -413,9 +427,11 @@ desktop/mobile layouts.
 
 AI questions calculate corner measurements using original samples across eligible laps.
 The AI can request native-unit original samples with original indices and timestamps;
-returned values are not rounded, interpolated or downsampled. Named corner requests
-include up to two seconds of approach/exit context. Pages are consecutive, at most 256
-rows / 16 KiB; investigations allow 24 calls / 128 KiB of returned evidence. Exhausted
+returned values retain their original precision. For a whole-run question without named turns,
+the model can request a corner with up to two seconds of approach and exit context.
+Selected turns and chart regions restrict original samples to those boundaries.
+Consecutive pages hold up to 256 rows or 16 KiB. Investigations allow 24 calls and
+128 KiB of returned evidence. Exhausted
 budgets are disclosed. The whole file stays local, while requested numerical sections
 and source excerpts are sent to the explicitly selected OpenAI provider.
 

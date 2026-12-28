@@ -46,6 +46,8 @@ For the [Indianapolis 8 Hour](examples/indy-8-hour/README.md), I tested a baseli
 
 **Did the setup help?** The track was cooler on v5 and the fuel loads differed. For a [closer match](docs/media/indy-matched.png), I compared lap 7 from the baseline and v1 runs. The track was 43.89 °C on both laps, and starting fuel differed by less than 0.012 L. The v1 lap was **0.533 s faster**. Two settings changed together, so it would take another test to isolate either one.
 
+[**Compare Stints**](docs/GUIDE.md#review-a-setup-experiment) puts both runs’ pace, variation, fuel and track temperature side by side. Open the lap list to see which laps counted. Save your decision with the setup differences and the exact selection you reviewed. Stint flags it if the evidence changes.
+
 ### Try the Indy data
 
 [Download and extract the repository](https://github.com/pothamsettivarun/race-engineering-workspace/archive/refs/heads/main.zip). From the project folder, run this with Python 3.11 or newer. The sample uses the Python standard library and works without iRacing.
@@ -112,7 +114,7 @@ Back up `data/` to keep your recordings, race journals, notes and saved answers.
 
 Local findings work offline. Loading an aerial photo sends the circuit bounds to the imagery service.
 
-With [optional AI investigations](docs/GUIDE.md#ai-and-your-engineering-library), you can select a corner and ask, *“Did I trade exit speed for that higher minimum speed?”* Stint saves the answer and the evidence it used. The investigation can send selected run data, numerical samples and library excerpts to OpenAI. The original `.ibt` stays local.
+With [optional AI investigations](docs/GUIDE.md#ai-and-your-engineering-library), you can select a corner and ask, *“Did I trade exit speed for that higher minimum speed?”* Choose whether to include the baseline. Stint records which measurements and original samples the model received, and flags answers when the underlying runs or corner map change. The investigation can send selected run data, numerical samples and library excerpts to OpenAI. The original `.ibt` stays local.
 
 ## Development and verification
 

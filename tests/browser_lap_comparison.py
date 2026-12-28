@@ -4,6 +4,7 @@ import base64
 import sys
 import tempfile
 import threading
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from playwright.sync_api import sync_playwright
@@ -209,7 +210,12 @@ def main():
                 assert 25 < float(page.locator('#lc-corner-inputs [data-field=end]').first.input_value()) < 35
                 page.screenshot(path=str(output / 'lap-comparison-gps.png'), full_page=True)
                 # An older response arriving last must not replace a newer lap.
-                held = []
+                held, released = [], []
+                def wait_for_route(events):
+                    deadline = time.monotonic() + 10
+                    while not events and time.monotonic() < deadline:
+                        page.wait_for_timeout(20)
+                    assert events, 'The reordered lap comparison never completed'
                 def reorder(route):
                     response = route.fetch()
                     if not held:
@@ -217,13 +223,15 @@ def main():
                     else:
                         route.fulfill(response=response)
                         held[0][0].fulfill(response=held[0][1])
+                        released.append(True)
                 page.route('**/api/lap-comparison', reorder)
                 page.select_option('#lc-lap-selected', '1')
-                page.wait_for_timeout(150)
+                wait_for_route(held)
                 assert held
                 page.select_option('#lc-lap-selected', '2')
                 page.wait_for_selector('#lc-results:visible')
-                page.wait_for_timeout(150)
+                wait_for_route(released)
+                page.wait_for_function("() => document.getElementById('workspace-status').textContent.includes('Selected lap 3 /')")
                 assert 'Selected lap 3 /' in page.locator('#workspace-status').inner_text()
                 page.unroute('**/api/lap-comparison', reorder)
                 assert not errors, errors

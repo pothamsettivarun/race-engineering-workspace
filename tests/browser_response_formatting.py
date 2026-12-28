@@ -1,13 +1,60 @@
-"""Check Markdown rendering in the running local workspace, without changing runs."""
+"""Check saved engineering responses in a temporary offline workspace."""
+import sys
+import tempfile
+import threading
+from contextlib import contextmanager
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-with sync_playwright() as p:
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import server
+from test_workspace import make_log
+
+ANSWER = """## Baseline assessment
+
+**Observed pace** varied across the test.
+
+| Segment | Change | Check |
+| --- | --- | --- |
+| Entry | Brake release | Repeat |
+| Rotation | Speed | Compare |
+| Apex | Throttle | Repeat |
+| Exit | Steering | Compare |
+| Straight | Fuel | Review |
+
+- Repeat the baseline on matched fuel.
+- Check the recorded temperatures.
+"""
+
+
+@contextmanager
+def offline_workspace():
+    with tempfile.TemporaryDirectory() as folder:
+        class Offline:
+            def status(self, force=False): return dict(available=False, connected=False, login_pending=False)
+        server.DATA = Path(folder) / 'data'
+        server.CODEX = Offline()
+        server.AI_PROVIDER, server.API_KEY = 'api', ''
+        path = Path(folder) / 'baseline.ibt'
+        make_log(path)
+        run = server.import_run(path)
+        run['ai_history'] = [{'question':'Review the baseline', 'answer':ANSWER, 'sources':[],
+                              'model':'Offline example', 'created_at':run['imported_at']}]
+        server.save_run(run)
+        with server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler) as http:
+            threading.Thread(target=http.serve_forever, daemon=True).start()
+            try:
+                yield f'http://127.0.0.1:{http.server_port}'
+            finally:
+                http.shutdown()
+
+
+with offline_workspace() as url, sync_playwright() as p:
     browser = p.chromium.launch(channel='msedge', headless=True)
     page = browser.new_page(viewport={'width': 1500, 'height': 1050})
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.goto('http://127.0.0.1:8765')
+    page.goto(url)
     page.wait_for_selector('#workspace:visible')
     page.click('[data-tab=engineer]')
     page.wait_for_selector('.answer-text h3')

@@ -4,6 +4,7 @@ import math
 import statistics
 from datetime import datetime, timezone
 from recordings import digest
+from experiment import comparison_context, incompatibilities, recording_id
 from lap_quality import RULES, assess, distance_view
 from trace_samples import extrema_indices
 import numpy as np
@@ -255,7 +256,8 @@ def findings(run):
 
 
 def compare(current, baseline):
-    warnings = []
+    blocked = incompatibilities(current, baseline)
+    warnings = list(blocked)
     a, b = summary(current), summary(baseline)
     for field in ['car', 'track', 'configuration', 'build']:
         if current['metadata'].get(field) != baseline['metadata'].get(field):
@@ -276,26 +278,47 @@ def compare(current, baseline):
             if v and v['min'] is not None and v['max'] is not None and v['max'] - v['min'] > tolerance:
                 warnings.append(f'{key.replace("_", " ").capitalize()} changed materially within a run.')
     ca, bl = eligible(current), eligible(baseline)
-    fuels = [statistics.median([l['metrics']['fuel_start_l'] for l in ls if l['metrics'].get('fuel_start_l') is not None])
-             if any(l['metrics'].get('fuel_start_l') is not None for l in ls) else None for ls in [ca, bl]]
+    context = comparison_context(current, baseline, ca, bl, a, b)
+    fuels = [context[k]['median_start_fuel'] for k in ('current', 'baseline')]
+    if None in fuels:
+        warnings.append('Starting lap fuel is unavailable in one or both runs.')
     if None not in fuels and abs(fuels[0] - fuels[1]) > 3:
         warnings.append(f'Starting lap fuel differs: {fuels[1]:.1f} → {fuels[0]:.1f} L.')
-    warnings.append('Tire age, traffic, and driver adaptation are not automatically controlled; confirm comparable runs.')
+    temps = [context[k]['median_track_temp'] for k in ('current','baseline')]
+    starts = [(run.get('conditions',{}).get('track_temp') or {}).get('start') for run in (current,baseline)]
+    if None not in temps and abs(temps[0]-temps[1]) > 2 and temps != starts:
+        warnings.append(f'Eligible-lap track temperature differs: {temps[1]:.1f} → {temps[0]:.1f} °C.')
+    if context['current']['rules'] != context['baseline']['rules']:
+        warnings.append('Lap analysis rules differ. Review the saved imports before interpreting pace.')
+    identified = bool(recording_id(current) and recording_id(baseline))
+    same_source = identified and recording_id(current) == recording_id(baseline)
+    if not identified:
+        warnings.append('Recording identity is missing. Attach both originals to confirm these are separate runs.')
+    if same_source:
+        warnings.append('Both analyses use the same original recording.')
+    warnings.append('Review tire age, traffic and driver adaptation before interpreting pace.')
     flat_a, flat_b = current['metadata'].get('setup_flat', {}), baseline['metadata'].get('setup_flat', {})
     changes = [{'setting': k, 'before': flat_b.get(k), 'after': flat_a.get(k)}
                for k in sorted(set(flat_a) | set(flat_b)) if flat_a.get(k) != flat_b.get(k)]
     delta = a['median'] - b['median'] if a['median'] is not None and b['median'] is not None else None
     spread = max(a['stdev'] or 0, b['stdev'] or 0)
-    if delta is None:
+    if blocked:
+        delta = None
+        verdict = 'Setup comparison unavailable. Match the car, circuit and layout first.'
+    elif delta is None:
         verdict = 'Insufficient eligible laps to compare.'
+    elif same_source:
+        verdict = 'Two views of one recording. Any timing difference reflects lap selection or analysis rules.'
     elif min(a['usable_laps'], b['usable_laps']) < 3:
-        verdict = 'Preliminary pace difference only; record more clean laps.'
+        verdict = 'Preliminary pace difference. Record more clean laps.'
     elif abs(delta) <= spread:
         verdict = 'Pace difference is within observed lap variation. Repeat the experiment.'
     else:
         verdict = 'Observed pace is faster.' if delta < 0 else 'Observed pace is slower.'
         verdict += ' This does not establish that the setup caused the difference.'
     return {'current': a, 'baseline': b, 'median_delta': delta,
-            'best_delta': a['best'] - b['best'] if a['best'] is not None and b['best'] is not None else None,
-            'warnings': list(dict.fromkeys(warnings)), 'setup_changes': changes, 'verdict': verdict,
+            'best_delta': a['best'] - b['best'] if delta is not None else None,
+            'compatible':not blocked, 'blocked':blocked, 'evidence':context,
+            'independent':identified and not blocked and not same_source and delta is not None,
+            'warnings': list(dict.fromkeys(warnings)), 'setup_changes': [] if blocked else changes, 'verdict': verdict,
             'baseline_id': baseline['id'], 'current_id': current['id']}
