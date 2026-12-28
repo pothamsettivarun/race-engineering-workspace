@@ -176,6 +176,7 @@ class LiveService:
         self.tire_stamp = None
         self.previous_tires = None
         self.lap_anchor = None
+        self.pending_player_lap = None
         self.lap_reasons = set()
         self.previous_incidents = None
         self.previous_fuel = None
@@ -228,6 +229,7 @@ class LiveService:
 
     def _mark_disconnect(self):
         if self.record and self.disconnect_start is None:
+            self._resolve_player_timing()
             self.disconnect_start = self.last_time
             self.lap_reasons.add('discontinuity')
             self.driver_coverage_gap = True
@@ -255,6 +257,7 @@ class LiveService:
     def _new_session(self, fingerprint, session_time):
         self.pit.reset('The session changed; pit control is disarmed.')
         if self.record:
+            self._resolve_player_timing()
             self.record['status'] = 'completed' if self.state['session'].get('finished') else 'ended'
             self._checkpoint()
         for buffer in (self.trace, self.events, self.laps, self.pits, self.stints): buffer.clear()
@@ -293,6 +296,9 @@ class LiveService:
             self.lap_reasons.add('discontinuity')
             if self.commitment: self.commitment['coverage_lost'] = True
             self.laps.extend(resumed.get('laps', [])); self.pits.extend(resumed.get('pits', []))
+            # A restart loses the continuous samples needed to confirm the crossing.
+            if self.laps and self.laps[-1].get('reasons') == ['waiting for simulator timing']:
+                self.laps[-1].update(eligible=False, reasons=['timing interrupted'])
             self.fuel_totals = session_totals(self.laps, resumed.get('fuel_totals'))
             self.stints.extend(resumed.get('stints', [])); self.events.extend(resumed.get('alerts', []))
             self.driver_times = resumed.get('driver_times', {})
@@ -420,6 +426,8 @@ class LiveService:
                 self.lap_reasons.add('refueling')
                 self.player_refueled = True
             self.previous_fuel = fuel
+            if self.pending_player_lap:
+                significant |= self._resolve_player_timing(None if gap or replay else v)
             significant |= self._player_lap(v, replay)
             cars = []
             results = {r.get('CarIdx'): r for r in (current.get('ResultsPositions') or []) if isinstance(r, dict)}
@@ -546,6 +554,34 @@ class LiveService:
             self.pit.observe()
             if significant or now-self.last_checkpoint >= 15: self._checkpoint()
 
+    def _resolve_player_timing(self, frame=None):
+        """Only attribute a delayed simulator result to the crossing that produced it."""
+        if not self.pending_player_lap:
+            return False
+        lap, previous = self.pending_player_lap
+        reported = number(frame.get('LapLastLapTime')) if frame else None
+        delay = self.last_time - lap['session_time']
+        if delay > 5 and frame:
+            # The timeout can fall between collector ticks. Disregard any result
+            # first published after the window.
+            reported = number(self.state['player'].get('LapLastLapTime'))
+        if not frame or frame.get('LapCompleted') != lap['number'] or delay < 0:
+            reason = 'timing interrupted'
+        elif delay < 5 and (reported == previous or not reported or reported < 0):
+            return False
+        elif not reported or reported < 0:
+            reason = 'simulator timing unavailable'
+        else:
+            lap['simulator_seconds'] = reported
+            reason = 'simulator timing mismatch' if abs(lap['duration']-reported) > .12 else None
+        if reason:
+            lap.update(eligible=False, reasons=[reason])
+        self.pending_player_lap = None
+        self.laps[-1] = lap
+        add_lap(self.fuel_totals, lap)
+        self._journal('player_lap', lap)
+        return True
+
     def _player_lap(self, v, replay=False):
         completed = number(v.get('LapCompleted'))
         pct = number(v.get('LapDistPct'))
@@ -566,7 +602,15 @@ class LiveService:
         if duration <= 0: reasons.add('invalid duration')
         lap = {'number': int(completed), 'duration': duration, 'fuel_used': used,
                'fuel_end': fuel, 'eligible': not reasons, 'reasons': sorted(reasons), 'session_time': self.last_time}
-        self.laps.append(lap); add_lap(self.fuel_totals, lap); self._journal('player_lap', lap)
+        prior = number(self.state['player'].get('LapLastLapTime'))
+        if not reasons and (prior is not None or number(v.get('LapLastLapTime')) is not None):
+            self.pending_player_lap = (lap, prior)
+            self.laps.append({**lap, 'eligible':False, 'reasons':['waiting for simulator timing']})
+            self._resolve_player_timing(v)
+        else:
+            self.laps.append(lap)
+            add_lap(self.fuel_totals, lap)
+            self._journal('player_lap', lap)
         self.lap_anchor = {'completed': completed, 'time': self.last_time, 'fuel': fuel, 'pct': pct}
         self.lap_reasons = set()
         if v.get('OnPitRoad'): self.lap_reasons.add('pit lane')
@@ -796,6 +840,7 @@ class LiveService:
         if self.thread: self.thread.join(timeout=3)
         if self.map_thread: self.map_thread.join(timeout=1)
         with self.lock:
+            self._resolve_player_timing()
             self.pit.reset('The collector stopped; pit control is disarmed.')
             if self.record and self.state['session'].get('finished'): self.record['status'] = 'completed'
             self._checkpoint()

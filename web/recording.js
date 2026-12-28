@@ -42,9 +42,14 @@ function showAnalysisReview(run) {
         ['No longer eligible',list(p.no_longer_eligible)],
         ['Manual exclusions matched',String(p.matched_exclusions)]
       ];
+      if(p.fuel_changes?.count){
+        const {count,largest_l}=p.fuel_changes;
+        const change=largest_l>=1?`${number(largest_l,3)} L`:`${number(largest_l*1000,2)} mL`;
+        notes.push(['Fuel used to the line',`${count} ${count===1?'lap':'laps'} updated · largest change ${change}`]);
+      }
       if(p.unknown_original_spans)notes.push(['Original laps without sample ranges',String(p.unknown_original_spans)]);
       if(p.unmatched_exclusions.length)notes.push(['Unmatched exclusions',p.unmatched_exclusions.map(l=>l.number==null?`ID ${l.id}`:`Lap ${l.number}`).join(', ')]);
-      $('analysis-diff').innerHTML=`<table><thead><tr><th>Measure</th><th>Saved</th><th>v${esc(p.version)}</th></tr></thead><tbody>${
+      $('analysis-diff').innerHTML=`<table><thead><tr><th>Measure</th><th>Saved</th><th>v${esc(p.version)}${p.importer?' · '+esc(p.importer):''}</th></tr></thead><tbody>${
         row('Usable laps',String,'usable_laps')+row('Best',lapTime,'best')+row('Median',lapTime,'median')
       }</tbody></table><dl>${notes.map(([name,value])=>`<dt>${esc(name)}</dt><dd>${esc(value)}</dd>`).join('')}</dl>`;
       $('analysis-ack').hidden=!p.unmatched_exclusions.length;

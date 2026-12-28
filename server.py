@@ -267,7 +267,8 @@ def attach_recording(id, path):
     if expected and expected != recording['sha256']:
         raise ValueError('This analysis belongs to a different recording. Check the original file.')
     candidate = analyze(DATA / 'recordings' / (recording['sha256'] + '.ibt'),
-                        recording_sha=recording['sha256'], legacy_attachment='analysis' not in old)
+                        recording_sha=recording['sha256'], legacy_attachment='analysis' not in old,
+                        attachment_rules=old.get('analysis', {}).get('rules'))
     validate_attachment(old, candidate)
     with LOCK:
         old = load_run(id)

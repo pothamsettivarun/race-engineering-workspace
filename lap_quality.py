@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import numpy as np
 
-RULES = 'crossings-2'
-# This is a fraction of one lap, not percent. A correction is restricted to
-# the first sample on a verified lap increment and requires SDK timing evidence.
+RULES = 'crossings-3'
+# Fraction of a lap. Only one sample either side of a verified increment
+# may be outside the expected range. Each lap needs its own SDK timing.
 LINE_EPSILON = .00005
 CAUTION = 8 | 16 | 256 | 16384 | 32768
 
@@ -14,11 +14,13 @@ def gap_limit(tick_rate):
     return max(.5, 3 / tick_rate)
 
 
-def distance_view(raw):
-    """Normalize a tiny first-sample undershoot on a derived axis only."""
+def distance_view(raw, *, correct_finish=True):
+    """Keep the derived axis in [0, 1), reserving 1 for the timed finish."""
     axis = np.array(raw, dtype=float, copy=True)
     if len(axis) and -LINE_EPSILON <= axis[0] < 0:
         axis[0] = 0
+    if correct_finish and len(axis) and 1 <= axis[-1] <= 1 + LINE_EPSILON:
+        axis[-1] = np.nextafter(1., 0.)
     return axis
 
 
@@ -27,15 +29,24 @@ def crossing(ch, i, tick_rate):
     session = ch.get('SessionNum')
     if not (0 <= i < len(time) and -LINE_EPSILON <= dist[i] < .03): return False
     if i == 0: return dist[i] >= 0
-    if not (.97 < dist[i-1] < 1 and lap[i] == lap[i-1]+1
+    if not (.97 < dist[i-1] <= 1 + LINE_EPSILON and lap[i] == lap[i-1]+1
             and (session is None or session[i] == session[i-1])
             and 0 <= time[i]-time[i-1] <= gap_limit(tick_rate)):
         return False
-    if dist[i] < 0:
+    overshoot = dist[i-1] >= 1
+    if overshoot:
+        # Verify forward travel into the line, even when checking the next lap.
+        if (i < 2 or not .97 < dist[i-2] < 1 or lap[i-2] != lap[i-1]
+                or (session is not None and session[i-2] != session[i-1])
+                or not 0 <= time[i-1]-time[i-2] <= gap_limit(tick_rate)
+                or dist[i] < 0 or 'LapCompleted' not in ch):
+            return False
+    if dist[i] < 0 or overshoot:
         # A spawn, reset or reverse crossing is not numerical jitter.
         completed = ch.get('LapCompleted')
         if completed is not None and completed[i] != completed[i-1]+1: return False
         if i+1 >= len(time) or not 0 <= dist[i+1] < .03 or lap[i+1] != lap[i]: return False
+        if overshoot and dist[i+1] < dist[i]: return False
         if session is not None and session[i+1] != session[i]: return False
         if not 0 <= time[i+1]-time[i] <= gap_limit(tick_rate): return False
     return True
@@ -72,7 +83,7 @@ def sdk_timing(ch, stop, duration, tick_rate):
             'updated': bool(len(changed))}
 
 
-def assess(ch, start, stop, tick_rate):
+def assess(ch, start, stop, tick_rate, *, correct_finish=True):
     """Classify alignment independently from representative-pace exclusions."""
     time, dist, lap = (ch[k] for k in ('SessionTime','LapDistPct','Lap'))
     session = ch.get('SessionNum')
@@ -81,19 +92,22 @@ def assess(ch, start, stop, tick_rate):
     last = stop if ended else stop-1
     duration = float(time[last]-time[start])
     timing = sdk_timing(ch, stop, duration, tick_rate) if ended else {'status': 'unavailable'}
-    d = distance_view(dist[start:stop])
+    d = distance_view(dist[start:stop], correct_finish=correct_finish)
     dt = np.diff(time[start:last+1])
     delta = np.diff(d)
     gap = bool(np.any(dt > gap_limit(tick_rate)))
     aligned = (ended and crossing(ch, start, tick_rate) and crossing(ch, stop, tick_rate)
                and .97 < d[-1] < 1 and np.isfinite(d).all()
                and np.all((delta >= 0) & (delta <= .5)) and np.all(dt >= 0) and not gap)
-    negative = bool(dist[start] < 0 or (ended and dist[stop] < 0))
+    overshoot = (start > 0 and dist[start-1] >= 1) or (ended and dist[stop-1] >= 1)
+    if overshoot and not correct_finish:
+        aligned = False
+    corrected = bool(dist[start] < 0 or (ended and dist[stop] < 0) or overshoot)
     reasons = []
     if not aligned: reasons.append('Partial lap / outlap / discontinuity')
     if gap: reasons.append('Telemetry gap')
     if duration < 15: reasons.append('Too short for a representative lap')
-    if aligned and negative and timing['status'] != 'matched':
+    if aligned and corrected and timing['status'] != 'matched':
         reasons.append('Timing-line correction requires matching simulator time')
         aligned = False
     elif aligned and timing['status'] == 'mismatch':
@@ -110,4 +124,4 @@ def assess(ch, start, stop, tick_rate):
     if 'SessionFlags' in ch and np.any(ch['SessionFlags'][start:stop].astype(np.uint32) & CAUTION):
         reasons.append('Caution or red flag')
     return {'complete': bool(aligned), 'duration': duration, 'ended': bool(ended), 'reasons': reasons,
-            'timing': timing, 'corrected_boundary': bool(aligned and negative)}
+            'timing': timing, 'corrected_boundary': bool(aligned and corrected)}

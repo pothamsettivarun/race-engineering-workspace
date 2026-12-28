@@ -24,7 +24,7 @@ def percentile(values, p):
     return finite(np.percentile(values, p)) if len(values) else None
 
 
-def lap_metrics(ch, start, stop):
+def lap_metrics(ch, start, stop, *, finish_crossing):
     speed = ch['Speed'][start:stop]
     dt = np.diff(ch['SessionTime'][start:stop], append=ch['SessionTime'][stop])
     dt = np.clip(dt, 0, 1)
@@ -43,9 +43,12 @@ def lap_metrics(ch, start, stop):
         result['overlap_seconds'] = finite(np.sum(dt[(brake > .1) & (throttle > .1) & moving]))
         result['full_throttle_pct'] = finite(np.mean(throttle[moving] > .95) * 100) if moving.any() else None
     if 'FuelLevel' in ch:
+        # The closing line is the next lap's opening sample. Other metrics
+        # retain the half-open trace interval, including for partial segments.
+        end = stop if finish_crossing else stop - 1
         result['fuel_start_l'] = finite(ch['FuelLevel'][start])
-        result['fuel_end_l'] = finite(ch['FuelLevel'][stop - 1])
-        result['fuel_used_l'] = finite(ch['FuelLevel'][start] - ch['FuelLevel'][stop - 1])
+        result['fuel_end_l'] = finite(ch['FuelLevel'][end])
+        result['fuel_used_l'] = finite(ch['FuelLevel'][start] - ch['FuelLevel'][end])
     for name in ['AirTemp', 'TrackTemp', 'TrackTempCrew', 'WindVel', 'TrackWetness']:
         if name in ch:
             result[name] = percentile(ch[name][start:stop], 50)
@@ -53,10 +56,12 @@ def lap_metrics(ch, start, stop):
 
 
 ANALYSIS_VERSION = '0.6.0'
-IMPORTER_VERSION = 'ibt-2'
+IMPORTER_VERSION = 'ibt-3'
 
 
-def analyze(path, *, recording_sha=None, legacy_attachment=False):
+def analyze(path, *, recording_sha=None, legacy_attachment=False, attachment_rules=None):
+    # Reattachment must reproduce the saved traces and verdict on each lap.
+    correct_finish = attachment_rules != 'crossings-2'
     log = IBT(path)
     recording_sha = recording_sha or digest(path)
     ch = log.channels
@@ -71,9 +76,9 @@ def analyze(path, *, recording_sha=None, legacy_attachment=False):
     for start, stop in zip(bounds[:-1], bounds[1:]):
         if stop - start < 3:
             continue
-        quality = assess(ch, start, stop, log.tick_rate)
+        quality = assess(ch, start, stop, log.tick_rate, correct_finish=correct_finish)
         complete, ended, reasons, duration = (quality[k] for k in ('complete','ended','reasons','duration'))
-        p = distance_view(dist[start:stop])
+        p = distance_view(dist[start:stop], correct_finish=correct_finish)
         if legacy_attachment:
             # An unversioned summary must be matched with its original display
             # and eligibility rules. Never substitute a new analysis on attach.
@@ -98,6 +103,10 @@ def analyze(path, *, recording_sha=None, legacy_attachment=False):
             if name in ch:
                 factor = 3.6 if name == 'Speed' else 100 if name in ['Throttle', 'Brake'] else 180 / math.pi if name in ['SteeringWheelAngle', 'YawRate'] else 1000 if 'rideHeight' in name else 1
                 traces[name] = [finite(v * factor) for v in ch[name][indexes]]
+        # Standard rounding would place a corrected final sample at the same
+        # distance as the later timed finish, making its duration ambiguous.
+        if complete and not legacy_attachment and dist[stop-1] >= 1:
+            traces['distance'][-1] = float(p[-1] * 100)
         # Append the measured boundary for complete laps so time deltas reach the finish.
         if complete or (legacy_attachment and ended):
             traces['distance'].append(100.0)
@@ -110,7 +119,9 @@ def analyze(path, *, recording_sha=None, legacy_attachment=False):
                      'key': f'{recording_sha}:{start}:{stop}',
                      'timing': quality['timing'], 'corrected_boundary': quality['corrected_boundary'],
                      'duration': round(duration, 4), 'complete': bool(complete), 'eligible': not reasons,
-                     'reasons': reasons, 'metrics': lap_metrics(ch, start, stop) if ended else {}, 'traces': traces})
+                     'reasons': reasons, 'traces': traces,
+                     'metrics': lap_metrics(ch, start, stop, finish_crossing=complete and correct_finish and not legacy_attachment)
+                                if ended else {}})
     condition_data = {}
     indexes = np.unique(np.linspace(0, len(time) - 1, min(500, len(time)), dtype=int))
     for channel, (key, unit) in CONDITIONS.items():

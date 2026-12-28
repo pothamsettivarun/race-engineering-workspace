@@ -42,7 +42,8 @@ def span_key(run, lap):
 def revision_token(run, profile):
     """Bind the preview to the original evidence, notes, profile and review history."""
     material = [run['id'], run.get('recording'), run.get('analysis'), run.get('notes'),
-                [(l['id'], l.get('sample_start'), l.get('sample_stop'), l['eligible'], l['duration'])
+                [(l['id'], l.get('sample_start'), l.get('sample_stop'), l['eligible'], l['duration'],
+                  l.get('metrics', {}).get('fuel_used_l'))
                  for l in run['laps']], run.get('ai_history'), run.get('experiments'),
                 ANALYSIS_VERSION, IMPORTER_VERSION, RULES, profile]
     return hashlib.sha256(json.dumps(material, sort_keys=True, separators=(',',':')).encode()).hexdigest()
@@ -72,10 +73,21 @@ def prepare_revision(data, old):
     new['summary'] = summary(new)
     before = {span_key(old,l): l for l in eligible(old) if span_key(old,l)}
     after = {l['key']: l for l in eligible(new)}
+    # Only compare measurements from identical raw sample spans. A change in
+    # lap eligibility or an unmatched segment is reported separately.
+    saved_burn = {span_key(old,l):l.get('metrics', {}).get('fuel_used_l') for l in old['laps']}
+    fuel_changes = []
+    for lap in new['laps']:
+        prior = saved_burn.get(lap['key'])
+        burn = lap['metrics'].get('fuel_used_l')
+        if lap['complete'] and prior is not None and burn is not None and prior != burn:
+            fuel_changes.append(abs(burn-prior))
     original_count = len(eligible(old))
     token = revision_token(old, new['analysis']['corner_revision'])
     preview = {'source_id': old['id'], 'token': token, 'version': ANALYSIS_VERSION,
                'before': summary(old), 'after': new['summary'],
+               'importer': IMPORTER_VERSION,
+               'fuel_changes': {'count':len(fuel_changes), 'largest_l':round(max(fuel_changes,default=0),5)},
                'newly_eligible': [l['number'] for k,l in after.items() if k not in before],
                'no_longer_eligible': [l['number'] for k,l in before.items() if k not in after],
                'unknown_original_spans': original_count-len(before),

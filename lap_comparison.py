@@ -140,7 +140,7 @@ def read_lap(data, run, lap_id):
     gap = gap_limit(log.tick_rate)
     edges = [k for k in ('SessionTime','LapDistPct','Lap','SessionNum','LapCompleted') if k in log.headers]
     for index in (start, stop):
-        offset = max(0, index-1)
+        offset = max(0, index-2)
         boundary = log.read_samples(edges, offset, min(log.count, index+2))
         if not crossing(boundary, index-offset, log.tick_rate):
             raise ValueError('Lap has a discontinuous start or finish crossing. Choose another lap.')

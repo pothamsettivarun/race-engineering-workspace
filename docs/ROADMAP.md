@@ -12,7 +12,7 @@ The release goal is to make a race call or setup conclusion traceable to its evi
 | 2 | [Recording integrity](OVERVIEW.md#section-8) | Implemented | Verify near-zero timing-line crossings, version analyses, preserve historical decisions and recover transient telemetry events |
 | 3 | [Spectator fuel](OVERVIEW.md#section-7) | Implemented, simulator checks pending | Separate manual and HUD sources, detect suspect captures, reset after changes of car or stint, verify freshness |
 | 4 | [Engineering evidence](OVERVIEW.md#section-15) | Implemented | Compare compatible evidence, bound AI context and tool scope, protect edits and avoid stale results |
-| 5 | [Release checks](#upgrade-and-recovery-checks) | Recovery implemented, final checks in progress | Repeat software checks, validate saved examples, document upgrade and recovery, record the outstanding simulator tests |
+| 5 | [Release checks](#upgrade-and-recovery-checks) | Offline checks passed, simulator acceptance pending | Repeat software checks, validate saved examples, document upgrade and recovery, record the outstanding simulator tests |
 
 ### Repeat the software checks
 
@@ -49,12 +49,13 @@ python tests/validate_remote_endurance.py
 
 - The [race decision tests](../tests/test_race_decisions.py) exercise closure of the fuel window, interrupted stops, service readback, driver linkage, delayed timing and a plan revised between submission and dispatch.
 - The [browser test](../tests/browser_decisions.py) checks a stale draft, an explicit manual change, stop review and 2,003 field laps. It verifies a damaged journal warning on desktop and phone, then opens an unreadable checkpoint and switches back. It issues no simulator command.
+- The [player timing tests](../tests/test_player_timing.py) cover delayed, repeated, conflicting and unavailable simulator times. An interrupted confirmation stays out of fuel totals, including after a hard restart.
 - The [restart tests](../tests/test_live_recovery.py) cover partial writes, damaged neighboring records, mismatched identities, invalid plans and filtered journal pages. A recoverable restart keeps its saved decisions and records a gap. An unusable plan cannot take over a fresh session.
 - The [stream test](../tests/test_live_stream.py) reconstructs the original state, including dropped updates, a reorder, a session change and replay. With 64 cars and 20 stored laps each, 30 synthetic frames measured about 5.15 MB in full versus 0.59 MB in compact mode. These are serialized event bytes before network overhead.
 
 ### Recording checks
 
-The [recording tests](../tests/test_recording_quality.py) build temporary IBTs with delayed timing, repeated timestamps, tiny timing-line undershoots, discontinuities, flag changes and a one-tick suspension event. They also verify that a preview leaves the original file unchanged and that manual exclusions follow exact sample spans. The [browser check](../tests/browser_recordings.py) opens an older import, reviews a copy, follows a transient event in both worksheets and returns to the previous analysis.
+The [recording tests](../tests/test_recording_quality.py) build temporary IBTs with delayed timing, repeated timestamps, single-sample timing-line undershoots and overshoots, discontinuities, flag changes and a one-tick suspension event. They also verify that a preview leaves the original file unchanged and that manual exclusions follow exact sample spans. The [browser check](../tests/browser_recordings.py) opens an older import, reviews a copy, follows a transient event in both worksheets and returns to the previous analysis.
 
 ```sh
 python tests/browser_recordings.py
@@ -63,6 +64,12 @@ python tests/browser_evidence.py
 ```
 
 An offline cross-check on 18 local recordings reopened all 293 eligible laps against their original timestamps, including three confirmed timing-line corrections. All 3,516 tested channel ranges preserved their extrema in the saved previews. All 879 tested chart ranges at 320 pixels retained both extrema. These recordings are private and are separate from the public synthetic fixtures.
+
+For an optional private check, play a completed player IBT through the 20 Hz collector. The [playback script](../tests/validate_recorded_live.py) reads the input, stores its journal in a temporary folder and verifies the file checksum afterward. It never starts the SDK. Use `--retained` in place of `--files` to read all files in `data/recordings/`. The recording must contain player fuel, track status, incident, lap and timing channels at a whole multiple of 20 Hz.
+
+```sh
+python tests/validate_recorded_live.py --files "path/to/recording.ibt"
+```
 
 ### Spectator fuel checks
 
@@ -99,16 +106,39 @@ python tests/browser_recovery.py
 
 The [browser test](../tests/browser_recovery.py) starts without an active recording, checks desktop and phone layouts, restores a session, reopens the app and restores the session again. It uses a temporary data folder.
 
+### Offline acceptance record
+
+The following checks were run during the v0.6 development milestones. Private recordings and workspaces stay local.
+
+| Check | Evidence |
+| --- | --- |
+| Installation and recovery | Clean Windows environments on Python 3.11 and 3.14 started with an empty library. A backup rehearsal restored an active run, a removed run and their recordings in a separate workspace. Both originals reopened. |
+| Browser and endurance | Twelve generated Edge workflows, three browser checks with local recordings and two accelerated eight-hour workloads. Each endurance workload processed 576,001 frames and 480 laps. The remote workload maintained eight streams. |
+| Native timing | All 287 eligible laps across 16 retained recordings reopened in lap comparison and reached their recorded finish time. Four additional eligible laps had single-sample finish overshoots corroborated by simulator timing. |
+| Player-only playback | From 2,220,116 raw samples, 740,043 frames entered the collector. All 272 laps accepted by both paths agreed with the corresponding sampled crossings. The largest differences from native timing and burn were 0.03333 s and 0.00164 L. |
+
+**Why the counts differ.** Fourteen recorded laps had no positive fuel use. One had no confirming simulator result. Live excluded these from the fuel estimate. Four laps accepted by Live had a one-sample track-surface flag between collector updates. Review the original recording for short events. The playback checks player channels only. It cannot validate opposition timing, pit commands, actual screen capture or black-box settings.
+
 ## Simulator acceptance
 
 Use an isolated test session with a driver and a second engineer. Compare observations with the actual black box and saved telemetry. The [previous Practice test](../REMOTE_ACCEPTANCE.md) predates these changes.
 
-- [ ] Drive through at least three normal laps and one invalid lap. Compare timing and last-lap burn against the logged crossings.
+Record the build, car, circuit, session time, expected result and observed result for each check. Keep the supporting journal, recording or screenshot locally.
+
+### Practice and pit service
+
+- [ ] Drive through at least three normal laps and one invalid lap. Compare timing and last-lap burn against the logged crossings. Watch for delayed confirmation and check that each crossing counts just once.
 - [ ] Commit a stop and change consumption. Verify a fixed lap, warning and draft invalidation. Stay out on purpose with sufficient fuel. Resolve the missed stop and check the journal.
 - [ ] Verify a fuel-only stop, a drive-through and an actual tire change. Compare service and selection readback separately. Check behavior after a driver swap.
 - [ ] Change one service in a controlled session. Confirm unrelated amounts and flags stay unchanged. Verify dispatch is blocked during service, inside the stall, in replay and after revocation.
+
+### Race finish and fuel
+
 - [ ] Observe a timed finish and checkered flag. Check the line estimate, fuel contingency, actual leader timing and stopped countdown.
 - [ ] Verify Race Auto Fuel activation and its margin directly in the black box. The SDK cannot confirm that margin.
+
+### Spectator session
+
 - [ ] Compare Spotter captures against the current fuel and advancing race clock in the intended display mode. Check liters and US gallons. Include a frozen capture, camera switch, pit visit, refill, driver change and Manual override during recognition. Verify that each invalid reading clears the projection.
 
 ## Later releases

@@ -106,7 +106,7 @@ Stop the server with Ctrl+C.
 2. **After the run** · Choose **Import telemetry** and open the completed `.ibt`. In **Stint**, exclude laps affected by traffic. Pick two laps in **Telemetry** or open **Lap comparison** for separate recordings of the same layout.
 3. **Before the next run** · Check fuel and **Conditions**, inspect the saved garage values in **Setup**, then use **Compare Stints** to review pace and consistency. Record driver feedback and a test objective in **Engineer**. The **Library** holds your reference material.
 
-**Chasing a brief spike?** Click a chart’s minimum or maximum to zoom to the original sample. Check the brake, steering and ride-height traces at that instant. For an older import, use [Run info → Preview new analysis](docs/GUIDE.md#review-a-saved-recording-with-the-current-lap-rules) to see how the current lap rules affect your times before saving a separate copy.
+**Chasing a brief spike?** Click a chart’s minimum or maximum to zoom to the original sample. Check the brake, steering and ride-height traces at that instant. For an older import, use [Run info → Preview new analysis](docs/GUIDE.md#review-a-saved-recording-with-the-current-lap-rules) to review recovered laps and changes in fuel used between crossings before saving a separate copy.
 
 ### What stays on your PC
 
@@ -122,7 +122,7 @@ With [optional AI investigations](docs/GUIDE.md#ai-and-your-engineering-library)
 
 [![Windows and Linux tests](https://github.com/pothamsettivarun/race-engineering-workspace/actions/workflows/tests.yml/badge.svg)](https://github.com/pothamsettivarun/race-engineering-workspace/actions/workflows/tests.yml)
 
-**v0.6 is in development.** The current build shows `0.6.0-dev` in **Import telemetry**. [Live → History](docs/OVERVIEW.md#section-6) now flags damaged checkpoints and incomplete journals while keeping readable events available.
+**v0.6 is in development.** The current build shows `0.6.0-dev` in **Import telemetry**. [Live → History](docs/OVERVIEW.md#section-6) now flags damaged checkpoints and incomplete journals while keeping readable events available. Live fuel checks delayed lap times before counting a clean lap. The [offline acceptance record](docs/ROADMAP.md#offline-acceptance-record) covers recorded playback and the remaining simulator checks.
 
 A [two-PC Practice test](REMOTE_ACCEPTANCE.md) confirmed a 50 L fuel request and both left-side tire selections. The [simulator checklist](docs/ROADMAP.md#simulator-acceptance) covers the latest strategy changes, Race Auto Fuel and experimental HUD fuel capture.
 

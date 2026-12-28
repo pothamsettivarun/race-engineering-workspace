@@ -39,6 +39,13 @@ end expresses additional fuel in tank loads above reserve, with a fuel-only mini
 stop count. Actual feasible stop laps are checked in Strategy. Fuel range works in
 testing without a race target; finish fuel and pits to end need a target.
 
+If **Last lap** shows **waiting for simulator timing**, give the collector up to
+five seconds of session time. It keeps the fuel reading from the line while it
+checks the reported lap time. A mismatch over 0.12 seconds or an interruption
+leaves the lap out of the fuel calculation. Check **History** before revising
+the plan. When a brief incident is in doubt, review the original IBT because a
+20 Hz collector can miss an event between updates.
+
 **If the basis is unavailable** defaults to pausing the calculation. To use a fallback,
 choose the session average or last five median. The pitwall labels the actual source.
 Check the next-line warning before using the latest safe pit. If retaining reserve
@@ -394,7 +401,7 @@ The current Corvette Indy recording has been attached and verified.
 ### Review a saved recording with the current lap rules
 
 1. Open the run and choose **Run info**. Older imports can show an unrecorded analysis version.
-2. Select **Preview new analysis**. Compare the best and median times, usable lap count and any corrections near the timing line. Check which exclusions matched.
+2. Select **Preview new analysis**. Compare the best and median times, usable lap count and any corrections near the timing line. Check which exclusions matched. If **Fuel used to the line** appears, check the count and largest change. The current importer includes the last interval up to the crossing. An older import may have stopped one sample earlier.
 3. Use **Save as new analysis** to keep both versions. When a manual exclusion has no matching sample range, review it before confirming and reapply it in **Stint** if needed.
 4. Check **Stint** for timing-line corrections and other flags. A recovered crossing can still be unrepresentative. Check traffic, incidents, fuel and tires before saving a new verdict.
 5. Open **Run info** in the new copy to return to the earlier analysis. Its notes, verdict and AI history remain intact.

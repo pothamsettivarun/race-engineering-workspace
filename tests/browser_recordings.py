@@ -51,6 +51,9 @@ def main():
                 page.click('#analysis-preview')
                 page.wait_for_selector('#analysis-changes:visible')
                 assert '1, 2' in page.inner_text('#analysis-diff')
+                assert 'Fuel used to the line' in page.inner_text('#analysis-diff')
+                assert 'largest change 10.00 mL' in page.inner_text('#analysis-diff')
+                assert 'ibt-3' in page.inner_text('#analysis-diff')
                 assert 'keep' in page.inner_text('#analysis-message')
                 assert original.read_bytes()==saved and list(original.parent.iterdir())==[original]
                 for size in (desktop, mobile):

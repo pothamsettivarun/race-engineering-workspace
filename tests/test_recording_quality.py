@@ -79,6 +79,36 @@ class RecordingQuality(unittest.TestCase):
         self.enterContext(patch.object(server, 'DATA', self.data))
         timed_log(self.path)
 
+    def test_complete_lap_burn_uses_the_same_crossing_as_the_clock(self):
+        timed_log(self.path, jitter=0.)
+        raw = IBT(self.path).channels['FuelLevel']
+        current = analyze(self.path)
+        first, second, third = current['laps'][:3]
+        self.assertEqual(first['metrics']['fuel_end_l'],second['metrics']['fuel_start_l'])
+        self.assertEqual(second['metrics']['fuel_end_l'],third['metrics']['fuel_start_l'])
+        self.assertAlmostEqual(first['metrics']['fuel_used_l'],float(raw[0]-raw[120]),places=5)
+        self.assertNotEqual(first['metrics']['fuel_end_l'],round(float(raw[119]),5))
+        self.assertAlmostEqual(sum(l['metrics']['fuel_used_l'] for l in (first,second,third)),
+                               float(raw[0]-raw[360]),places=4)
+
+    def test_fuel_revision_is_visible_and_never_rewrites_the_older_answers(self):
+        timed_log(self.path,jitter=0.)
+        prior = server.import_run(self.path)
+        prior['analysis']['importer'] = 'ibt-2'
+        prior['ai_history'] = [{'question':'Last lap?', 'answer':'Use the saved reading.'}]
+        metrics = prior['laps'][0]['metrics']
+        metrics.update(fuel_used_l=1.19, fuel_end_l=48.81)
+        server.save_run(prior)
+        path = server.run_path(prior['id'])
+        saved = path.read_bytes()
+        self.assertFalse(analysis_status(prior)['current'])
+        preview = server.reanalyze_run(dict(id=prior['id'],action='preview'))
+        self.assertEqual(preview['fuel_changes']['count'],1)
+        self.assertAlmostEqual(preview['fuel_changes']['largest_l'],.01,places=5)
+        self.assertEqual(preview['newly_eligible'],[])
+        self.assertEqual(preview['no_longer_eligible'],[])
+        self.assertEqual(path.read_bytes(),saved)
+
     def test_lagged_result_permits_tiny_boundary_correction_and_keeps_source(self):
         checksum = digest(self.path)
         run = server.import_run(self.path)
@@ -102,6 +132,67 @@ class RecordingQuality(unittest.TestCase):
         self.assertEqual(page['distance_range'][0], 0)
         self.assertEqual(digest(self.path), checksum)
         self.assertEqual(digest(open_recording(self.data, run).path), checksum)
+
+    def test_tiny_finish_overshoot_needs_independent_timing_on_each_side(self):
+        timed_log(self.path, jitter=.0001, edits={119:{'LapDistPct':1.000018}})
+        before = digest(self.path)
+        run = server.import_run(self.path)
+        first, second = run['laps'][:2]
+        self.assertTrue(first['corrected_boundary'] and second['corrected_boundary'])
+        self.assertEqual(len(eligible(run)), 3)
+        for lap in (first, second):
+            original = read_lap(self.data, run, lap['id'])
+            self.assertTrue(np.all(np.diff(original['distance']) > 0))
+            self.assertEqual(original['time'][-1], 60.)
+        original = read_lap(self.data, run, first['id'])
+        self.assertGreater(original['samples']['LapDistPct'][-1], 1.)
+        self.assertLess(first['traces']['distance'][-2], 100.)
+        self.assertEqual(first['traces']['time'][-1], 60.)
+        self.assertLess(original['raw_distance'][-1], 100.)
+        self.assertAlmostEqual(original['raw_distance'][-1], 100.)
+        self.assertEqual(digest(self.path), before)
+        channels = IBT(self.path).channels
+        channels['LapLastLapTime'][122:240] = 72.
+        self.assertFalse(assess(channels, 0, 120, 2)['complete'])
+        self.assertTrue(assess(channels, 120, 240, 2)['complete'])
+
+    def test_reattach_older_analysis_keeps_the_original_finish_rule(self):
+        timed_log(self.path, jitter=.0001, edits={119:{'LapDistPct':1.000018}})
+        run = server.import_run(self.path)
+        run['analysis'].update(rules='crossings-2', importer='ibt-2')
+        # Recreate the original saved trace ending above 100%, with no
+        # synthetic end point because the earlier importer rejected the lap.
+        for lap in run['laps'][:2]:
+            lap.update(complete=False, eligible=False, corrected_boundary=False,
+                       reasons=['Partial lap / outlap / discontinuity'])
+            for values in lap['traces'].values():
+                values.pop()
+        run['laps'][0]['traces']['distance'][-1] = 100.0018
+        run.pop('recording')
+        server.save_run(run)
+        attached = server.attach_recording(run['id'], self.path)
+        self.assertEqual(attached['laps'], run['laps'])
+        preview = server.reanalyze_run(dict(id=run['id'],action='preview'))
+        self.assertEqual(preview['newly_eligible'], [1,2])
+        self.assertEqual(server.load_run(run['id'])['laps'], run['laps'])
+
+    def test_finish_overshoot_does_not_mask_a_broken_crossing(self):
+        timed_log(self.path, jitter=.0001, edits={119:{'LapDistPct':1.000018}})
+        channels = IBT(self.path).channels
+        for field, index, value in [
+            ('LapDistPct',119,1.0002), ('LapDistPct',118,1.00001),
+            ('LapDistPct',118,.89), ('LapDistPct',120,-.00001),
+            ('LapDistPct',121,.00001), ('LapCompleted',120,0),
+            ('SessionNum',118,1), ('SessionTime',118,57), ('Lap',118,0)
+        ]:
+            with self.subTest(field=field, index=index):
+                current = copy.deepcopy(channels)
+                current[field][index] = value
+                for start in (0,120):
+                    self.assertFalse(assess(current, start, start+120, 2)['complete'])
+        del channels['LapLastLapTime']
+        for start in (0,120):
+            self.assertFalse(assess(channels, start, start+120, 2)['complete'])
 
     def test_resets_reverse_crossings_and_deep_undershoots_fail_closed(self):
         channels = IBT(self.path).channels

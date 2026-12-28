@@ -314,6 +314,9 @@ If the latest lap is excluded, its consumption becomes unavailable. Stint preser
 - Telemetry discontinuities
 - Missing eligibility channels
 - Invalid or nonpositive fuel consumption
+- Missing or conflicting confirmation after the simulator has supplied a last-lap timing channel
+
+When **Last lap** says **waiting for simulator timing**, the lap has crossed the line and its burn is still provisional. Stint records time and fuel at the crossing and waits up to five seconds of session time for the simulator result. A new positive time must agree within 0.12 seconds. If the value stays unchanged, Stint waits out the window and applies the same tolerance. This allows equal consecutive times. A gap, replay, restart or switch of session interrupts the check. With no timing channel at either side of the line, the measured interval and ordinary eligibility checks still apply.
 
 This prevents a refueling lap or disrupted lap from corrupting the representative consumption estimate.
 
@@ -1029,7 +1032,7 @@ Open **Removed** above the session list or choose **Import telemetry → Removed
 
 Open **Run info** to see the analysis version, importer, lap rules, sampling rate, recording checksum and the corner profile revision used at import, when available. Unversioned runs keep their saved results. Attaching a recording to an older run checks the original import rules.
 
-**Preview new analysis** reads the retained IBT and lists timing-line corrections, changes in eligible laps, the best and median times, and the status of manual exclusions. Nothing is saved during preview. If the source run or corner profile changes before you save, preview it again.
+**Preview new analysis** reads the retained IBT and lists timing-line corrections, changes in eligible laps, the best and median times, and the status of manual exclusions. Starting with importer `ibt-3`, complete laps measure fuel from the opening sample to the next crossing. That closing sample also opens the next lap. The preview compares complete laps with identical sample ranges, shows how many fuel measurements changed and gives the largest absolute difference. Nothing is saved during preview. If the source run or corner profile changes before you save, preview it again.
 
 **Save as new analysis** creates an independent run that shares the same original recording. It copies setup notes, test objectives and feedback. Exclusions transfer only when the recording checksum and exact start and stop sample indices match. You must review exclusions that cannot be matched. The original keeps its verdict, history and answers. The new copy starts untested. Use **Run info** to return to the previous analysis while it is still in the session list.
 
@@ -1477,9 +1480,9 @@ Flagged laps cannot be manually promoted into the clean-lap population.
 
 #### Timing-line edge cases
 
-At the timing line, a single negative `LapDistPct` sample as small as −0.00005 of a lap can represent a real crossing. Stint checks the lap increment, any recorded completed-lap counter, the end of the previous lap, the next sample, the session and time continuity. Each affected lap must also match its own simulator time. The result may arrive up to five seconds after the line. The tolerance is the larger of 0.12 seconds and two sample intervals.
+A single `LapDistPct` sample can fall just below 0 on the new lap or reach or slightly exceed 1 on the previous lap. The maximum correction is 0.00005 of a lap on either side. Stint checks the lap increment, completed-lap counter when available, adjacent samples, session and time continuity. A finish overshoot also requires the completed-lap counter and forward travel on both sides. Two out-of-range samples at the same crossing fail this check. Each affected lap must also match its own simulator time. The result may arrive up to five seconds after the line. The tolerance is the larger of 0.12 seconds and two sample intervals.
 
-Only the derived distance axis is set to zero at that crossing. The IBT, original sample indices and numerical evidence rows keep the recorded value. **Stint** marks corrected boundaries. A correction leaves other flags and manual exclusions in place. Gaps longer than the larger of 0.5 seconds and three sample intervals break continuity, including at the finish.
+The derived distance axis places a corrected opening sample at zero and a corrected closing sample just below 100%. The measured finish time stays at 100%. The IBT, original sample indices and numerical evidence rows keep the recorded value. **Stint** marks corrected boundaries. A correction leaves other flags and manual exclusions in place. Gaps longer than the larger of 0.5 seconds and three sample intervals break continuity, including at the finish.
 
 [Back to contents](#stint-application-overview)
 
@@ -2371,7 +2374,7 @@ The following capabilities are either documented in the backlog or absent from t
 
 ## 24. Verification and simulator acceptance
 
-The [release check command](../tests/verify_release.py) runs the core checks and checks the syntax of every browser script. The [roadmap](ROADMAP.md#repeat-the-software-checks) covers the optional Windows browser checks and both accelerated eight-hour workloads.
+The [release check command](../tests/verify_release.py) runs the core checks and checks the syntax of every browser script. The [roadmap](ROADMAP.md#repeat-the-software-checks) covers the optional Windows browser checks and both accelerated eight-hour workloads. The [offline acceptance record](ROADMAP.md#offline-acceptance-record) documents where player-only playback and the original recordings differ.
 
 The [automated test workflow](../.github/workflows/tests.yml) runs the Python suite, the published Indianapolis measurements and the Spotter logic checks on Windows and Linux. These checks work without a simulator. Node.js is needed for JavaScript verification. Running Stint itself requires no Node.js installation.
 
