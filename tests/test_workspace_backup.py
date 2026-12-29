@@ -56,6 +56,30 @@ class WorkspaceBackupTests(unittest.TestCase):
         self.assertEqual(len(catalog(self.source)['runs']),1)
         self.assertEqual(backup.verify(self.snapshot),manifest)
 
+    def test_restore_reproduces_cross_event_pairs_and_excludes_removed_original(self):
+        from test_lap_comparison import recording
+        with patch.object(server, 'DATA', self.source), patch.object(server, 'JOBS', None):
+            runs = []
+            for event in (101, 102, 103):
+                for arb in (3, 4):
+                    path = self.root / f'{event}-{arb}.ibt'
+                    recording(path, event_id=event, arb=arb, slower=(event == 102) == (arb == 3))
+                    runs.append(server.import_run(path))
+            server.remove_run(runs[-1]['id'])
+            before = server.check_repeatability(*runs[:2])
+            self.assertEqual(before['mode'], 'contrast')
+            self.assertEqual(before['used'], 2)
+            self.assertEqual(len(before['events']), 3)
+        backup.create(self.source, self.snapshot)
+        backup.restore(self.snapshot, self.dest)
+        with patch.object(server, 'DATA', self.dest), patch.object(server, 'JOBS', None):
+            selected = [server.load_run(run['id']) for run in runs[:2]]
+            self.assertEqual(server.check_repeatability(*selected), before)
+            server.restore_run(removed_sessions(self.dest)[0])
+            self.assertEqual(server.check_repeatability(*selected)['used'], 3)
+        with patch.object(server, 'DATA', self.source):
+            self.assertEqual(server.check_repeatability(*runs[:2]), before)
+
     def test_corruption_with_unchanged_file_length_blocks_restore(self):
         backup.create(self.source,self.snapshot)
         stored = self.snapshot/'data'/self.sample.relative_to(self.source)

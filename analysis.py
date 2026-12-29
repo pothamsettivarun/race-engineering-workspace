@@ -62,6 +62,7 @@ IMPORTER_VERSION = 'ibt-3'
 def analyze(path, *, recording_sha=None, legacy_attachment=False, attachment_rules=None):
     # Reattachment must reproduce the saved traces and verdict on each lap.
     correct_finish = attachment_rules != 'crossings-2'
+    check_progress = not legacy_attachment and attachment_rules not in ('crossings-2', 'crossings-3')
     log = IBT(path)
     recording_sha = recording_sha or digest(path)
     ch = log.channels
@@ -76,7 +77,8 @@ def analyze(path, *, recording_sha=None, legacy_attachment=False, attachment_rul
     for start, stop in zip(bounds[:-1], bounds[1:]):
         if stop - start < 3:
             continue
-        quality = assess(ch, start, stop, log.tick_rate, correct_finish=correct_finish)
+        quality = assess(ch, start, stop, log.tick_rate, correct_finish=correct_finish,
+                         check_progress=check_progress)
         complete, ended, reasons, duration = (quality[k] for k in ('complete','ended','reasons','duration'))
         p = distance_view(dist[start:stop], correct_finish=correct_finish)
         if legacy_attachment:

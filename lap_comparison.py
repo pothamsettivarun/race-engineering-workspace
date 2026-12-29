@@ -11,7 +11,7 @@ from analysis import TRACE_CHANNELS, corners
 from corner_map import key_for, load_profile, map_for, profile_key
 from live_maps import get_map
 from recordings import open_recording
-from lap_quality import distance_view, crossing, gap_limit
+from lap_quality import distance_view, crossing, gap_limit, forward_jump
 from trace_samples import extrema_indices
 
 
@@ -146,7 +146,7 @@ def read_lap(data, run, lap_id):
             raise ValueError('Lap has a discontinuous start or finish crossing. Choose another lap.')
     if (len(t) < 2 or not np.isfinite(t).all() or not np.isfinite(d).all()
             or np.any(np.diff(t) < 0) or np.any(np.diff(t) > gap)
-            or np.any(np.diff(d) < 0) or np.any(np.diff(d) > 50)
+            or np.any(np.diff(d) < 0) or forward_jump(np.diff(d)/100, np.diff(t))
             or not 0 <= d[0] < 3 or not 97 < d[-1] < 100
             or not 0 <= duration - t[-1] <= gap):
         raise ValueError('Lap distance/time is discontinuous or runs backwards; choose another lap.')

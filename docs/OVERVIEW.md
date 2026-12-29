@@ -1034,6 +1034,8 @@ Open **Removed** above the session list or choose **Import telemetry → Removed
 
 Open **Run info** to see the analysis version, importer, lap rules, sampling rate, recording checksum and the corner profile revision used at import, when available. Unversioned runs keep their saved results. Attaching a recording to an older run checks the original import rules.
 
+The `crossings-4` rules reject a jump within a lap larger than the greater of 3% of a lap or four times the average progress of a 15-second lap during the sample interval, capped at 50%. This screens for gross projection discontinuities. It cannot certify track limits. Older originals can still be reattached under their saved rules.
+
 **Preview new analysis** reads the retained IBT and lists timing-line corrections, changes in eligible laps, the best and median times, and the status of manual exclusions. Starting with importer `ibt-3`, complete laps measure fuel from the opening sample to the next crossing. That closing sample also opens the next lap. The preview compares complete laps with identical sample ranges, shows how many fuel measurements changed and gives the largest absolute difference. Nothing is saved during preview. If the source run or corner profile changes before you save, preview it again.
 
 **Save as new analysis** creates an independent run that shares the same original recording. It copies setup notes, test objectives and feedback. Exclusions transfer only when the recording checksum and exact start and stop sample indices match. You must review exclusions that cannot be matched. The original keeps its verdict, history and answers. The new copy starts untested. Use **Run info** to return to the previous analysis while it is still in the session list.
@@ -1174,6 +1176,9 @@ Stint contains a configuration-specific corner mapping system.
 |---|---:|---|---|
 | Indianapolis Motor Speedway | 448 | Road Course | T1–T14 |
 | Watkins Glen International | 434 | Boot | T1–T11 |
+| Daytona International Speedway | 192 | Road Course | T1–T12 |
+
+[Daytona](GUIDE.md#daytona-road-course) uses separate T9 and T10 rows for the Le Mans Chicane. The GPS outline is a simplified median of three driven paths. References and section edges are editable.
 
 Watkins Glen additionally includes the Bus Stop as a separate named lap-comparison section.
 
@@ -1201,7 +1206,7 @@ When a validated track profile is unavailable, Stint can generate approximate dr
 
 These regions are labeled as estimated zones.
 
-They allow useful analysis at other tracks, including Daytona, without inventing official corner numbers.
+They allow useful analysis on configurations without a matching profile, without inventing official corner numbers.
 
 ### 10.3 Corner-map editor
 
@@ -2462,7 +2467,7 @@ node --test tests/spotter.test.js
 | Upgrade and recovery | [Session recovery tests](../tests/test_recovery.py), [verified backups](../tests/test_workspace_backup.py) and [browser restores](../tests/browser_recovery.py) | Whether a particular backup was made from healthy inputs |
 | Browser workflows | [Browser checks](../tests) cover desktop, mobile, local and private views | Windows HUD capture under real display modes |
 | Long sessions | [Eight-hour collector test](../tests/validate_live_endurance.py) and [remote workload](../tests/validate_remote_endurance.py) | Behavior on a specific racing PC and internet connection |
-| Circuit profiles | [Indianapolis](../tests/validate_indy.py) and [Watkins Glen](../tests/validate_watkins.py) validate against local recordings and reference documents | A fresh clone does not include private IBTs or reference PDFs |
+| Circuit profiles | [Indianapolis](../tests/validate_indy.py), [Watkins Glen](../tests/validate_watkins.py) and [Daytona](../tests/validate_daytona.py) validate against local recordings and reference documents | A fresh clone does not include private IBTs or reference PDFs |
 
 See the [operator guide](GUIDE.md#developer-commands) for extra prerequisites. Only the [simulator acceptance record](../REMOTE_ACCEPTANCE.md) describes an actual two-PC test. The recorded fuel and tire test was in Practice. Race Auto Fuel activation, margin verification in the black box and live HUD capture still need a simulator.
 

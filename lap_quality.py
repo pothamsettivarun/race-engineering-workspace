@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-RULES = 'crossings-3'
+RULES = 'crossings-4'
 # Fraction of a lap. Only one sample either side of a verified increment
 # may be outside the expected range. Each lap needs its own SDK timing.
 LINE_EPSILON = .00005
@@ -83,7 +83,15 @@ def sdk_timing(ch, stop, duration, tick_rate):
             'updated': bool(len(changed))}
 
 
-def assess(ch, start, stop, tick_rate, *, correct_finish=True):
+def forward_jump(delta, dt):
+    """Flag discontinuities within a lap, not ordinary corner cutting or timing-line wraps."""
+    # Allow 3% projection noise or four times the mean progress of the
+    # shortest representative lap (15 s) for low-rate samples and gaps.
+    limit = np.minimum(.5, np.maximum(.03, 4 * dt / 15))
+    return bool(np.any(delta > limit))
+
+
+def assess(ch, start, stop, tick_rate, *, correct_finish=True, check_progress=True):
     """Classify alignment independently from representative-pace exclusions."""
     time, dist, lap = (ch[k] for k in ('SessionTime','LapDistPct','Lap'))
     session = ch.get('SessionNum')
@@ -96,7 +104,8 @@ def assess(ch, start, stop, tick_rate, *, correct_finish=True):
     dt = np.diff(time[start:last+1])
     delta = np.diff(d)
     gap = bool(np.any(dt > gap_limit(tick_rate)))
-    aligned = (ended and crossing(ch, start, tick_rate) and crossing(ch, stop, tick_rate)
+    jumped = check_progress and forward_jump(delta, dt[:len(delta)])
+    aligned = (ended and not jumped and crossing(ch, start, tick_rate) and crossing(ch, stop, tick_rate)
                and .97 < d[-1] < 1 and np.isfinite(d).all()
                and np.all((delta >= 0) & (delta <= .5)) and np.all(dt >= 0) and not gap)
     overshoot = (start > 0 and dist[start-1] >= 1) or (ended and dist[stop-1] >= 1)
@@ -105,6 +114,7 @@ def assess(ch, start, stop, tick_rate, *, correct_finish=True):
     corrected = bool(dist[start] < 0 or (ended and dist[stop] < 0) or overshoot)
     reasons = []
     if not aligned: reasons.append('Partial lap / outlap / discontinuity')
+    if jumped: reasons.append('Abrupt forward jump in lap distance')
     if gap: reasons.append('Telemetry gap')
     if duration < 15: reasons.append('Too short for a representative lap')
     if aligned and corrected and timing['status'] != 'matched':

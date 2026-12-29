@@ -16,7 +16,7 @@ car map, player telemetry, fuel, pit-service selections, incidents, repairs, con
 and alerts. Select a timing row or map marker to highlight the same car in both
 views. Race classification gaps come from the SDK; track-relative gaps and pit rejoin
 are estimates. Observed pit counts do not include stops before collection started.
-The map uses exact track/configuration geometry: Indy Road Course and Watkins Glen
+The map uses exact track/configuration geometry: Indy Road Course, Daytona Road Course and Watkins Glen
 Boot are included, and valid GPS
 outlines are cached from existing and newly imported recordings. Unknown circuits
 show a labeled lap-progress diagram until a matching recording is imported.
@@ -501,7 +501,7 @@ python ingest_sources.py
 - Files are read without modifying the originals. Runs, metadata, notes, and AI responses are stored in `data/` in this project. Saved previews preserve peaks on new imports. Telemetry loads the visible range from the original file for measurements and zoom. Back up `data/` to preserve your work.
 - Session YAML provides a single setup snapshot that may reflect the end of the recording. It does not prove each lap used those settings. Garage tire readings, aero calculator outputs, and measured static ride heights are clearly separate from continuously logged channels.
 - Complete-lap timing uses consecutive measured start-line sample timestamps and is subject to the original sampling resolution. Partial/outlaps, pit lane, off-track, incident increments, sample gaps, and discontinuities are flagged. Traffic and tire age are not automatically known. Flagged laps cannot be promoted as clean.
-- Charts use lap-distance percentage and validated numbered corners for Indy track 448 / Road Course and Watkins Glen track 434 / Boot. Unknown configurations retain heuristic zones. Steering demand or coasting is not a diagnosis of understeer by itself.
+- Charts use lap-distance percentage and validated numbered corners for Indy track 448 / Road Course, Daytona track 192 / Road Course and Watkins Glen track 434 / Boot. Unknown configurations retain heuristic zones. Steering demand or coasting is not a diagnosis of understeer by itself.
 - TrackTemp and TrackTempCrew are preserved separately. Missing measurements are shown as unavailable. Condition mismatch thresholds flag comparisons; no invented weather correction or tire degradation model is applied.
 - Setup advice stays conditional when settings, allowed ranges, adjustment direction, or causal evidence are unknown. No `.sto` writer, automatic garage control, or definitive optimal setup generation is implemented.
 - Direct `.ibt` is supported. `.ld` support is on the future backlog. The parser follows the published iRacing SDK disk structure, cross-checked against the [pyirsdk reference](https://github.com/kutu/pyirsdk/blob/master/irsdk.py), and validates file bounds before reading.
@@ -552,6 +552,20 @@ boundaries are shared across recordings of the same configuration, including
 different cars. Classic Boot, Cup, and legacy configurations retain their separate
 identities. **Reset to built-in track map** restores the current circuit's profile;
 **Lap comparison → Reset map** restores its comparison sections.
+
+### Daytona Road Course
+
+Track 192 / Road Course uses [T1–T12](../profiles/192-road-course.json) following the [Track Maps road course workbook](https://gettrackmaps.com/files/us/daytona-international-speedway/road-course/daytona-road-course-workbook.pdf?v=61xktnb0b2). T9 and T10 split the Le Mans Chicane (Bus Stop) into entry and exit. Use both to check whether gaining time over the first curbs costs time on exit. The oval and other configurations have separate identities.
+
+New analyses reject sudden forward jumps in lap distance. At Daytona a car can bypass the infield and still cross the timing line. For a saved run, use **Preview new analysis** to inspect the affected laps and save a new copy. Existing summaries keep their original verdicts. Lap comparison checks the original samples even for older imports. Regenerate offline calibration inventories after changing analysis rules.
+
+To repeat the GPS and steering checks, supply the cited v0.8 workbook and at least two original road course files with eligible laps. The check uses temporary copies.
+
+```powershell
+python tests/validate_daytona.py workbook.pdf first.ibt second.ibt
+```
+
+### Project briefs and validation
 
 Project briefs now match both the car and track configuration. The existing Indy
 brief stays with Indy; matching Corvette Boot imports receive the Watkins Glen

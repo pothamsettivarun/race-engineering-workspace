@@ -157,7 +157,9 @@ The [garage sheet viewer](GUIDE.md#import-garage-sheets) imports iRacing HTML ex
 
 [Cross-event repeatability](GUIDE.md#check-repeatability-across-events) now measures repeated setup comparisons and same-setting drift. All 28 original Indy comparisons were reproduced. No exact candidate signature recurred across two known events, so independent confirmation remains open.
 
-Next, validate a Daytona segment profile, reconstruct tire condition beyond distance and collect controlled repeats across distinct sessions. Record dependencies and reserve fresh sessions before fitting any physics model. Repeat the restore check as the cohort rules evolve. These tasks leave the seven live acceptance checks above unchanged.
+[Daytona Road Course](GUIDE.md#daytona-road-course) passed 420 steering and GPS anchor checks on 35 eligible laps from five recordings across three cars. Four comparisons reconciled. The new progress check rejected four laps that skipped the infield. The eight-recording Indy inventory retained all 230 eligible laps and all 28 comparison results. The [restore test](../tests/test_workspace_backup.py) now reproduces cross-event pairs and checks that restoring a removed run only changes the destination library.
+
+Next, reconstruct tire condition beyond distance and collect controlled repeats across distinct sessions. Record dependencies and reserve fresh sessions before fitting any physics model. These tasks leave the seven live acceptance checks above unchanged.
 
 The physics work proceeds separately, starting with one car and circuit across multiple setups. The [offline circuit reference](GUIDE.md#build-an-offline-circuit-reference) now projects native GPS samples and tests timing-line closure, grid sensitivity and signed offsets. A local Indy rehearsal recovered all 230 eligible laps and checked the 1, 2 and 5 m grids. Synthetic checks cover a circle, straight, timing-line shifts and restrictions between boundary nodes.
 

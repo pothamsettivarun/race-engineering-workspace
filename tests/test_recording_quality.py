@@ -156,6 +156,29 @@ class RecordingQuality(unittest.TestCase):
         self.assertFalse(assess(channels, 0, 120, 2)['complete'])
         self.assertTrue(assess(channels, 120, 240, 2)['complete'])
 
+    def test_forward_jump_rejects_only_the_affected_lap_and_preserves_older_imports(self):
+        # One large projection jump, with monotonic progress and valid timing on both sides.
+        timed_log(self.path, jitter=.0001,
+                  edits={i: {'LapDistPct': .40 + (i-12)*.60/108} for i in range(12, 120)})
+        old = analyze(self.path, attachment_rules='crossings-3')
+        self.assertTrue(old['laps'][0]['eligible'])
+        run = server.import_run(self.path)
+        self.assertEqual(run['analysis']['rules'], 'crossings-4')
+        self.assertFalse(run['laps'][0]['complete'])
+        self.assertIn('Abrupt forward jump in lap distance', run['laps'][0]['reasons'])
+        self.assertEqual([l['number'] for l in eligible(run)], [2, 3])
+        run['laps'] = old['laps']
+        run['analysis']['rules'] = 'crossings-3'
+        run.pop('recording')
+        server.save_run(run)
+        attached = server.attach_recording(run['id'], self.path)
+        self.assertEqual(attached['laps'], old['laps'])
+        with self.assertRaisesRegex(ValueError, 'discontinuous'):
+            read_lap(self.data, attached, attached['laps'][0]['id'])
+        preview = server.reanalyze_run(dict(id=run['id'], action='preview'))
+        self.assertEqual(preview['no_longer_eligible'], [1])
+        self.assertEqual(server.load_run(run['id'])['laps'], old['laps'])
+
     def test_reattach_older_analysis_keeps_the_original_finish_rule(self):
         timed_log(self.path, jitter=.0001, edits={119:{'LapDistPct':1.000018}})
         run = server.import_run(self.path)

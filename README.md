@@ -30,6 +30,8 @@ In **Live**, select a car to see its position, lap times and pit visits. [**Spot
 
 A [teammate on a second PC](docs/GUIDE.md#private-remote-pitwall-and-pit-selections) can follow the race privately over Tailscale. The driver arms pit control locally. An engineer can then review and apply next-stop selections, which Stint checks against simulator readback.
 
+Numbered maps cover Indianapolis Road Course, Watkins Glen Boot and [Daytona Road Course](docs/GUIDE.md#daytona-road-course). Daytona splits the Bus Stop into entry and exit so you can see where a gain starts and whether it survives the exit.
+
 ## Where did the lap time go?
 
 For the [Indianapolis 8 Hour](examples/indy-8-hour/README.md), I tested a baseline and five setup revisions on the Chevrolet Corvette Z06 GT3.R. The best lap went from **1:25.400** to **1:23.267**. In **Lap comparison**, selecting a corner zooms all five traces to the same stretch of road.

@@ -167,6 +167,25 @@ class LapComparisonTests(unittest.TestCase):
         save_segments(self.root, self.runs[0], {'reset': True}, server.atomic_json)
         self.assertEqual(self.compare({'selected_lap_id': 0, 'reference_lap_id': 0})['corners'], c['corners'])
 
+    def test_daytona_road_profile_and_bus_stop_are_layout_specific(self):
+        from corner_map import load_profile
+        from live_maps import get_map
+        run = self.runs[0]
+        run['metadata'].update(track_id=192, configuration='Road Course')
+        profile = load_profile(self.root, run)
+        self.assertTrue(profile['validated'])
+        self.assertEqual(len(get_map(self.root, 192, 'Road Course')['corners']), 12)
+        self.assertEqual([c['label'] for c in profile['corners']], [f'T{i}' for i in range(1, 13)])
+        self.assertEqual([c['name'] for c in profile['corners'][8:10]], ['Bus Stop entry', 'Bus Stop exit'])
+        segments = partition(confirmed_corners(profile))
+        pieces = sorted(p for s in segments for p in s['ranges'])
+        self.assertEqual((pieces[0][0], pieces[-1][1]), (0, 100))
+        self.assertTrue(all(x[1] == y[0] for x, y in zip(pieces, pieces[1:])))
+        for track, config in [(192, 'Oval'), (192, 'Moto'), (191, 'Road Course')]:
+            run['metadata'].update(track_id=track, configuration=config)
+            self.assertIsNone(load_profile(self.root, run))
+            self.assertEqual(get_map(self.root, track, config)['status'], 'lap_progress')
+
     def test_watkins_profile_does_not_seed_other_layouts(self):
         from corner_map import load_profile
         from live_maps import get_map
