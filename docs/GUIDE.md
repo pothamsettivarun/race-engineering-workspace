@@ -376,6 +376,20 @@ The second command checks each checksum and repeats the lap analysis. For a rest
 
 Inspect `grid_checks` first. Compare path lengths, curvature, grade and timing-line closure at three spacings. The 2 m profile has one point per station, with an implicit segment back to the start. Each lap's `offset_m` array uses those same stations. Positive values lie to the left in the direction of travel. Review `omitted` for rejected laps and `repeated_times` for intervals unsuitable for speed reconstruction. The output describes recorded driving. It leaves track limits and a conservative lap time unresolved.
 
+### Replay straight-line maneuvers
+
+Use a current [calibration inventory](#reproduce-comparisons-from-original-recordings) and original recordings. Read the Markdown run table first. The example fits R2 and evaluates R3 and R4, with row numbers local to that inventory.
+
+```powershell
+python maneuver_replay.py output/indy.json --fit 2 --evaluate 3 4 --output output/replay.json
+```
+
+Choose a new output path. Use `--recordings` to point at another directory with the checksum-named originals. The command verifies the selected recordings, build, car, layout, session grouping and lap selection. It rejects duplicate recordings and a known event shared between fitting and evaluation. Unknown groups stay explicitly unknown. All results are development evidence.
+
+Inspect `fit_counts` for missing maneuver types and `fit_at_grid_edge` for an optimum at a search boundary. In each evaluation, read `summary`, `rejected` and `residual_groups` before interpreting a small median. Each window links to native sample indices, with the last index excluded. Errors are predicted minus recorded. The 10 m/s braking metric measures distance from the start of the window until speed has fallen by 10 m/s. A negative error means the model slowed too early. Missing crossings remain unavailable.
+
+The replay knows the driver's inputs and measured initial speed. It cannot choose a braking point, establish an ideal setup or simulate a complete lap. Record repeated coast-downs, acceleration and braking at known fuel loads and consistent settings before attempting to isolate resistance or braking behavior.
+
 ## AI and your engineering library
 
 Choose **Whole run**, numbered corners or the selected chart region. The selected region uses the eligible primary lap and optional eligible reference lap from Telemetry. A named turn such as T3 limits sample requests to that turn even under Whole run. Check **Include baseline** to send a compatible comparison as well. Submitting saves the brief. Save condition notes separately before asking.

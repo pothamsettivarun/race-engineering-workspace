@@ -1659,6 +1659,14 @@ The reference takes a coordinate median within each known event and then across 
 
 Lateral offsets are relative to the local tangent at the same simulator distance fraction. The report measures residual longitudinal misalignment and estimates signed planar curvature and grade with a nominal 10 m half-window. Percentile offsets describe observed paths. They do not identify legal edges, road banking or usable curbs. A separate linear clearance check tests interior boundary knots on supplied geometry. Applying it to a real lap still requires verified bounds and an appropriate car footprint.
 
+#### Straight-line development replay
+
+The [offline replay](GUIDE.md#replay-straight-line-maneuvers) selects continuous, low-lateral-acceleration windows from eligible laps. The prototype uses at least one second of data, initial speed of at least 20 m/s, absolute lateral acceleration at most 1.8 m/s², and either heavy throttle, braking or both pedals released. Invalid intervals, repeated timestamps and gaps split windows.
+
+Fitting uses one recording to estimate loaded RPM per unit speed by gear. The model searches a grid of rolling and quadratic resistance coefficients. At each combination it fits effective specific wheel power and braking response to mean speed change per second, rejecting out-of-bounds results. Replaying each window uses only initial speed, elapsed time, recorded gear and pedal inputs. The drive term rises with inferred RPM below an assumed 5,800 RPM knee, then uses constant effective power. Drive is capped at 11 m/s² and interrupted in neutral and under braking. The baseline assumes flat ground, still air and constant effective mass. Actual ABS activity, bias and ABS settings are recorded for diagnosis. The model does not simulate brake modulation, slip, cornering, grade changes or gear selection.
+
+The output records speed drift, integrated distance drift and the location of a 10 m/s speed reduction. Its distance reference integrates recorded speed, so independent position validation remains open. Replays also report the endpoint range across fits within 5% of the best training error. This is a sensitivity check, not a statistical confidence interval. Separate summaries group results by initial speed, starting gear, lap fuel and whether a gear change occurred. No optimizer consumes the prototype.
+
 #### Tire history and traffic
 
 Open the optional inspector to read the checksummed original samples. It retains the initial pair assignments and recalculates the median on the surviving subset. Each check is independent. The initial thresholds are exploratory.
