@@ -7,10 +7,11 @@ from statistics import median
 
 import numpy as np
 
+from brake_balance import distribution, pressure_study
 import brake_channels as channels
 from brake_response import prepare, replay
 from maneuver_replay import check_split, crossing_distance, fit, load_record, paired_errors
-from wheel_dynamics import Parameters, simulate
+from wheel_dynamics import G, Parameters, simulate
 
 
 def score(row, vehicle, model, params, controller, step):
@@ -39,13 +40,19 @@ def score(row, vehicle, model, params, controller, step):
             'end_distance_error_m': float(distance[-1]-observed_distance[-1]),
             'drop_error_m': None if predicted is None or actual is None else predicted-actual,
             'samples': len(t), 'reduced': int(reduced.sum()), 'abs_observed': int(observed.sum()),
-            'both': int((reduced & observed).sum())}
+            'both': int((reduced & observed).sum()),
+            'front_reduced': int((front_scale < 1-1e-9).sum()),
+            'rear_reduced': int((rear_scale < 1-1e-9).sum()),
+            'flag_without_reduction': int((observed & ~reduced).sum()),
+            'reduction_without_flag': int((reduced & ~observed).sum())}
 
 
 def summary(windows):
     if not windows:
         return None
-    totals = {k: sum(w[k] for w in windows) for k in ('samples','abs_observed','reduced','both')}
+    counts = ('samples', 'abs_observed', 'reduced', 'both', 'front_reduced', 'rear_reduced',
+              'flag_without_reduction', 'reduction_without_flag')
+    totals = {k: sum(w[k] for w in windows) for k in counts}
     return {**totals, 'count': len(windows),
             'median_speed_rmse_m_s': median(w['speed_rmse_m_s'] for w in windows),
             'median_abs_end_m_s': median(abs(w['end_speed_error_m_s']) for w in windows),
@@ -55,7 +62,7 @@ def summary(windows):
             'max_abs_energy_residual_j_kg': max(abs(w['energy_residual_j_kg']) for w in windows)}
 
 
-def evaluate(rows, vehicle, model, params, rejected):
+def evaluate(rows, vehicle, model, params, rejected, scenarios=None):
     # Isolate load distribution and total vertical force without tuning to evaluation errors.
     aero = replace(params, downforce_at_60_g=.30)
     variants = {'uncontrolled': (params, False, .00025), 'controlled': (params, True, .00025),
@@ -65,6 +72,9 @@ def evaluate(rows, vehicle, model, params, rejected):
                 'aero_no_transfer': (replace(aero, height_over_wheelbase=0.), True, .00025),
                 'lower_mu': (replace(params, peak_mu=.9*params.peak_mu), True, .00025),
                 'higher_mu': (replace(params, peak_mu=1.1*params.peak_mu), True, .00025)}
+    for name, scenario in (scenarios or {}).items():
+        for prefix, base in [('', params), ('aero_', aero)]:
+            variants[prefix+name] = (replace(base, front_brake=scenario['front_brake']), True, .00025)
     baseline = []
     cases = {key: {'parameters': asdict(p), 'controller': active, 'step_s': step, 'windows': []}
              for key, (p, active, step) in variants.items()}
@@ -81,6 +91,12 @@ def evaluate(rows, vehicle, model, params, rejected):
         windows = case['windows']
         case['summary'] = summary(windows)
         case['vs_aligned_pedal'] = paired_errors(baseline, windows, names=('aligned_pedal', key), include_trace=True)
+        if scenarios and 'gain_' in key:
+            p = variants[key][0]
+            case['static_at_60_m_s_1g'] = distribution(p, 60., G)
+            if key.startswith('aero_'):
+                case['vs_aero'] = paired_errors(cases['aero']['windows'], windows,
+                                               names=('aero', key), include_trace=True)
         if key != 'controlled':
             case['vs_controlled'] = paired_errors(cases['controlled']['windows'], windows,
                                                   names=('controlled', key), include_trace=True)
@@ -90,7 +106,7 @@ def evaluate(rows, vehicle, model, params, rejected):
             'max_step_change_end_m_s': max(differences, default=None), 'rejected': rejected}
 
 
-def build_report(records, directory, params=Parameters()):
+def build_report(records, directory, params=Parameters(), *, balance_study=False):
     relation = check_split(records)
     def load(record):
         data, windows = load_record(record, directory, required_channels=channels.REQUIRED)
@@ -112,11 +128,20 @@ def build_report(records, directory, params=Parameters()):
                               'Fitted pedal gain is a brake demand proxy. Load transfer and tire parameters assumed.',
                               'Model reduction and recorded ABS flags may have different thresholds.',
                               'No logged wheel speed, ABS state or pressure enters forward integration.']}
+    scenarios = None
+    if balance_study:
+        study = pressure_study(np.concatenate([channels.measured_lines(r) for r in rows]),
+                               alignment['selected']['bar_per_unit'])
+        report['balance_study'] = study
+        scenarios = study['scenarios']
+        report['assumptions'].extend([
+            'Only training pressures determine the line ratio. Relative axle force gains are illustrative.',
+            'Total pedal gain stays fixed. Static diagnostics ignore wheel inertia, modulation and resistance.'])
     for record in records[1:]:
         _, _, rows, rejected = load(record)
         channels.apply_alignment(rows, alignment)
         report['evaluation'].append({'recording': record['recording_sha256'], 'setup': record['setup_label'],
-                                     **evaluate(rows, vehicle, model, params, rejected)})
+                                     **evaluate(rows, vehicle, model, params, rejected, scenarios)})
     return report
 
 
@@ -127,6 +152,8 @@ def main():
     cli.add_argument('--evaluate', required=True, nargs='+', type=int)
     cli.add_argument('--recordings', type=Path, default=Path('data/recordings'))
     cli.add_argument('--output', type=Path, required=True)
+    cli.add_argument('--balance-study', action='store_true',
+                     help='Check pressure independence and replay fixed axle force gain ratios.')
     args = cli.parse_args()
     data = json.loads(args.inventory.read_text(encoding='utf8'))
     indices = [args.fit, *args.evaluate]
@@ -134,16 +161,21 @@ def main():
         cli.error('Use an up-to-date calibration inventory and one-based recording numbers.')
     if args.output.exists():
         cli.error('Choose a new output path.')
-    report = build_report([data['records'][i-1] for i in indices], args.recordings)
+    report = build_report([data['records'][i-1] for i in indices], args.recordings,
+                          balance_study=args.balance_study)
     payload = json.dumps(report, indent=2, allow_nan=False, sort_keys=True)
     with args.output.open('x', encoding='utf8', newline='\n') as f:
         f.write(payload+'\n')
     print(report['scope'], 'Session separation:', report['session_relation'])
+    if args.balance_study:
+        print('Training pressure singular ratio:', report['balance_study']['normalized_singular_ratio'])
     for run in report['evaluation']:
         print(run['setup'], len(run['aligned_pedal']), 'scored,', len(run['rejected']), 'rejected')
         for key, case in run['cases'].items():
             if case['summary']:
-                print(key, round(3.6*case['summary']['median_speed_rmse_m_s'], 3), 'km/h median speed RMSE')
+                result = case['summary']
+                print(key, round(3.6*result['median_speed_rmse_m_s'], 3), 'km/h median speed RMSE,',
+                      result['both'], 'of', result['abs_observed'], 'flagged samples with modeled reduction')
 
 
 if __name__ == '__main__':

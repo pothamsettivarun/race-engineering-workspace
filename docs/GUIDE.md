@@ -504,6 +504,21 @@ python wheel_study.py output/indy.json --fit 2 --evaluate 3 4 --output output/wh
 
 [Equations, research and limitations](OVERVIEW.md#predicted-wheel-speeds-and-brake-modulation)
 
+### Test brake-force distribution
+
+Run the wheel study with the optional balance experiment. The numbers below refer to the order of recordings in your local inventory. Select compatible, distinct training and evaluation files.
+
+```powershell
+python wheel_study.py output/indy.json --fit 2 --evaluate 3 4 --balance-study --output output/balance.json
+```
+
+1. Read `balance_study.normalized_singular_ratio`. Values near zero mean that the measured front and rear pressures barely varied independently. A larger value alone cannot establish actual brake torque.
+2. Inspect `scenarios` for the assumed front-to-rear force gain per unit pressure and resulting front share. Each scenario holds total pedal gain fixed. Compare `gain_*` with `controlled`, then `aero_gain_*` with `aero` on the same windows.
+3. Read `static_at_60_m_s_1g` for the friction required at each axle at 1 g and 60 m/s. The front-share interval shows which splits the assumed grip can support. The first limit is the deceleration at which one axle reaches peak friction as demand rises at this speed.
+4. Check both axle speed errors, `front_reduced`, `rear_reduced`, `flag_without_reduction` and `reduction_without_flag`. These sample counts measure timing agreement under different definitions. A closer speed trace can conceal a worse intervention prediction.
+
+[Calculation and interpretation](OVERVIEW.md#brake-force-distribution)
+
 ## AI and your engineering library
 
 Choose **Whole run**, numbered corners or the selected chart region. The selected region uses the eligible primary lap and optional eligible reference lap from Telemetry. A named turn such as T3 limits sample requests to that turn even under Whole run. Check **Include baseline** to send a compatible comparison as well. Submitting saves the brief. Save condition notes separately before asking.
