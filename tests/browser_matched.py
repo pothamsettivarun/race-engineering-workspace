@@ -149,6 +149,44 @@ def check(browser, url, baseline, current, hot):
     assert not errors, errors
 
 
+def check_service(browser, url, root, baseline):
+    path = root / 'Left service.ibt'
+    make_log(path, pit=True, tire_offset=1, arb=3, event_id=103)
+    current = server.import_run(path)['id']
+    page = browser.new_page(viewport={'width': 1440, 'height': 900})
+    page.set_default_timeout(10000)
+    page.goto(url)
+    page.locator(f'.run-button[data-run="{current}"]').click()
+    page.wait_for_function('id => state.run?.id===id', arg=current)
+    page.click('[data-tab=compare]')
+    page.select_option('#baseline-select', baseline)
+    panel = page.locator('.matched-review')
+    panel.locator('.inspect-context').click()
+    choice = panel.locator('.pair-choice')
+    choice.wait_for()
+    history = panel.locator('.service-history')
+    assert not history.locator('summary').count()
+    choice.select_option(index=1)
+    history.locator('summary').click()
+    assert history.locator('tbody td:nth-child(2)').all_inner_texts() == [
+        'Likely change', 'No reset', 'Likely change', 'No reset']
+    with page.expect_download() as event:
+        panel.locator('.export-experiment').click()
+    assert 'Stop 1 · 3.0 s · sample 132' in event.value.path().read_text(encoding='utf8')
+    for w, h in [(1440, 900), (390, 844)]:
+        page.set_viewport_size({'width': w, 'height': h})
+        history.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert history.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        page.screenshot(path=f'test-results/service-{w}.png')
+    panel.locator('input[value=traffic]').check()
+    with page.expect_download() as event:
+        panel.locator('.export-experiment').click()
+    assert 'Earlier pit stops' not in event.value.path().read_text(encoding='utf8')
+    choice.select_option(index=0)
+    assert not history.locator('summary').count()
+    page.close()
+
+
 def main():
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
@@ -177,6 +215,7 @@ def main():
                     try:
                         check(browser, f'http://127.0.0.1:{http.server_port}',
                               baseline['id'], current['id'], hot['id'])
+                        check_service(browser, f'http://127.0.0.1:{http.server_port}', root, baseline['id'])
                     finally:
                         browser.close()
             finally:

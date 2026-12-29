@@ -25,6 +25,8 @@ def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4
              ('PlayerTrackSurface', 2), ('PlayerCarMyIncidentCount', 2), ('OnPitRoad', 1),
              ('TrackTemp', 4), ('AirTemp', 4), ('WindVel', 4), ('TrackWetness', 2)]
     units = {}
+    if pit and tire_offset is not None:
+        names.append(('PlayerCarInPitStall', 1))
     if tire_offset is not None:
         names.append(('SessionNum', 2))
         for w in ('LF', 'RF', 'LR', 'RR'):
@@ -83,6 +85,14 @@ def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4
                     values[w+'odometer'] = 5000+i*25
                     for side, zone in enumerate('LMR'):
                         values[w+'temp'+zone] = 70+2*j+side*4+i/40+tire_offset
+                if pit:
+                    values['PlayerCarInPitStall'] = 132 <= i < 138
+                    if i >= 135:
+                        for w in ('LF', 'LR'):
+                            values[w+'odometer'] = max(i-138, 0)*25
+                            values[w+'pressure'] -= 15
+                            for zone in 'LMR':
+                                values[w+'temp'+zone] -= 30
             row = bytearray(row_size)
             for name, kind in names:
                 struct.pack_into('<'+fmt[kind], row, offsets[name], values[name])

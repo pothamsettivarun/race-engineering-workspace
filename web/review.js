@@ -339,6 +339,31 @@ const Review=(()=>{
     const b=get('baseline'),a=get('current');
     return [b,a,b==null||a==null?null:a-b];
   }
+  const serviceNote='Likely change requires a distance reset to zero with a pressure drop of at least 5 kPa and a surface drop of at least 5 °C. Heat cycles remain unknown.';
+  const serviceHeaders=['Wheel','Evidence','kPa in → out','°C in → out'];
+  function earlierStops(context,pairs){
+    return ['baseline','current'].flatMap(side=>{
+      const run=context[side];
+      const ids=new Set(pairs.flatMap(p=>run.laps[p[side]].stop_indices||[]));
+      return [...ids].sort((a,b)=>a-b).map(id=>{
+        const stop=run.service_stops[id];
+        const label=(side==='baseline'?'Baseline':'Current')+' · Stop '+(id+1)+' · '+number(stop.duration_s)+' s';
+        const span=v=>v?v.map(n=>number(n)).join(' → '):'—';
+        const rows=wheels.map(w=>{
+          const r=stop.wheels[w];
+          return [w,r.evidence,span(r.pressure_kpa),span(r.surface_c)];
+        });
+        return {label,rows,sample:stop.sample_start};
+      });
+    });
+  }
+  function serviceHistory(host,stops){
+    const open=host.querySelector('details')?.open;
+    host.innerHTML=stops.length?`<details ${open?'open':''}><summary>Earlier pit stops (${stops.length})</summary>
+      ${stops.map(s=>`<table><caption>${esc(s.label)}</caption><thead><tr>${serviceHeaders.map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
+      <tbody>${s.rows.map(([w,e,p,t])=>`<tr><th scope="row">${w}</th><td>${esc(e)}</td><td>${p}</td><td>${t}</td></tr>`).join('')}</tbody></table>`).join('')}
+      <p class="quiet">${serviceNote}</p></details>`:'';
+  }
   function tireInspector(host,pairs,context){
     host.innerHTML=`<div class="tire-heading"><h4>Tire condition</h4>
       <select aria-label="Tire measurement">${tireMetrics.map((m,i)=>`<option value="${i}">${m[2]}</option>`).join('')}</select></div>
@@ -357,6 +382,7 @@ const Review=(()=>{
       host.querySelector('.tire-result').innerHTML=`<table><thead><tr><th>Wheel</th><th>Baseline</th><th>Current</th>
         <th>Δ pair</th><th>Median Δ</th></tr></thead><tbody>${rows.join('')}</tbody></table>
         <p>${indices.includes(i)?'Selected pair':'Selected pair excluded'} · Median across ${indices.length} retained pair${indices.length===1?'':'s'}. Counts in parentheses show partial coverage.</p>`;
+      serviceHistory(host.nextElementSibling,earlierStops(context,[pairs[i]]));
       select.onchange=()=>render(i,indices);
     }
     return render;
@@ -408,6 +434,9 @@ const Review=(()=>{
         const ds=indices.map(j=>tireValues(context,pairs[j],w,m)[2]).filter(v=>v!=null);
         return signed(pairedMedian(ds),1)+' ('+ds.length+')';
       })]))}
+      ${earlierStops(context,indices.map(i=>pairs[i])).map((s,i)=>`
+        ${i===0?'<h2>Earlier pit stops</h2><p>Complete stops before retained laps. '+serviceNote+'</p>':''}
+        <h3>${esc(s.label)} · sample ${s.sample}</h3>${table(serviceHeaders,s.rows)}`).join('')}
       <h2>Matched laps</h2><p>Sample stops are exclusive. All check findings are listed, even for inactive checks.</p>
       ${table(['Base → current','Used','Δ time','Fuel · L','Track · °C','Wetness','Samples','Findings'],pairs.map(summarizePair))}
       <h2>Other laps</h2>${table(['Run','Lap','Reason'],[...report.unmatched.map(x=>[x.side,label(lap(report[x.side],x.id)),x.reason]),
@@ -496,6 +525,7 @@ const Review=(()=>{
       <label>Inspect pair <select class="pair-choice"></select></label>
       <div class="sector-panel"></div>
       <div class="tire-panel"></div>
+      <div class="service-history"></div>
       <div class="pair-readings"></div>
       <p class="quiet">Wheel odometers at lap start in LF / RF / LR / RR order. A running period starts on track or after a pit exit.
       A reset alone cannot confirm a tire change. Controls require stable ABS and TC settings and brake bias within ${limits.bias_points} percentage point.

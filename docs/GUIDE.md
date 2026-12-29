@@ -364,6 +364,10 @@ In **Compare Stints → Check corners, tire history and traffic**, select a matc
 
 Surface temperature averages three points across the tread. The prior reading needs continuous pre-lap running. A dash means the measurement is unavailable. Pressure and temperature do not change the match or verdict. The printable report includes all six median differences and their contributing counts. These readings cannot establish wear, grip or the number of heat cycles.
 
+Open **Earlier pit stops** below the wheel readings when Stint finds a complete stall visit before either lap. Each table shows pressure and mean tread temperature just before stall entry and at the last sample in the stall. Compare left and right to spot partial service. **Likely change** requires a reset to zero with a sharp drop in both readings. **Reset only** lacks that corroboration. **Distance drop** ends above zero. **No reset** describes the odometer alone. **Unknown** means the evidence is missing or ambiguous.
+
+The printed experiment lists each earlier stop once per recording side across retained pairs. A missing stop section can mean the log started too late. No result proves which tires were fitted.
+
 ### Compare matched corners and export an experiment
 
 Under **Where did the time change?**, pick a segment or open **All segments in lap order**. Stint uses your saved Lap Comparison segments first, then a common confirmed profile. For an unmapped circuit, save boundaries in Lap Comparison and reopen Compare Stints.

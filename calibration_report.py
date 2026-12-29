@@ -73,6 +73,12 @@ def markdown(report):
                 lines.append(f"  - {safe(c['setting'])} · {safe(c['baseline'])} → {safe(c['current'])}")
         periods = context['running_periods']
         lines.append(f"- Observed running periods · {len(periods) if periods is not None else 'unknown'}")
+        for stop in context.get('service_stops', []):
+            lines.append(f"- Stall at sample {stop['sample_start']} · {stop['duration_s']:.1f} s")
+            for wheel, row in stop['wheels'].items():
+                values = [f"{row[k][0]:.1f} → {row[k][1]:.1f} {unit}"
+                          for k, unit in [('pressure_kpa', 'kPa'), ('surface_c', '°C')] if k in row]
+                lines.append(f"  - {wheel} · " + ' · '.join([safe(row['evidence']), *values]))
         for reset in context['resets']:
             location = {True: 'in stall', False: 'outside stall', None: 'stall unknown'}[reset['in_stall']]
             lines.append(f"- {reset['wheel']} odometer · {reset['before_m']:g} → {reset['after_m']:g} m "

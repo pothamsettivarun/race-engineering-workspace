@@ -4,7 +4,8 @@ import unittest
 
 import numpy as np
 
-from tire_history import channels, lap_readings
+from stint_evidence import summarize
+from tire_history import channels, lap_readings, service_stops
 
 
 def series():
@@ -12,6 +13,57 @@ def series():
     return dict(SessionTime=t, SessionNum=t*0, OnPitRoad=t*0, LFodometer=30*t,
                 LFtempL=50+t, LFtempM=60+t, LFtempR=70+t, LFpressure=150+t,
                 RFpressure=160+t)
+
+
+def pit_data():
+    a = series()
+    a['SessionTime'] /= 5
+    a['OnPitRoad'][10:40] = 1
+    a['PlayerCarInPitStall'] = np.zeros(101)
+    a['PlayerCarInPitStall'][15:30] = 1
+    a['RFodometer'] = a['LFodometer'].copy()
+    a['LFodometer'][20:30] = 0
+    a['LFpressure'][21:] -= 15
+    for k in 'LMR':
+        a['LFtemp'+k][20:] -= 30
+    return a
+
+
+class ServiceTests(unittest.TestCase):
+    def test_separate_wheel_evidence_and_lagged_pressure(self):
+        a = pit_data()
+        stop, = service_stops(a, 10)
+        self.assertEqual(stop['duration_s'], 1.5)
+        lf = stop['wheels']['LF']
+        self.assertEqual(lf['evidence'], 'Likely change')
+        self.assertEqual(lf['sample'], 20)
+        self.assertEqual(lf['pressure_kpa'], [157., 149.5])
+        self.assertEqual(stop['wheels']['RF']['evidence'], 'No reset')
+        self.assertEqual(stop['wheels']['LR']['evidence'], 'Unknown')
+        json.dumps(stop, allow_nan=False)
+        a['LFpressure'][21] += 15
+        self.assertEqual(service_stops(a, 10)[0]['wheels']['LF']['evidence'], 'Reset only')
+        a['LFodometer'][20:30] = 10
+        self.assertEqual(service_stops(a, 10)[0]['wheels']['LF']['evidence'], 'Distance drop')
+
+    def test_partial_or_interrupted_stalls(self):
+        for key, index, value in [('PlayerCarInPitStall', slice(0, 15), 1),
+                                  ('PlayerCarInPitStall', slice(30, None), 1),
+                                  ('SessionTime', 18, 0), ('SessionTime', 19, np.nan),
+                                  ('SessionNum', 24, 2), ('OnPitRoad', 22, 0)]:
+            a = pit_data()
+            a[key][index] = value
+            self.assertEqual(service_stops(a, 10), [], key)
+        del a['PlayerCarInPitStall']
+        self.assertEqual(service_stops(a, 10), [])
+
+    def test_no_future_or_previous_session_stops(self):
+        a = pit_data()
+        a['PlayerCarInPitStall'][32:36] = 1
+        a['SessionNum'][65:] = 2
+        laps = [dict(id=i, sample_start=i, sample_stop=i+4) for i in (1, 24, 30, 45, 71)]
+        rows = summarize(a, laps, 10)['laps']
+        self.assertEqual([r['stop_indices'] for r in rows.values()], [[], [], [0], [0, 1], []])
 
 
 class TireHistoryTests(unittest.TestCase):

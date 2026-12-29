@@ -70,6 +70,8 @@ def summarize(data, laps, rate):
             resets.append({'sample': int(i), 'time_s': _number(times[i]), 'wheel': wheel,
                            'before_m': float(x[i-1]), 'after_m': float(x[i]),
                            'in_stall': bool(stall[i]) if stall is not None and stall[i] in (0, 1) else None})
+    stops = tire_history.service_stops(data, rate)
+    breaks = np.flatnonzero(split | ~np.isfinite(np.diff(times)))+1
     rows = {}
     for lap in laps:
         lo, hi = lap.get('sample_start'), lap.get('sample_stop')
@@ -85,13 +87,17 @@ def summarize(data, laps, rate):
             section = x[segment]
             if continuous and np.isfinite(section).all() and np.all(section[1:] >= section[:-1]):
                 distances[wheel] = float(section[0])
+        index = breaks.searchsorted(lo, side='right')
+        since = breaks[index-1] if index else 0
         rows[str(lap['id'])] = {
+            'stop_indices': [i for i, s in enumerate(stops) if since <= s['sample_start']
+                             and s['sample_stop'] <= lo],
             'stint': stint, 'samples': hi-lo, 'continuous': bool(continuous),
             'odometer_m': distances,
             'tire_readings': tire_history.lap_readings(data, lo, hi, rate, continuous),
             'traffic': {k: _traffic(data[k][segment]) for k in TRAFFIC if k in data},
             'settings': {k: _setting(data[k][segment]) for k in (*CONTROLS, 'PlayerTireCompound') if k in data}}
-    return {'laps': rows, 'resets': sorted(resets, key=lambda event: event['sample']),
+    return {'laps': rows, 'service_stops': stops, 'resets': sorted(resets, key=lambda event: event['sample']),
             'running_periods': None if starts is None else [int(i) for i in starts]}
 
 

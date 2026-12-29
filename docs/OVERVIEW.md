@@ -1724,6 +1724,8 @@ The experiment reports energy lost to brake work, tire sliding and resistance pe
 
 #### Tire history and traffic
 
+Earlier pit stops require both stall transitions on pit road within one session. Adjacent samples may share a timestamp or span up to 2.5 nominal ticks. Each lap links only to already completed visits since the last recording break. At each wheel, one drop from positive distance to zero plus simultaneous drops of at least 5 kPa and 5 °C earns **Likely change**. The comparison spans the sample before the reset through the next in-stall tick where available at 4 Hz or faster. These are provisional thresholds. Slow cooling across the stop alone cannot trigger the label. The table reports stall endpoints separately. Independent service records are needed to measure missed or false detections.
+
 [Tire condition](GUIDE.md#compare-tire-condition) reads pressure in kPa and the three surface channels in °C per wheel. Start and end use the first and last native samples of the lap. Peak uses the maximum of the instantaneous three-point means. A missing, nonfinite or fixed channel withholds its metric. The history metric integrates those means over exactly 30 seconds before lap start, holding each value until the next sample. A session change, missing history, pit sample, odometer drop or interrupted clock blocks that wheel’s history. The check leaves standalone lap readings intact. Carcass and wear values can remain unchanged for an entire recording and are excluded from this display.
 
 Open the optional inspector to read the checksummed original samples. It retains the initial pair assignments and recalculates the median on the surviving subset. Each check is independent. The initial thresholds are exploratory.
