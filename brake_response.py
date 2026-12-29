@@ -9,6 +9,8 @@ from statistics import median
 
 import numpy as np
 
+import brake_channels
+
 from maneuver_replay import (RULES, brake_ceiling, check_split, crossing_distance, fit, grade_reference, gravity_component,
                              load_record, paired_errors, predict, summarize)
 
@@ -172,7 +174,8 @@ def fit_limits(rows, vehicle, profile, response):
 def replay(row, vehicle, profile, model):
     t, speed = row['t'], row['speed']
     zeros = np.zeros_like(t)
-    pedal = demand(row, model)
+    pedal = (row['channels']['inputs'][model['channel_input']] if 'channel_input' in model
+             else demand(row, model))
     limit = model.get('brake_limit')
     predicted, distance = predict({**vehicle, 'brake_m_s2': model['brake_m_s2'], 'brake_limit': limit},
                                   speed[0], t, zeros, zeros, np.r_[pedal, 0.],
@@ -186,6 +189,10 @@ def replay(row, vehicle, profile, model):
     intervention = np.flatnonzero(active) if valid else []
     w = row['window']
     diagnostics = {}
+    if 'channels' in row:
+        index = row['channels']['release']
+        diagnostics.update(release_error_m_s=float(err[index]) if index is not None else None,
+                           release_drift_m_s=float(err[-1]-err[index]) if index is not None else None)
     if 'brake_limit' in model:
         cap = brake_ceiling(predicted[:-1], **limit) if limit is not None else np.inf
         limited = pedal*model['brake_m_s2'] > cap
@@ -229,14 +236,19 @@ def range_comparison(rows, constant, speed, low, high):
             for key, (a, b) in groups.items()}
 
 
-def build_report(records, directory, grade_record=None, *, speed_study=False):
+def build_report(records, directory, grade_record=None, *, speed_study=False, channel_study=False):
+    if speed_study and channel_study:
+        raise ValueError('Choose one study at a time.')
+    required = brake_channels.REQUIRED if channel_study else None
     relation = check_split(records)
     profile, geometry = None, None
     if grade_record is not None:
         profile, geometry = grade_reference(grade_record, records, directory)
-    data, windows = load_record(records[0], directory)
+    data, windows = load_record(records[0], directory, required_channels=required)
     vehicle, _ = fit(data, windows, profile)
     rows, rejected = prepare(data, windows, records[0]['laps'], profile)
+    if channel_study:
+        rows = brake_channels.prepare_channels(rows, rejected)
     grid = fit_response(rows, vehicle, profile)
     best = min((g for g in grid if not g['delay_ticks']), key=lambda g: g['fit_rmse_m_s'])
     models = {'original': dict(tau_ms=0, delay_ticks=0, brake_m_s2=vehicle['brake_m_s2']),
@@ -259,9 +271,30 @@ def build_report(records, directory, grade_record=None, *, speed_study=False):
         models.update(extra)
         report.update(version='brake-limits-1', speed_study=settings)
         report['assumptions'].append('Effective brake ceiling, not measured grip or ABS. Ground speed approximates air speed.')
+    if channel_study:
+        alignment = brake_channels.fit_alignment(rows)
+        brake_channels.apply_alignment(rows, alignment)
+        centers = brake_channels.training_zones(rows)
+        support = brake_channels.overlap_support(rows, centers)
+        models.update(brake_channels.fit_channels(rows, vehicle, profile))
+        report.update(version='brake-channels-1', channel_study={
+            'alignment': alignment, 'required': required, 'release_drop': brake_channels.RELEASE_DROP,
+            'zone_centers_pct': centers, 'zone_width_pct': brake_channels.ZONE_WIDTH_PCT,
+            'overlap_support': support,
+            'rolling_coverage': brake_channels.rolling_coverage(data, records[0]['laps'], alignment['sample_interval_s']),
+            'hold_s': brake_channels.RELEASE_HOLD_S, 'pressure_scale_bar': brake_channels.PRESSURE_SCALE_BAR,
+            'training': brake_channels.report_windows(rows)})
+        report['assumptions'].extend([
+            'Five additional cases refit full-window gain. Aligned pedal uses a training-only sample lag.',
+            'Line uses mean recorded pressure. Factor multiplies demand by the logged BrakeABScutPct.',
+            'Pressure and ABS are diagnostic inputs. Their errors are not forward prediction accuracy.',
+            'Wheel-speed differences are descriptive. No effective radius or contact-patch slip estimate.'])
     for record in records[1:]:
-        data, windows = load_record(record, directory)
+        data, windows = load_record(record, directory, required_channels=required)
         rows, rejected = prepare(data, windows, record['laps'], profile)
+        if channel_study:
+            rows = brake_channels.prepare_channels(rows, rejected)
+            brake_channels.apply_alignment(rows, alignment)
         variants = {}
         for key, model in models.items():
             result = [replay(row, vehicle, profile, model) for row in rows]
@@ -291,8 +324,15 @@ def build_report(records, directory, grade_record=None, *, speed_study=False):
             if key != 'original':
                 variants[key]['vs_original'] = paired_errors(variants['original']['windows'], result,
                                                              names=('original', 'candidate'))
-        report['evaluation'].append({'recording': record['recording_sha256'], 'setup': record['setup_label'],
-                                     'session_group': record['session_group'], 'rejected': rejected, 'cases': variants})
+        result = {'recording': record['recording_sha256'], 'setup': record['setup_label'],
+                  'session_group': record['session_group'], 'rejected': rejected, 'cases': variants}
+        if channel_study:
+            result['overlap_support'] = brake_channels.overlap_support(rows, centers)
+            result['rolling_coverage'] = brake_channels.rolling_coverage(
+                data, record['laps'], alignment['sample_interval_s'])
+            brake_channels.compare_channels(variants, rows)
+            result['channel_windows'] = brake_channels.report_windows(rows)
+        report['evaluation'].append(result)
     return report
 
 
@@ -302,7 +342,9 @@ def main():
     parser.add_argument('--fit', type=int, required=True)
     parser.add_argument('--evaluate', type=int, nargs='+', required=True)
     parser.add_argument('--grade-from', type=int)
-    parser.add_argument('--speed-study', action='store_true', help='Compare full-window gain and braking ceilings.')
+    studies = parser.add_mutually_exclusive_group()
+    studies.add_argument('--channel-study', action='store_true', help='Diagnose pressure, ABS, overlap and release.')
+    studies.add_argument('--speed-study', action='store_true', help='Compare full-window gain and braking ceilings.')
     parser.add_argument('--recordings', type=Path, default=Path('data/recordings'))
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
@@ -315,7 +357,8 @@ def main():
         parser.error('Use a current inventory and one-based recording numbers.')
     records = inventory['records']
     geometry = records[args.grade_from-1] if args.grade_from else None
-    report = build_report([records[i-1] for i in selected], args.recordings, geometry, speed_study=args.speed_study)
+    report = build_report([records[i-1] for i in selected], args.recordings, geometry,
+                          speed_study=args.speed_study, channel_study=args.channel_study)
     payload = json.dumps(report, indent=2, sort_keys=True, allow_nan=False)
     with args.output.open('x', encoding='utf8', newline='\n') as out:
         out.write(payload+'\n')
@@ -325,7 +368,8 @@ def main():
         print(run['setup'], len(run['cases']['original']['windows']), 'scored,', len(run['rejected']), 'rejected')
         for key, case in run['cases'].items():
             if case['summary']:
-                print(f"  {key}: median speed RMSE {case['median_speed_rmse_m_s']*3.6:.3f} km/h")
+                suffix = ' (recorded outputs required)' if report['models'][key].get('measured_output_required') else ''
+                print(f"  {key}: median speed RMSE {case['median_speed_rmse_m_s']*3.6:.3f} km/h{suffix}")
 
 
 if __name__ == '__main__':

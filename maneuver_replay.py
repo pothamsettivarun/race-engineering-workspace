@@ -49,7 +49,7 @@ def straight_windows(samples, lap, rate):
                'start': int(start+lo), 'stop': int(stop+lo), 'fuel_l': lap['fuel_start_l']}
 
 
-def load_record(record, directory):
+def load_record(record, directory, *, required_channels=None):
     key = record['recording_sha256']
     if not re.fullmatch('[0-9a-f]{64}', key):
         raise ValueError('Invalid recording identity.')
@@ -68,6 +68,12 @@ def load_record(record, directory):
         if log.headers.get(k, {}).get('unit') != unit:
             raise ValueError(f'Expected {k} in {unit}.')
     names = [*CHANNELS, *(k for k in ('BrakeABSactive','dcABS','dcBrakeBias','LapDistPct') if k in log.headers)]
+    for name, unit in (required_channels or {}).items():
+        header = log.headers.get(name, {})
+        if header.get('unit') != unit or header.get('count') != 1:
+            raise ValueError(f'Expected scalar {name} in {unit or "native units"}.')
+        if name not in names:
+            names.append(name)
     samples = log.read_samples(names)
     if digest(path) != key:
         raise ValueError('Recording changed during replay.')

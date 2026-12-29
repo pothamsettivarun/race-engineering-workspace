@@ -461,6 +461,24 @@ python brake_response.py output/indy.json --fit 2 --evaluate 3 4 --grade-from 6 
 
 The ceiling is an experimental approximation. It cannot tell you the amount of grip left in a tire. See the [model and research notes](OVERVIEW.md#speed-dependent-braking).
 
+### Diagnose brake channel timing
+
+Use the separate channel study to investigate why a replay drifts under braking. Rebuild older calibration inventories first. Select distinct training, evaluation and optional grade recordings from the same car, circuit layout and build. Use a new output path each time.
+
+```powershell
+python brake_response.py output/indy.json --fit 2 --evaluate 3 4 --grade-from 6 --channel-study --output output/brake-channels.json
+```
+
+1. Check the session relationship and rejected windows first. This study needs native four-wheel speeds, brake-line pressures, raw and reported pedals, ABS flag and factor, lap position and matching sampling rates. Missing channels stop the study. Unsupported windows are excluded from all cases together.
+2. Open `channel_study.alignment` for the training pressure fit. Compare `aligned_pedal` against `pedal` in each evaluation. Both predict from pedal input. The aligned version delays it by the selected number of samples.
+3. Treat `line`, `pedal_factor` and `line_factor` as diagnostic replays. They consume recorded pressure, the recorded ABS factor or both. A gain here suggests a useful experiment for the model. It cannot establish predictive accuracy.
+4. In `release_groups`, compare the absolute error already present at release with subsequent drift. Windows without a sustained release stay in the main comparison and have no release score.
+5. Inspect `overlap_support` and `channel_windows`. Raw throttle and simulator-reported throttle may disagree. A zone with a minority count of zero lacks an opposing condition. A single example is weak evidence. Compare repeated runs in the same braking zone before drawing conclusions about drivetrain torque.
+
+6. Check `rolling_coverage` in the training and evaluation records. It lists fixed-gear coasts and high-power windows separately with their speed ranges and wheel-speed differences. A steady speed under power can mask tire slip. An in-gear coast still includes drivetrain losses.
+
+[Model details and limits](OVERVIEW.md#brake-pressure-and-abs-diagnostics)
+
 ## AI and your engineering library
 
 Choose **Whole run**, numbered corners or the selected chart region. The selected region uses the eligible primary lap and optional eligible reference lap from Telemetry. A named turn such as T3 limits sample requests to that turn even under Whole run. Check **Include baseline** to send a compatible comparison as well. Submitting saves the brief. Save condition notes separately before asking.

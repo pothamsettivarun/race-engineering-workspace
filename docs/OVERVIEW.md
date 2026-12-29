@@ -1698,6 +1698,18 @@ All three additional models share the early response time constant. For the full
 
 Replay computes the ceiling from predicted speed after initialization. Recorded speeds enter scoring and the subsequent range breakdown. A good fit to integrated training losses can still lead to large endpoint errors during replay. This study stays separate from Tire Use and Perfect Lap.
 
+#### Brake pressure and ABS diagnostics
+
+The [channel study](GUIDE.md#diagnose-brake-channel-timing) fits a shared delay of zero to three native samples and a separate scale in bar for each brake line. Least squares through the origin gives each training window equal weight. The selected lag minimizes combined pressure RMSE. A matching sample interval is required. A one-tick alignment can reflect telemetry timing, so it does not establish hydraulic delay.
+
+Five additional cases fit a single gain to cumulative braking speed loss over the full window. They share resistance, grade and eligible windows. The pedal-only cases use current or lagged input. Three diagnostic cases substitute mean line pressure divided by 200 bar, multiply current pedal demand by the recorded `BrakeABScutPct`, or multiply normalized pressure by that factor. This tests one interpretation of the channel. The 200 bar scale is a normalization and supported input bound. The reported gain absorbs that scale. These cases require measured outputs during replay. The virtual driver cannot use them as predictions.
+
+Release starts at the first drop of at least five percentage points from peak pedal sustained for 100 ms after the peak. The report gives speed error at that point and the change in signed error through the end of the window. Some windows stop before the driver fully releases the pedal. The study still assumes zero drive under braking.
+
+Training start positions form groups spanning at most two percentage points of lap distance. Each window joins the nearest median within two points, otherwise it stays unassigned. These zones describe the selected maneuvers and do not use official turn numbers. Counts separate windows with raw throttle above 1% in a forward gear from those without. The median of `1 − wheel speed / car speed` at each wheel is descriptive. Effective rolling radius, contact-patch slip, individual tire forces and available grip remain unresolved.
+
+To check whether a rolling-speed reference is feasible, the same report scans eligible laps for at least 0.5 s in one forward gear at 30 m/s or faster with absolute lateral acceleration at most 1.8 m/s², both brake inputs at most 1%, positive wheel speeds and no ABS indication. Coasts require both throttle channels at most 1%. Powered intervals require both at least 95%. Lap boundaries, shifts, invalid samples and clock discontinuities split the windows. The report includes the subset lasting at least one second. These are candidate observations, not a fitted rolling radius.
+
 #### Tire history and traffic
 
 Open the optional inspector to read the checksummed original samples. It retains the initial pair assignments and recalculates the median on the surviving subset. Each check is independent. The initial thresholds are exploratory.
