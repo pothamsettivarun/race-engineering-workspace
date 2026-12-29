@@ -49,7 +49,8 @@ def straight_windows(samples, lap, rate):
                'start': int(start+lo), 'stop': int(stop+lo), 'fuel_l': lap['fuel_start_l']}
 
 
-def load_record(record, directory, *, required_channels=None):
+def load_samples(record, directory, *, required_channels=None):
+    """Verify the original and inventory before applying study-specific window rules."""
     key = record['recording_sha256']
     if not re.fullmatch('[0-9a-f]{64}', key):
         raise ValueError('Invalid recording identity.')
@@ -77,7 +78,12 @@ def load_record(record, directory, *, required_channels=None):
     samples = log.read_samples(names)
     if digest(path) != key:
         raise ValueError('Recording changed during replay.')
-    windows = [w for lap in verified['laps'] for w in straight_windows(samples, lap, log.tick_rate)]
+    return samples, log.tick_rate
+
+
+def load_record(record, directory, *, required_channels=None):
+    samples, rate = load_samples(record, directory, required_channels=required_channels)
+    windows = [w for lap in record['laps'] for w in straight_windows(samples, lap, rate)]
     if not windows:
         raise ValueError('No eligible straight maneuvers.')
     return samples, windows

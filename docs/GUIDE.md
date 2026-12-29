@@ -521,6 +521,22 @@ python wheel_study.py output/indy.json --fit 2 --evaluate 3 4 --balance-study --
 
 [Calculation and interpretation](OVERVIEW.md#brake-force-distribution)
 
+### Check wheel-speed references
+
+Use one recording to build references and score the other recordings against them. The examples use one-based numbers from the calibration inventory. Use a fresh output name. The command verifies the original files, rejects known shared events between training and scoring, and keeps unknown event independence visible.
+
+```powershell
+python rolling_study.py output/indy.json --fit 2 --evaluate 1 3 4 5 6 7 8 --output output/rolling.json
+```
+
+- Start with `fit.coast` and each evaluation’s `coast`. Compare `candidates`, `pressure_affected` and `windows`. A single original window may split into multiple qualifying stretches. Window and segment stops are exclusive native sample indices.
+- Check `coast_pressure_sensitivity` for the number, duration and one-second coverage of coasts at four line-pressure cutoffs. Only 0.0001 bar feeds the reference.
+- Open `reference` for the training wheel medians and median absolute deviations by gear and speed. A band marked 60 covers 60 m/s up to, but excluding, 65 m/s. Empty wheel statistics mean fewer than three contributing laps.
+- Under each phase’s `score`, review `unsupported` before using the reported errors. Each scored row represents one lap, gear and speed band. Multiply `median_absolute_fraction` values by 100 to read percentage points. Compare the raw `deficit`, `constant_residual` after a single offset per wheel, and `residual` after the gear and speed adjustment.
+- Treat `powered` as a separate repeatability check. A small predicted wheel-speed error under power cannot validate a coast reference or establish tire slip.
+
+[Wheel-speed calculation and limitations](OVERVIEW.md#rolling-speed-evidence)
+
 ## AI and your engineering library
 
 Choose **Whole run**, numbered corners or the selected chart region. The selected region uses the eligible primary lap and optional eligible reference lap from Telemetry. A named turn such as T3 limits sample requests to that turn even under Whole run. Check **Include baseline** to send a compatible comparison as well. Submitting saves the brief. Save condition notes separately before asking.
