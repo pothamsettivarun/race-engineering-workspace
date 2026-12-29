@@ -1649,6 +1649,14 @@ The headline above this section compares whole-run medians. **Matched laps** rep
 
 Tire history, rubber, air, wind, traffic, cockpit changes and driver adaptation remain uncontrolled. Cross-run traces still use the best eligible laps. Saved decisions retain the existing whole-run evidence. Pairing is recalculated when comparing. The [offline inventory](GUIDE.md#reproduce-comparisons-from-original-recordings) can preserve a separate automatic comparison of original files.
 
+#### Offline circuit reference
+
+The [circuit reference tool](GUIDE.md#build-an-offline-circuit-reference) uses original latitude, longitude and altitude at simulator distance fractions. It converts GPS to a local metric frame using WGS84 radii at a shared origin. It brackets both timing-line crossings and interpolates the position and time. An isolated equal timestamp inside the lap is retained only if the simulator tick advances by one and distance increases. Clock reversals, unresolved ties, breaks between sessions, excessive gaps and incomplete crossings are excluded.
+
+The reference takes a coordinate median within each known event and then across groups. Each recording with an unknown event forms a separate group for this calculation. These groups cannot establish independence. The tool blends the two crossing endpoints to their midpoint over the 50 m on each side of the line. It records the original gap and maximum applied correction. Spacing is nominal, based on track length. The distance axis sums the actual 3D chord lengths.
+
+Lateral offsets are relative to the local tangent at the same simulator distance fraction. The report measures residual longitudinal misalignment and estimates signed planar curvature and grade with a nominal 10 m half-window. Percentile offsets describe observed paths. They do not identify legal edges, road banking or usable curbs. A separate linear clearance check tests interior boundary knots on supplied geometry. Applying it to a real lap still requires verified bounds and an appropriate car footprint.
+
 #### Tire history and traffic
 
 Open the optional inspector to read the checksummed original samples. It retains the initial pair assignments and recalculates the median on the surviving subset. Each check is independent. The initial thresholds are exploratory.

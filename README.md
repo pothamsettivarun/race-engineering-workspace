@@ -48,6 +48,8 @@ For the [Indianapolis 8 Hour](examples/indy-8-hour/README.md), I tested a baseli
 
 [**Compare Stints**](docs/GUIDE.md#review-a-setup-experiment) puts both runs’ pace, variation, fuel and track temperature side by side. Open **Setup → Show setup history** to follow recorded changes and choose a baseline. In **Compare Stints**, check tire distances, cockpit settings and nearby traffic for each pair. Expand **Matched laps** to see one-to-one pairs with similar fuel, track temperature and wetness. Check how far the median moves when you drop one pair. [Build a local report](docs/GUIDE.md#reproduce-comparisons-from-original-recordings) to trace the evidence back to the original recordings. Save your decision with the setup differences and the exact selection you reviewed. Stint flags it if the evidence changes.
 
+For offline simulation development, [build a circuit reference from original recordings](docs/GUIDE.md#build-an-offline-circuit-reference) and inspect timing-line closure, grade and how far each lap traveled from the observed reference path. Track limits and simulated lap times remain unverified.
+
 ### Try the Indy data
 
 [Download and extract the repository](https://github.com/pothamsettivarun/race-engineering-workspace/archive/refs/heads/main.zip). From the project folder, run this with Python 3.11 or newer. The sample uses the Python standard library and works without iRacing.

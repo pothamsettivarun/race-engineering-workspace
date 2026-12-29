@@ -354,6 +354,20 @@ Use different output names on each run. Replace `--retained` with paths to finis
 
 Read the Markdown table for overlap and sensitivity. Inspect the JSON for exact checksums, source sample ranges (stop exclusive), signal units, setup fields, omitted laps, session metadata, and brake bias, ABS and traction control events at native sample positions. Unknown session groups cannot establish independence. Treat both reports as private. The repository ignores `output/`.
 
+### Build an offline circuit reference
+
+Choose one car, layout and simulator build. With the retained originals and a fresh inventory from this version, run the following in the project folder. Substitute your IDs and use new filenames for each run.
+
+```powershell
+New-Item -ItemType Directory -Force output | Out-Null
+python calibration.py --retained --car-id 184 --track-id 448 --output output/indy-sources.json
+python circuit_reference.py output/indy-sources.json --output output/indy-path.json
+```
+
+The second command checks each checksum and repeats the lap analysis. For a restored set of recordings, pass `--recordings` followed by the directory of checksum-named IBTs. Keep the data private. Mixed builds or a stale inventory require a new selection. Each path includes its source lap ID and original sample interval.
+
+Inspect `grid_checks` first. Compare path lengths, curvature, grade and timing-line closure at three spacings. The 2 m profile has one point per station, with an implicit segment back to the start. Each lap's `offset_m` array uses those same stations. Positive values lie to the left in the direction of travel. Review `omitted` for rejected laps and `repeated_times` for intervals unsuitable for speed reconstruction. The output describes recorded driving. It leaves track limits and a conservative lap time unresolved.
+
 ## AI and your engineering library
 
 Choose **Whole run**, numbered corners or the selected chart region. The selected region uses the eligible primary lap and optional eligible reference lap from Telemetry. A named turn such as T3 limits sample requests to that turn even under Whole run. Check **Include baseline** to send a compatible comparison as well. Submitting saves the brief. Save condition notes separately before asking.
