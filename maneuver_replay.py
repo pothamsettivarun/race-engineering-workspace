@@ -308,7 +308,7 @@ def residual_groups(rows):
     return result
 
 
-def paired_errors(flat, graded):
+def paired_errors(flat, graded, *, names=('flat', 'grade')):
     """Compare absolute errors on exactly the same windows and available crossings."""
     key = lambda row: (row['start'], row['stop'], row['kind'])
     base = {key(w): w for w in flat}
@@ -326,11 +326,12 @@ def paired_errors(flat, graded):
                 differences = [b-a for a, b in valid]
                 stats[field] = {'count': len(valid), 'improved': sum(v < 0 for v in differences),
                                 'worsened': sum(v > 0 for v in differences),
-                                'flat_median_abs': median(a for a, _ in valid),
-                                'grade_median_abs': median(b for _, b in valid),
+                                names[0]+'_median_abs': median(a for a, _ in valid),
+                                names[1]+'_median_abs': median(b for _, b in valid),
                                 'median_change_abs_error': median(differences)}
         result[kind] = stats
-    return {'flat_count': len(flat), 'grade_count': len(graded), 'common_count': len(common), 'by_kind': result}
+    return {names[0]+'_count': len(flat), names[1]+'_count': len(graded),
+            'common_count': len(common), 'by_kind': result}
 
 
 def build_report(records, directory, grade_record=None):

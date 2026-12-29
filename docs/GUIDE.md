@@ -420,6 +420,21 @@ The command rebuilds the 2 m reference grid from the selected original. It rejec
 
 The replay knows the driver's inputs and measured initial speed. It cannot choose a braking point, establish an ideal setup or simulate a complete lap. Record repeated coast-downs, acceleration and braking at known fuel loads and consistent settings before attempting to isolate resistance or braking behavior.
 
+### Test brake response
+
+Use the same inventory and split as the straight-line replay. Omit `--grade-from` for a flat-road experiment. The example fits R2, uses R6 only for geometry and scores R3 and R4.
+
+```powershell
+python brake_response.py output/indy.json --fit 2 --evaluate 3 4 --grade-from 6 --output output/brake-response.json
+```
+
+1. Check the event relationships, `fit_windows`, `fit_rejected` and each recording's `rejected` list. Every accepted window needs 0.5 s of continuous earlier pedal data from the same lap.
+2. Compare `original`, `instant_refit`, `one_tick` and `response` on the same windows. The last three fit braking gain to the first second. The last also selects a time constant from the training grid. A boundary result warrants extra scrutiny.
+3. Inspect `checkpoints` for signed and absolute speed errors in m/s. The clock starts at the selected window, which may already be partway into braking. Unknown ABS samples stay out of the no-intervention subset. Inspect `by_throttle` for in-gear pedal overlap.
+4. Check the full-window speed error, final speed and distance error and the distance to lose 10 m/s together. Missing crossings do not count as zero. A better fit at one point can coexist with worse behavior later.
+
+This experiment estimates effective response. It cannot distinguish sensor timing, brake pressure, tire forces and ABS from these recordings alone.
+
 ## AI and your engineering library
 
 Choose **Whole run**, numbered corners or the selected chart region. The selected region uses the eligible primary lap and optional eligible reference lap from Telemetry. A named turn such as T3 limits sample requests to that turn even under Whole run. Check **Include baseline** to send a compatible comparison as well. Submitting saves the brief. Save condition notes separately before asking.

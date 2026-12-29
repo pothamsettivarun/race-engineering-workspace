@@ -1675,6 +1675,12 @@ With `--grade-from`, a third recording supplies a closed path and grade at 2 m n
 
 The output records speed drift, integrated distance drift and the location of a 10 m/s speed reduction. Its distance reference integrates recorded speed, so independent position validation remains open. Replays also report the endpoint range across fits within 5% of the best training error. This is a sensitivity check, not a statistical confidence interval. Separate summaries group results by initial speed, starting gear, lap fuel and whether a gear change occurred. No optimizer consumes the prototype.
 
+#### Brake-response experiment
+
+The [offline experiment](GUIDE.md#test-brake-response) reuses the longitudinal model, geometry split and braking selection. It compares the original coefficient with a new instantaneous gain, a one-sample delay and a first-order response over a 0–80 ms grid in 5 ms steps. It integrates effective demand within each sample interval with constant pedal input. A half-second of earlier pedal history initializes the response. Gaps, tied timestamps and missing prior samples exclude a window.
+
+For each candidate, fitting removes the integrated resistance and gravity terms on the training recording and estimates a single gain from speed loss at five fixed times in the first second. Evaluation uses the initial speed and position, elapsed time and pedal history. Recorded ABS activity and in-gear throttle overlap are diagnostic. All four cases assume no drive during these braking windows. A fitted time constant is an effective model parameter. The study does not measure hydraulic delay or determine how much grip remains.
+
 #### Tire history and traffic
 
 Open the optional inspector to read the checksummed original samples. It retains the initial pair assignments and recalculates the median on the surviving subset. Each check is independent. The initial thresholds are exploratory.
