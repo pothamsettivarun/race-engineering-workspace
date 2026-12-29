@@ -21,8 +21,8 @@ import server
 from lap_comparison import calculate, confirmed_corners, partition, save_segments, validate_corners
 
 
-def recording(path, *, slower=False, duplicate=False, backwards=False, gap=False):
-    make_log(path, gap=gap)
+def recording(path, *, slower=False, duplicate=False, backwards=False, gap=False, event_id=None, arb=4):
+    make_log(path, gap=gap, event_id=event_id, arb=arb)
     log = IBT(path, False)
     raw = bytearray(path.read_bytes())
     for i in range(log.count):

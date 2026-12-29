@@ -1657,6 +1657,8 @@ Tire history, rubber, air, wind, traffic, cockpit changes and driver adaptation 
 
 The local HTML experiment report records the setup differences, active checks, pair selection, missing evidence, segment changes, boundaries, revision and source identities. It captures the comparison at export time. It does not change a saved decision or establish causation.
 
+[Cross-event repeatability](GUIDE.md#check-repeatability-across-events) groups exact candidate signatures by verified original event ID. It pools matched laps within each event and compares the event medians, reporting direction counts, median absolute deviation and sensitivity to removing one event. It requires two events containing both setups with comparable laps. Selecting the same settings instead measures drift against a common earliest reference. The local experiment export includes the last loaded event summary. The automatic inventory also lists repeated settings and recurring comparisons using original lap eligibility.
+
 #### Offline circuit reference
 
 The [circuit reference tool](GUIDE.md#build-an-offline-circuit-reference) uses original latitude, longitude and altitude at simulator distance fractions. It converts GPS to a local metric frame using WGS84 radii at a shared origin. It brackets both timing-line crossings and interpolates the position and time. An isolated equal timestamp inside the lap is retained only if the simulator tick advances by one and distance increases. Clock reversals, unresolved ties, breaks between sessions, excessive gaps and incomplete crossings are excluded.

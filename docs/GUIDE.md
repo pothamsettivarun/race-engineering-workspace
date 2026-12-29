@@ -366,6 +366,17 @@ Under **Where did the time change?**, pick a segment or open **All segments in l
 
 Choose **Export experiment report** to save a standalone, printable HTML file. It includes the active filters, paired and omitted laps, setup changes, segment medians, map revision and recording checksums. The file contains setup information. Review it before sharing. Notes and saved decisions stay in the workspace.
 
+### Check repeatability across events
+
+Open **Compare Stints → Check other events**. Stint searches the saved library for both sets of candidate settings on the same car, track layout, simulator build and analysis rules. It checks the retained originals for an iRacing event ID. A repeated filename alone cannot establish a repeat.
+
+- **Different settings** · Each known event must contain both configurations. Stint pools eligible laps by configuration within that event and matches each lap at most once. Two or more events with matched pairs yield an equally weighted median of event medians. Check how the result changes when one event is removed. A reversal warrants more testing.
+- **Identical settings** · Compare each later event with the earliest known eligible event. A shared reference can show drift but cannot supply independent tests of a setup change.
+- Open each row to inspect original checksum prefixes, session and lap numbers. The check uses saved exclusions and the usual fuel, temperature and wetness limits. Temporary wheel, cockpit and traffic filters apply only to the selected two-run comparison.
+- Choose **Refresh event check** after other imports or edits. Exporting the experiment after this check includes its event summary. Unidentified events are counted separately. Duplicate imports count once, prioritizing the selected runs, then saved IDs in ascending order.
+
+Treat the result as observational. The same event can include different drivers, weather, track states and fuel histories. A distinct event ID alone cannot establish statistical independence.
+
 ### Reproduce comparisons from original recordings
 
 From the project folder in PowerShell, create a private report folder and run the offline inventory.

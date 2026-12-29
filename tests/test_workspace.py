@@ -19,7 +19,7 @@ from telemetry import IBT, TelemetryError
 
 
 def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4,
-             repeat_time=False, clock_reset=False):
+             repeat_time=False, clock_reset=False, event_id=None):
     names = [('SessionTime', 5), ('Lap', 2), ('LapDistPct', 4), ('Speed', 4),
              ('Throttle', 4), ('Brake', 4), ('SteeringWheelAngle', 4), ('FuelLevel', 4),
              ('PlayerTrackSurface', 2), ('PlayerCarMyIncidentCount', 2), ('OnPitRoad', 1),
@@ -35,6 +35,8 @@ def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4
                'DriverInfo': {'DriverCarIdx': 0, 'DriverSetupName': 'baseline.sto',
                               'Drivers': [{'CarIdx': 0, 'CarScreenName': 'Test car', 'CarID': 12}]},
                'CarSetup': {'Chassis': {'Front': {'ArbSetting': arb}}, 'Tires': {'LastHotPressure': '180 kPa'}}}
+    if event_id is not None:
+        session['WeekendInfo']['SubSessionID'] = event_id
     info = yaml.safe_dump(session).encode()
     info_offset = 144 + len(names) * 144
     data_offset = info_offset + len(info)

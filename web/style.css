@@ -308,6 +308,15 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
 .local-file[data-new] .file-status{color:var(--blue);font-weight:bold}
 .local-file[data-new]{border-left:2px solid var(--blue);padding-left:6px}
 .local-file:enabled:hover{background:#121e26}
+.event-check{max-width:790px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.event-result strong{color:var(--blue);font-size:14px}
+.event-result p{margin:7px 0;line-height:1.5}
+.event-result details{padding:7px 0;border-top:1px solid var(--line)}
+.event-result summary{cursor:pointer}
+.event-result summary span{display:inline-block;min-width:62px}
+.event-result summary span:first-child{min-width:min(190px,100%)}
+.event-result summary b{color:var(--blue)}
+.event-result details div{padding-block:2px}
 .inspect-context{margin:4px 0}
 .pair-context:not(:empty){padding:9px 0;margin:7px 0;border-block:1px solid var(--line)}
 .pair-context h4{font-size:13px;margin:0}

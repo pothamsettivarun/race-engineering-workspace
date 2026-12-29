@@ -34,6 +34,27 @@ def markdown(report):
                      f"{signature[:12]} | {(r['session_group'] or 'unknown')[:12]} | "
                      f"{len(r['laps'])} | {len(r['omitted'])} |")
 
+    lines.extend(['', '## Cross-event repeatability', '',
+                  'Only known events with eligible laps count toward coverage. Repeated settings use exact '
+                  'candidate signatures within one car, layout, build and analysis. A/B results give each '
+                  'event one vote. Same-setting drift uses a shared reference.', ''])
+    if not report.get('repeatability'):
+        lines.append('No setup signature with eligible laps repeats across two known events.')
+    for study in report.get('repeatability', []):
+        b, a = study['baseline'][:12], study['current'][:12]
+        title = f'{b} → {a}' if study['mode'] == 'contrast' else f'{a} · drift from first event'
+        lines.extend(['', '### ' + title, ''])
+        for event in study['events']:
+            refs = ', '.join(names[r] for r in event['baseline'] + event['current'])
+            change = event['reason'] or seconds(event['median_s']) + ' s'
+            lines.append(f"- {event['group'][:10]} ({refs}) · {len(event['pairs'])} pairs · {change}")
+        s = study['summary']
+        if s:
+            bounds = ' to '.join(seconds(v) for v in s['drop_event_s'])
+            lines.append(f"- Event median {seconds(s['median_s'])} s · {s['faster']} of {study['used']} quicker "
+                         f"· drop one event {bounds} s")
+        elif study['mode'] == 'contrast':
+            lines.append('- Inconclusive. Fewer than two events with matched pairs.')
     lines.extend(['', '## Setup history', '',
                   'Ordered within each car, layout and build. These are observations, not a revision tree. '
                   'Odometer resets can also reflect a tow or a reset. A pit exit starts a new running period.', ''])

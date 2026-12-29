@@ -368,6 +368,8 @@ const Review=(()=>{
       ${table(['Base → current','Used','Δ time','Fuel · L','Track · °C','Wetness','Samples','Findings'],pairs.map(summarizePair))}
       <h2>Other laps</h2>${table(['Run','Lap','Reason'],[...report.unmatched.map(x=>[x.side,label(lap(report[x.side],x.id)),x.reason]),
         ...['baseline','current'].flatMap(side=>report[side].omitted.map(l=>[side,label(l),[l.manual?'Manual exclusion':'',...l.reasons].filter(Boolean).join(' · ')||'Ineligible']))])}
+      ${report.repeatability?Object.values(repeatText(report.repeatability)).map((v,i)=>i===0?'<h2>Across events</h2><p>'+esc(v)+'</p>':'<p>'+esc(v)+'</p>').join('')+
+        table(['Date UTC','Event','Pairs','Change'],repeatRows(report.repeatability)):''}
       <h2>Garage readout changes</h2>${fields(changes.filter(c=>c.group==='readouts'))}
       <h2>Original recordings</h2>${[b,a].map(r=>`<p>${esc(r.setup_label)} · Car ${esc(r.car_id)} · Track ${esc(r.track_id)} ${esc(r.configuration)} · Build ${esc(r.build)} · Analysis ${esc(r.analysis.version)}<br>SHA-256 ${esc(r.recording_sha256)}</p>`).join('')}
       </body></html>`;
@@ -504,7 +506,60 @@ const Review=(()=>{
     refresh();
   }
 
+  function repeatText(result){
+    const {summary:s,used,excluded:x,events}=result;
+    const drift=result.mode==='drift';
+    const headline=drift?`Same settings · ${used} comparisons with the earliest known event`:
+      s?`${delta(s.median_s)} median · current quicker in ${s.faster} of ${used} events`:
+        `Inconclusive · ${used} of 2 required events with matched laps on both setups`;
+    const explain=drift?'Each comparison shares the same reference. These changes describe run-to-run drift.':
+      'Each event counts once. Both setups must appear in the same event. A negative change favors the current settings.';
+    const spread=s?`Median absolute deviation ${number(s.mad_s,3)} s · Drop one event ${delta(s.drop_event_s[0])} to ${delta(s.drop_event_s[1])}${s.drop_event_s[0]<0&&s.drop_event_s[1]>0?' · Advantage can reverse.':''}`:'';
+    const counts=[`${events.length} known event${events.length===1?'':'s'}`,
+      x.unknown_event&&`${x.unknown_event} recording${x.unknown_event===1?'':'s'} without event IDs`,
+      x.duplicate&&`Duplicate imports omitted · ${x.duplicate}`,x.no_laps&&`No eligible laps · ${x.no_laps}`,
+      result.skipped&&`Library issues · ${result.skipped}`].filter(Boolean).join(' · ');
+    return {headline,spread,counts,explain:explain+' Uses saved lap exclusions and fuel, temperature and wetness matching. Temporary pair filters do not apply.'};
+  }
+
+  function repeatRows(result){
+    return result.events.map(e=>[e.date?.slice(0,10)||'Unknown',e.group.slice(0,10),
+      e.pairs.length,e.reason||delta(e.median_s)]);
+  }
+
+  function bindRepeatability(host,c,live){
+    const button=host.querySelector('.check-events'),box=host.querySelector('.event-result');
+    button.onclick=async()=>{
+      button.disabled=true;
+      delete c.matched.repeatability;
+      box.textContent='Checking original event IDs and saved laps…';
+      try{
+        const q=new URLSearchParams({current:c.current_id,baseline:c.baseline_id,token:c.evidence.token});
+        const result=await api('/api/compare/repeatability?'+q);
+        if(!live())return;
+        const t=repeatText(result);
+        const short=id=>id.slice(0,10);
+        box.innerHTML=`<p><strong>${esc(t.headline)}</strong></p>
+          ${t.spread?`<p>${esc(t.spread)}</p>`:''}
+          <p class="quiet">${esc(t.counts)}</p>
+          ${repeatRows(result).map(([date,group,n,change],i)=>{
+            const event=result.events[i];
+            const ids=keys=>keys.map(short).join(', ')||'—';
+            return `<details><summary><span>${esc(date)} · ${esc(group)}</span> <span>${n} ${n===1?'pair':'pairs'}</span> <b>${esc(change)}</b></summary>
+              <p>Baseline files · ${esc(ids(event.baseline))}<br>Current files · ${esc(ids(event.current))}</p>
+              ${event.pairs.map(p=>`<div>${esc(p.baseline.slice(0,10))} ${esc(p.baseline_lap)} → ${esc(p.current.slice(0,10))} ${esc(p.current_lap)} · ${delta(p.delta_s)}</div>`).join('')}
+              ${n?'<p class="quiet">Original checksums · session and lap numbers</p>':''}</details>`;
+          }).join('')}
+          <p class="quiet">${esc(t.explain)}</p>`;
+        c.matched.repeatability=result;
+        button.textContent='Refresh event check';
+      }catch(error){if(live())box.textContent=error.message;}
+      finally{button.disabled=false;}
+    };
+  }
+
   function bindContext(host,comparison,live){
+    bindRepeatability(host,comparison,live);
     const button=host.querySelector('.inspect-context');
     if(!button)return;
     button.onclick=async()=>{
@@ -590,6 +645,10 @@ const Review=(()=>{
           <p><strong>${esc(c.verdict)}</strong></p>
         </div><div>${summaryTable(c.evidence)}</div></div>
         ${matchedLaps(c.matched)}
+        <section class="event-check"><h3>Cross-event repeatability</h3>
+          <button type="button" class="check-events">Check other events</button>
+          <div class="event-result" role="status"><p class="quiet">Search saved recordings for the same settings, car, layout and build.</p></div>
+        </section>
         <h3>Comparison constraints</h3><ul class="warning-list">${c.warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
         <h3>Recorded setup differences</h3><p class="quiet">Garage readings and calculated values are separated from candidate adjustable settings.</p>
         ${renderChanges(c.matched.changes.map(c=>({...c,before:c.baseline,after:c.current})))}

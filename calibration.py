@@ -11,6 +11,7 @@ import numpy as np
 from analysis import analyze
 from experiment import fingerprint
 from recordings import digest
+from repeatability import repeated_settings
 from setup_evidence import matched_report, source, setup_history
 from stint_evidence import CONTROLS, LIMITS, native_context, screened_pairs
 from telemetry import IBT
@@ -84,7 +85,7 @@ def inventory(paths, car_id=None, track_id=None):
                       'same' if groups[0] == groups[1] else 'different')
         comparisons.append(report)
     return {'schema': 'calibration-2', 'scope': 'development only', 'context_limits': LIMITS,
-            'setup_history': setup_history(records),
+            'setup_history': setup_history(records), 'repeatability': repeated_settings(records),
             'selection': 'automatic lap eligibility from originals, no worksheet edits',
             'duplicate_inputs': duplicates, 'records': records, 'comparisons': comparisons}
 

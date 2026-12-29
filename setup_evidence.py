@@ -179,8 +179,12 @@ def _block(a, b):
 
 
 def matched_report(current, baseline):
-    a, b = source(current), source(baseline)
-    reason = ' '.join(incompatibilities(current, baseline)) or _block(a, b)
+    return match_sources(source(current), source(baseline), ' '.join(incompatibilities(current, baseline)))
+
+
+def match_sources(a, b, reason=None):
+    """Match two normalized sources after the caller has checked car and layout."""
+    reason = reason or _block(a, b)
     result = {'rules': RULES.copy(), 'current': a, 'baseline': b, 'reason': reason,
               'changes': setup_differences(a['setup'], b['setup']),
               'leave_one_out_s': None, 'pairs': [], 'median_s': None, 'faster': 0, 'mad_s': None, 'unmatched': []}

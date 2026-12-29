@@ -57,6 +57,24 @@ def check(browser, url, baseline, current, hot):
     assert '2 of 2 quicker' in panel.inner_text(), panel.inner_text()
     assert 'Starting fuel outside limit' in panel.inner_text()
     assert panel.locator('img').count() == 0
+    events = page.locator('.event-check')
+    events.locator('.check-events').click()
+    events.get_by_text('Inconclusive · 1 of 2', exact=False).wait_for()
+    for label, arb in [('Base two', 4), ('Test two', 3)]:
+        path = server.DATA.parent/(label+'.ibt')
+        recording(path, event_id=102, slower=arb == 3, arb=arb)
+        server.import_run(path)
+    events.locator('.check-events').click()
+    events.get_by_text('Advantage can reverse.', exact=False).wait_for()
+    assert 'current quicker in 1 of 2 events' in events.inner_text()
+    assert '1 recording without event IDs' in events.inner_text()
+    events.locator('summary').first.click()
+    for w, h in [(1440,900),(390,844)]:
+        page.set_viewport_size({'width':w, 'height':h})
+        events.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert events.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+        page.screenshot(path=f'test-results/events-{w}.png')
+    page.set_viewport_size({'width':1440,'height':900})
     panel.locator('.inspect-context').click()
     panel.locator('.pair-choice').wait_for()
     assert '2 of 2 pairs' in panel.inner_text()
@@ -87,6 +105,7 @@ def check(browser, url, baseline, current, hot):
     exported = report()
     assert '-2.000 s median change' in exported and '2 of 2 pairs retained' in exported
     assert 'Manual exclusion' in exported and 'ArbSetting' in exported
+    assert 'Across events' in exported and 'Advantage can reverse' in exported
     panel.locator('input[value=traffic]').check()
     assert 'Inconclusive · 0 of 2 pairs retained' in report()
     assert 'No usable pairs' in sector.inner_text() and 'filtered out' in sector.inner_text()
@@ -126,9 +145,9 @@ def main():
         server.CODEX = OfflineConnection()
         server.API_KEY = ''
         server.AI_PROVIDER = 'api'
-        recording(root / 'Baseline.ibt', slower=True)
+        recording(root / 'Baseline.ibt', slower=True, event_id=101)
         make_log(root / 'Hot track.ibt', track_temp=40)
-        make_log(root / 'Front bar.ibt', arb=3)
+        make_log(root / 'Front bar.ibt', arb=3, event_id=101)
         baseline, hot, current = [server.import_run(p) for p in
                                   (root / 'Baseline.ibt', root / 'Hot track.ibt', root / 'Front bar.ibt')]
         current['notes'].update(excluded_laps=[1], setup_label='Front bar · B')

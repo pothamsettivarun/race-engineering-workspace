@@ -22,7 +22,9 @@ from pathlib import Path
 from urllib import error, parse, request
 
 from analysis import analyze, compare, corners, eligible, findings, summary
-from setup_evidence import matched_report, setup_history, setup_record
+from setup_evidence import matched_report, setup_history, setup_record, source as setup_source
+from calibration import session_group
+from repeatability import event_report, scope as setup_scope, signature as setup_signature
 from stint_evidence import inspect_pairs
 from analysis_history import analysis_status, prepare_revision, record_exclusions, revision_token, set_revision
 from experiment import bind_verdict, comparison_revision, notes_revision, verdict_state
@@ -249,6 +251,32 @@ def setup_timeline(current_id):
                        'same_name_different_values': event['same_name_different_values'],
                        'changes': None if changes is None else [c for c in changes if c['group'] == 'candidates']})
     return {'events': events, 'skipped': skipped, 'library_issues': len(library['issues'])}
+
+
+def check_repeatability(current, baseline):
+    a, b = setup_source(current), setup_source(baseline)
+    library = catalog(DATA)
+    records = []
+    skipped = len(library['issues'])
+    selected = {current['id'], baseline['id']}
+    ids = [current['id'], baseline['id'], *sorted(entry['id'] for entry in library['runs']
+                                                  if entry['id'] not in selected)]
+    for rid in ids:
+        try:
+            run = current if rid == current['id'] else baseline if rid == baseline['id'] else load_run(rid)
+            row = setup_source(run)
+            if setup_scope(row) != setup_scope(a) or setup_signature(row) not in (setup_signature(a), setup_signature(b)):
+                continue
+            log = open_recording(DATA, run)
+            row['session_group'] = session_group(log.session.get('WeekendInfo') or {})
+            records.append(row)
+        except (OSError, ValueError, KeyError):
+            if rid in selected:
+                raise ValueError('Attach both intact original recordings to check repeatability.')
+            skipped += 1
+    result = event_report(records, a, b)
+    result['skipped'] = skipped
+    return result
 
 
 def save_run(run):
@@ -745,16 +773,19 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(get_jobs().get(url.path.rsplit('/',1)[-1]))
             elif url.path == '/api/files':
                 self.reply(local_files())
-            elif url.path in ('/api/compare', '/api/compare/context'):
+            elif url.path in ('/api/compare', '/api/compare/context', '/api/compare/repeatability'):
                 current = worksheet_run(query.get('current', [''])[0])
                 baseline = worksheet_run(query.get('baseline', [''])[0])
                 comparison = compare(current, baseline)
                 if comparison['compatible']:
                     comparison['matched'] = matched_report(current, baseline)
-                if url.path == '/api/compare/context':
+                if url.path != '/api/compare':
                     if not comparison['compatible'] or comparison['evidence']['token'] != query.get('token', [''])[0]:
                         raise ValueError('The comparison changed. Reload the saved runs.')
-                    self.reply(inspect_pairs(DATA, current, baseline, comparison['matched']))
+                    if url.path == '/api/compare/repeatability':
+                        self.reply(check_repeatability(current, baseline))
+                    else:
+                        self.reply(inspect_pairs(DATA, current, baseline, comparison['matched']))
                 else:
                     self.reply(comparison)
             elif url.path == '/api/track-imagery/image':
