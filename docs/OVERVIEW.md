@@ -1712,6 +1712,8 @@ To check whether a rolling-speed reference is feasible, the same report scans el
 
 #### Tire history and traffic
 
+[Tire condition](GUIDE.md#compare-tire-condition) reads pressure in kPa and the three surface channels in °C per wheel. Start and end use the first and last native samples of the lap. Peak uses the maximum of the instantaneous three-point means. A missing, nonfinite or fixed channel withholds its metric. The history metric integrates those means over exactly 30 seconds before lap start, holding each value until the next sample. A session change, missing history, pit sample, odometer drop or interrupted clock blocks that wheel’s history. The check leaves standalone lap readings intact. Carcass and wear values can remain unchanged for an entire recording and are excluded from this display.
+
 Open the optional inspector to read the checksummed original samples. It retains the initial pair assignments and recalculates the median on the surviving subset. Each check is independent. The initial thresholds are exploratory.
 
 - **Tires** requires matching, stable compound IDs and starting odometers within 1 km at every wheel. Missing or decreasing readings during a lap cannot pass. Distance is a proxy for use. Tire temperature, wear and prior heat cycles still matter.

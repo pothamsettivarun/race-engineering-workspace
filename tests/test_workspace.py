@@ -19,11 +19,18 @@ from telemetry import IBT, TelemetryError
 
 
 def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4,
-             repeat_time=False, clock_reset=False, event_id=None):
+             repeat_time=False, clock_reset=False, event_id=None, tire_offset=None):
     names = [('SessionTime', 5), ('Lap', 2), ('LapDistPct', 4), ('Speed', 4),
              ('Throttle', 4), ('Brake', 4), ('SteeringWheelAngle', 4), ('FuelLevel', 4),
              ('PlayerTrackSurface', 2), ('PlayerCarMyIncidentCount', 2), ('OnPitRoad', 1),
              ('TrackTemp', 4), ('AirTemp', 4), ('WindVel', 4), ('TrackWetness', 2)]
+    units = {}
+    if tire_offset is not None:
+        names.append(('SessionNum', 2))
+        for w in ('LF', 'RF', 'LR', 'RR'):
+            for k, unit in [('pressure','kPa'),('tempL','C'),('tempM','C'),('tempR','C'),('odometer','m')]:
+                names.append((w+k, 4))
+                units[w+k] = unit.encode()
     fmt = {1: '?', 2: 'i', 4: 'f', 5: 'd'}
     offsets, row_size = {}, 0
     for name, kind in names:
@@ -52,6 +59,8 @@ def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4
             v = bytearray(144)
             struct.pack_into('<iii', v, 0, kind, offsets[name], 1)
             v[16:16+len(name)] = name.encode()
+            if name in units:
+                v[112:112+len(units[name])] = units[name]
             f.write(v)
         f.write(info)
         for i in range(records):
@@ -67,6 +76,13 @@ def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4
                       'PlayerCarMyIncidentCount': int(incident and i>=150),
                       'OnPitRoad': pit and 130<=i<=140, 'TrackTemp': track_temp,
                       'AirTemp': 20, 'WindVel': 2, 'TrackWetness': 1}
+            if tire_offset is not None:
+                values['SessionNum'] = 1
+                for j, w in enumerate(('LF', 'RF', 'LR', 'RR')):
+                    values[w+'pressure'] = 171+j+i/50+tire_offset*(1-j/2)
+                    values[w+'odometer'] = 5000+i*25
+                    for side, zone in enumerate('LMR'):
+                        values[w+'temp'+zone] = 70+2*j+side*4+i/40+tire_offset
             row = bytearray(row_size)
             for name, kind in names:
                 struct.pack_into('<'+fmt[kind], row, offsets[name], values[name])

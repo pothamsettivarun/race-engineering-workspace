@@ -106,12 +106,20 @@ def check(browser, url, baseline, current, hot):
     assert '-2.000 s median change' in exported and '2 of 2 pairs retained' in exported
     assert 'Manual exclusion' in exported and 'ArbSetting' in exported
     assert 'Across events' in exported and 'Advantage can reverse' in exported
+    tires = panel.locator('.tire-panel')
+    assert 'Tire condition' in exported and 'Start pressure' in exported
+    assert tires.locator('tbody tr').count() == 4
+    assert tires.locator('tbody tr').first.locator('td').nth(2).inner_text() == '+2.0'
+    tires.locator('select').select_option(label='Peak surface · °C')
+    assert tires.locator('tbody tr').last.locator('td').nth(2).inner_text() == '+2.0'
     panel.locator('input[value=traffic]').check()
     assert 'Inconclusive · 0 of 2 pairs retained' in report()
     assert 'No usable pairs' in sector.inner_text() and 'filtered out' in sector.inner_text()
     assert 'No pairs pass' in panel.inner_text()
     panel.locator('.pair-choice').select_option(index=1)
     assert 'Incomplete traffic coverage' in panel.inner_text()
+    assert 'Selected pair excluded' in tires.inner_text()
+    assert tires.locator('tbody tr').first.locator('td').last.inner_text() == '—'
     panel.locator('input[value=traffic]').uncheck()
     assert '2 of 2 pairs' in panel.inner_text()
     sector.locator('.sector-choice').select_option(index=0)
@@ -121,6 +129,13 @@ def check(browser, url, baseline, current, hot):
         page.evaluate("window.scrollTo(0,0)")
         assert sector.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
         page.screenshot(path=f'test-results/corners-{width}.png')
+        tires.locator('select').select_option(label='Start pressure · kPa')
+        tires.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert tires.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        assert tires.locator('thead').evaluate('el=>el.offsetWidth>200 && getComputedStyle(el).clipPath==="none"')
+        assert tires.locator('tbody tr').first.evaluate(
+            'el=>new Set(Array.from(el.children,c=>c.getBoundingClientRect().top)).size===1')
+        page.screenshot(path=f'test-results/tire-condition-{width}.png')
         panel.evaluate("el => el.scrollIntoView({block:'center'})")
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         assert panel.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
@@ -145,9 +160,9 @@ def main():
         server.CODEX = OfflineConnection()
         server.API_KEY = ''
         server.AI_PROVIDER = 'api'
-        recording(root / 'Baseline.ibt', slower=True, event_id=101)
+        recording(root / 'Baseline.ibt', slower=True, event_id=101, tire_offset=0)
         make_log(root / 'Hot track.ibt', track_temp=40)
-        make_log(root / 'Front bar.ibt', arb=3, event_id=101)
+        make_log(root / 'Front bar.ibt', arb=3, event_id=101, tire_offset=2)
         baseline, hot, current = [server.import_run(p) for p in
                                   (root / 'Baseline.ibt', root / 'Hot track.ibt', root / 'Front bar.ibt')]
         current['notes'].update(excluded_laps=[1], setup_label='Front bar · B')

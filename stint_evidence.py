@@ -10,7 +10,9 @@ from corner_map import key_for, map_for
 from lap_comparison import confirmed_corners, measurement, partition, read_lap, segment_path
 from recordings import open_recording
 
-WHEELS = ('LF', 'RF', 'LR', 'RR')
+import tire_history
+from tire_history import WHEELS
+
 CONTROLS = ('dcBrakeBias', 'dcABS', 'dcTractionControl')
 TRAFFIC = ('CarDistAhead', 'CarDistBehind')
 LIMITS = {'odometer_m': 1000, 'traffic_m': 30, 'bias_points': 0.1}
@@ -37,7 +39,7 @@ def _setting(signal):
 def native_context(log, laps):
     meters = [wheel + 'odometer' for wheel in WHEELS] + list(TRAFFIC)
     channels = ['SessionTime', 'SessionNum', 'OnPitRoad', 'PlayerCarInPitStall',
-                'PlayerTireCompound', *CONTROLS, *meters]
+                'PlayerTireCompound', *CONTROLS, *meters, *tire_history.channels(log.headers)]
     data = log.read_samples([k for k in channels if k in log.headers and log.headers[k]['count'] == 1
                              and (k not in meters or log.headers[k]['unit'] == 'm')])
     return summarize(data, laps, log.tick_rate)
@@ -86,6 +88,7 @@ def summarize(data, laps, rate):
         rows[str(lap['id'])] = {
             'stint': stint, 'samples': hi-lo, 'continuous': bool(continuous),
             'odometer_m': distances,
+            'tire_readings': tire_history.lap_readings(data, lo, hi, rate, continuous),
             'traffic': {k: _traffic(data[k][segment]) for k in TRAFFIC if k in data},
             'settings': {k: _setting(data[k][segment]) for k in (*CONTROLS, 'PlayerTireCompound') if k in data}}
     return {'laps': rows, 'resets': sorted(resets, key=lambda event: event['sample']),

@@ -283,18 +283,18 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
 .matched-review p{margin:5px 0;line-height:1.5}
 .matched-review strong{color:var(--blue);font-size:15px}
 .matched-review summary{cursor:pointer;color:var(--ink);padding:5px 0}
-.matched-review td{white-space:nowrap}
-.matched-review :is(th,td):nth-child(2){color:var(--blue);text-align:right}
-.matched-review td:first-child{position:sticky;left:0;background:var(--page)}
+.matched-review .table-wrap td{white-space:nowrap}
+.matched-review .table-wrap :is(th,td):nth-child(2){color:var(--blue);text-align:right}
+.matched-review .table-wrap td:first-child{position:sticky;left:0;background:var(--page)}
 
 .matched-review{container-type:inline-size}
 @container (max-width:650px){
- .matched-review thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
- .matched-review :is(table,tbody){display:block}
- .matched-review tr{display:grid;grid-template-columns:1fr auto;border-top:1px solid var(--line);padding:4px 0}
- .matched-review td{padding:3px 0;border:0}
- .matched-review td[data-title]{grid-column:1/-1;display:flex;justify-content:space-between}
- .matched-review td[data-title]::before{content:attr(data-title);color:var(--muted)}
+ .matched-review .table-wrap thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .matched-review .table-wrap :is(table,tbody){display:block}
+ .matched-review .table-wrap tr{display:grid;grid-template-columns:1fr auto;border-top:1px solid var(--line);padding:4px 0}
+ .matched-review .table-wrap td{padding:3px 0;border:0}
+ .matched-review .table-wrap td[data-title]{grid-column:1/-1;display:flex;justify-content:space-between}
+ .matched-review .table-wrap td[data-title]::before{content:attr(data-title);color:var(--muted)}
 }
 
 #watch-count{color:var(--blue);font-weight:bold}
@@ -330,6 +330,15 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
 .sector-grid>:nth-child(4n+1){text-align:left}
 .sector-grid>b:nth-child(4n){color:var(--blue)}
 .sector-grid>button{white-space:normal;overflow-wrap:anywhere}
+.tire-panel{max-width:790px;padding:5px 0 8px;border-bottom:1px solid var(--line)}
+.tire-heading{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;margin-bottom:6px}
+.tire-heading select{max-width:100%}
+.tire-result table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.tire-result :is(th,td){text-align:right;border-bottom:1px solid var(--line);padding:5px 3px}
+.tire-result th:first-child{text-align:left}
+.tire-result thead th{color:#b2bac3;font-weight:400}
+.tire-result td:nth-child(4){color:var(--blue);font-weight:bold}
+.tire-panel p{margin:6px 0 2px;line-height:1.4}
 .pair-choice{max-width:790px;margin:3px 0;width:100%}
 .export-experiment{display:block;margin:8px 0}
 .pair-grid{display:grid;grid-template-columns:1fr 1.5fr 1.5fr;max-width:790px;line-height:1.5}

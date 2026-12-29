@@ -358,6 +358,12 @@ In **Setup → Show setup history**, expand the candidate changes since the prev
 
 In **Compare Stints → Check corners, tire history and traffic**, turn the checks on individually or together. **Inspect pair** includes the excluded pairs so you can investigate each reason. When a condition is unknown, a selected check removes the pair. Turning checks off restores the original comparison. These temporary filters do not edit laps or your saved verdict.
 
+### Compare tire condition
+
+In **Compare Stints → Check corners, tire history and traffic**, select a matched pair. Under **Tire condition**, choose start or end pressure, start or end surface temperature, peak surface temperature, or the preceding 30 seconds. Each row shows the baseline and current wheel readings, current minus baseline for the selected pair and the median difference across retained pairs. A filtered-out pair is still visible for inspection.
+
+Surface temperature averages three points across the tread. The prior reading needs continuous pre-lap running. A dash means the measurement is unavailable. Pressure and temperature do not change the match or verdict. The printable report includes all six median differences and their contributing counts. These readings cannot establish wear, grip or the number of heat cycles.
+
 ### Compare matched corners and export an experiment
 
 Under **Where did the time change?**, pick a segment or open **All segments in lap order**. Stint uses your saved Lap Comparison segments first, then a common confirmed profile. For an unmapped circuit, save boundaries in Lap Comparison and reopen Compare Stints.

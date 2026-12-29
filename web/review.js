@@ -324,6 +324,44 @@ const Review=(()=>{
   }
   const signed=(v,d)=>v==null?'—':(Number(number(v,d))>0?'+':'')+number(v,d);
 
+  const wheels=['LF','RF','LR','RR'];
+  const tireMetrics=[
+    ['pressure_kpa',0,'Start pressure · kPa'],['pressure_kpa',1,'End pressure · kPa'],
+    ['surface_c',0,'Start surface · °C'],['surface_c',1,'End surface · °C'],
+    ['peak_c',null,'Peak surface · °C'],['prior_c',null,'Prior 30 s · °C']
+  ];
+  function tireValues(context,p,w,metric){
+    const [key,index]=metric;
+    const get=side=>{
+      const value=context[side].laps[p[side]].tire_readings?.[w]?.[key];
+      return (index===null?value:value?.[index])??null;
+    };
+    const b=get('baseline'),a=get('current');
+    return [b,a,b==null||a==null?null:a-b];
+  }
+  function tireInspector(host,pairs,context){
+    host.innerHTML=`<div class="tire-heading"><h4>Tire condition</h4>
+      <select aria-label="Tire measurement">${tireMetrics.map((m,i)=>`<option value="${i}">${m[2]}</option>`).join('')}</select></div>
+      <div class="tire-result"></div>
+      <p class="quiet">Surface uses the mean across the tread. Prior 30 s covers continuous running before the lap.
+      A dash means the reading was missing, fixed or incomplete.</p>`;
+    const select=host.querySelector('select');
+    function render(i,indices){
+      const metric=tireMetrics[select.selectedIndex];
+      const rows=wheels.map(w=>{
+        const [b,a,d]=tireValues(context,pairs[i],w,metric);
+        const diffs=indices.map(j=>tireValues(context,pairs[j],w,metric)[2]).filter(v=>v!=null);
+        return `<tr><th scope="row">${w}</th><td>${number(b)}</td><td>${number(a)}</td><td>${signed(d,1)}</td>
+          <td>${signed(pairedMedian(diffs),1)}${diffs.length!==indices.length?' ('+diffs.length+')':''}</td></tr>`;
+      });
+      host.querySelector('.tire-result').innerHTML=`<table><thead><tr><th>Wheel</th><th>Baseline</th><th>Current</th>
+        <th>Δ pair</th><th>Median Δ</th></tr></thead><tbody>${rows.join('')}</tbody></table>
+        <p>${indices.includes(i)?'Selected pair':'Selected pair excluded'} · Median across ${indices.length} retained pair${indices.length===1?'':'s'}. Counts in parentheses show partial coverage.</p>`;
+      select.onchange=()=>render(i,indices);
+    }
+    return render;
+  }
+
   function exportExperiment(report,context,indices,filters){
     const {baseline:b,current:a,pairs,changes,rules}=report,map=context.corners;
     const table=(headers,rows)=>`<div class="sheet"><table><thead><tr>${headers.map(h=>'<th>'+esc(h)+'</th>').join('')}</tr></thead>
@@ -364,6 +402,12 @@ const Review=(()=>{
           return signed(pairedMedian(ds),d)+(ds.length!==segmentRows.length?' ('+ds.length+')':'');
         })];
       }))}`}
+      <h2>Tire condition</h2>
+      <p>Median current minus baseline across retained pairs. Each cell includes its paired count. Surface is the mean of three tread readings. Prior 30 s requires continuous history. Missing or fixed readings are omitted.</p>
+      ${table(['Wheel',...tireMetrics.map(m=>m[2])],wheels.map(w=>[w,...tireMetrics.map(m=>{
+        const ds=indices.map(j=>tireValues(context,pairs[j],w,m)[2]).filter(v=>v!=null);
+        return signed(pairedMedian(ds),1)+' ('+ds.length+')';
+      })]))}
       <h2>Matched laps</h2><p>Sample stops are exclusive. All check findings are listed, even for inactive checks.</p>
       ${table(['Base → current','Used','Δ time','Fuel · L','Track · °C','Wetness','Samples','Findings'],pairs.map(summarizePair))}
       <h2>Other laps</h2>${table(['Run','Lap','Reason'],[...report.unmatched.map(x=>[x.side,label(lap(report[x.side],x.id)),x.reason]),
@@ -451,11 +495,13 @@ const Review=(()=>{
       <button type="button" class="export-experiment">Export experiment report</button>
       <label>Inspect pair <select class="pair-choice"></select></label>
       <div class="sector-panel"></div>
+      <div class="tire-panel"></div>
       <div class="pair-readings"></div>
       <p class="quiet">Wheel odometers at lap start in LF / RF / LR / RR order. A running period starts on track or after a pit exit.
       A reset alone cannot confirm a tire change. Controls require stable ABS and TC settings and brake bias within ${limits.bias_points} percentage point.
       Traffic requires complete readings ahead and behind. Missing evidence fails the selected check.</p>`;
     const choice=host.querySelector('select'),checks=host.querySelectorAll('input');
+    const renderTires=tireInspector(host.querySelector('.tire-panel'),pairs,context);
     const renderCorners=cornerEvidence(host.querySelector('.sector-panel'),report,context,labels);
     let indices=[];
     const wheel=(r,side)=>side.map(w=>number(r.odometer_m[w]==null?null:r.odometer_m[w]/1000)).join(' / ');
@@ -474,6 +520,7 @@ const Review=(()=>{
       const b=context.baseline.laps[p.baseline],a=context.current.laps[p.current];
       const row=(title,value)=>`<span>${title}</span><span>${value(b)}</span><span>${value(a)}</span>`;
       renderCorners(i,indices);
+      renderTires(i,indices);
       const issues=Object.values(context.checks[i]);
       host.querySelector('.pair-readings').innerHTML=`<p>${delta(p.delta_s)} · ${issues.length?issues.map(esc).join(' · '):'All three checks passed'}</p>
         <div class="pair-grid"><b>Recorded</b><b>Baseline</b><b>Current</b>
