@@ -317,3 +317,21 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
 .revision-entry strong,.revision-entry button{margin-left:8px;color:var(--blue)}
 .revision-warning{color:#ffbb65}
 .revision-entry summary{cursor:pointer}
+
+#garage-dialog{width:min(920px,96vw);max-height:92dvh;overflow:auto;overflow-wrap:anywhere}
+#garage-dialog .garage-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.garage-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-block:12px}
+.garage-picks label{min-width:0;display:grid;gap:4px}
+.garage-picks :is(select,input){width:100%;min-width:0;box-sizing:border-box}
+.garage-table{display:grid;grid-template-columns:2fr 1fr;line-height:1.45;font-variant-numeric:tabular-nums}
+.garage-table.paired{grid-template-columns:2fr 1fr 1fr}
+.garage-table>*{border-bottom:1px solid var(--line);padding:5px 4px}
+.garage-table b,.garage-table small{color:#acb6bf}
+.garage-table small{display:block;font-size:10px;letter-spacing:.04em}
+.garage-table .changed{color:var(--blue)}
+#garage-dialog h3{margin:16px 0 5px}
+@media(max-width:600px){
+ .garage-picks{grid-template-columns:minmax(0,1fr);gap:6px}
+ .garage-table.paired{grid-template-columns:1.6fr 1fr 1fr}
+ #garage-dialog{padding:10px}
+}

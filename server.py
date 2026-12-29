@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import atexit
 import gzip
+import garage
 from functools import lru_cache
 import hashlib
 import json
@@ -703,6 +704,18 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     result = catalog(DATA)
                 self.reply(result if query.get('view') == ['library'] else result['runs'])
+            elif url.path == '/api/garage':
+                self.reply(garage.catalog(DATA))
+            elif url.path == '/api/garage/sheet':
+                current = garage.read_sheet(DATA, query.get('id', [''])[0])
+                run_id = query.get('run', [''])[0]
+                other = query.get('baseline', [''])[0]
+                if run_id or other:
+                    baseline = (garage.recording_sheet(DATA, worksheet_run(run_id)) if run_id
+                                else garage.read_sheet(DATA, other))
+                    current['rows'] = garage.compare_sheets(current, baseline)
+                    current['baseline'] = baseline['title']
+                self.reply(current)
             elif url.path == '/api/setup-history':
                 self.reply(setup_timeline(query.get('id', [''])[0]))
             elif url.path == '/api/removed-runs':
@@ -775,7 +788,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 filename = {'/': 'index.html', '/spotter': 'index.html', '/spotter.js': 'spotter.js',
                             '/spotter-state.js': 'spotter-state.js',
-                            '/recording.js': 'recording.js', '/review.js': 'review.js', '/app.js': 'app.js', '/live.js': 'live.js',
+                            '/recording.js': 'recording.js', '/review.js': 'review.js', '/garage.js': 'garage.js', '/app.js': 'app.js', '/live.js': 'live.js',
                             '/live-controls.js': 'live-controls.js', '/lap-comparison.js': 'lap-comparison.js', '/style.css': 'style.css'}.get(url.path)
                 if not filename:
                     self.reply({'error': 'Not found.'}, 404)
@@ -800,6 +813,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             url = parse.urlparse(self.path)
+            if url.path == '/api/garage':
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= garage.MAX_BYTES:
+                    raise ValueError('Choose an iRacing HTML setup sheet up to 512 KiB.')
+                raw = self.rfile.read(length)
+                if len(raw) != length:
+                    raise ValueError('Garage export upload interrupted.')
+                filename = parse.parse_qs(url.query).get('name', [''])[0]
+                with LOCK:
+                    result = garage.store_sheet(DATA, filename, raw, atomic_json)
+                self.reply(result)
+                return
             if url.path == '/api/upload':
                 filename = Path(parse.parse_qs(url.query).get('name', ['telemetry.ibt'])[0]).name
                 if not filename.lower().endswith('.ibt'):

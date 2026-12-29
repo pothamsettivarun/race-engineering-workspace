@@ -1610,7 +1610,9 @@ The application dynamically flattens and groups the nested setup structure in th
 
 A setup snapshot may represent the configuration at the end of logging. Stint cannot guarantee that every lap was driven with every value shown in that snapshot.
 
-There is currently no dedicated `.sto` editor, HTML setup-sheet importer, or automatic garage setup writer.
+[Garage sheets](GUIDE.md#import-garage-sheets) imports iRacing HTML exports and compares two revisions or an export against an attached recording. The viewer shows internal titles, filenames, a checksum prefix and exact values. It separates fuel and recognized readouts from candidate settings. Multiple tire readings and deflection ranges stay together. Equivalent numeric strings with identical units, including signed zeros, count as equal. Unmatched fields stay visible separately.
+
+The importer expects standard iRacing headings and underlined values. Repeated section and field combinations are ambiguous and block comparison. The app cannot confirm when settings were applied. Direct `.sto` editing and automatic garage writing remain unavailable.
 
 [Back to contents](#stint-application-overview)
 
@@ -2377,7 +2379,7 @@ The following capabilities are either documented in the backlog or absent from t
 | Automatic run bookkeeping | Planned |
 | Direct Mu `.ld` ingestion | Planned |
 | Direct `.sto` editing and generation | Unavailable |
-| General HTML setup-sheet ingestion | Unavailable |
+| Garage sheet import | Standard iRacing HTML exports only |
 | Advanced baseline-repeatability modeling | Planned |
 | Automated driver-versus-setup hypothesis testing | Planned |
 | Setup development branches and rollback | Planned |

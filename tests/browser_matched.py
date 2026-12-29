@@ -10,6 +10,7 @@ from playwright.sync_api import sync_playwright
 import server
 from test_lap_comparison import recording
 from test_workspace import make_log
+from test_garage import export
 
 
 def check(browser, url, baseline, current, hot):
@@ -22,6 +23,28 @@ def check(browser, url, baseline, current, hot):
     page.locator(f'.run-button[data-run="{current}"]').click()
     page.wait_for_function('id => state.run?.id===id', arg=current)
     page.click('[data-tab=setup]')
+    page.click('#tab-setup [data-garage]')
+    dialog = page.locator('#garage-dialog')
+    dialog.get_by_text('Choose an exported setup sheet', exact=False).wait_for()
+    def upload(name, raw):
+        dialog.locator('#garage-file').set_input_files(dict(name=name, mimeType='text/html', buffer=raw))
+    upload('First.htm', export())
+    dialog.locator('.garage-table').first.wait_for()
+    upload('Other.html', export(title='Revision &lt;b&gt;B&lt;/b&gt;', camber='-3.0 deg'))
+    dialog.locator('.garage-table.paired').wait_for()
+    assert dialog.locator('.changed').inner_text() == '-3.0 deg'
+    assert 'Revision <b>B</b>' in dialog.inner_text()
+    assert dialog.locator('#garage-description b').count() == 0
+    dialog.locator('#garage-filter').select_option('all')
+    dialog.locator('#garage-search').fill('migration')
+    assert '-2' in dialog.locator('#garage-values').inner_text()
+    dialog.locator('#garage-base').select_option('recording')
+    dialog.get_by_text('The car identifiers differ', exact=False).wait_for()
+    assert not dialog.locator('.garage-table').count()
+    upload('Copy.htm', export())
+    dialog.get_by_text('Already imported.', exact=False).wait_for()
+    assert dialog.locator('#garage-current option').count() == 2
+    dialog.locator('.close-dialog').click()
     page.click('#setup-history-button')
     page.locator('.revision-entry').first.wait_for()
     assert page.locator('.revision-entry').count() == 3

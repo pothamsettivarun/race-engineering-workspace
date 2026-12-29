@@ -335,6 +335,14 @@ fallback, retry, and local image endpoints without external downloads.
 
 An unsaved brief, map, condition note, verdict or question stays in this browser tab when you switch sessions. Save before closing the tab. If a second window saved different values, open **Compare Stints → Reload saved run**, return to the edited fields, and choose **Keep my draft** or **Use saved value**. A changed map has a similar choice in **Edit map**. Lap comparison keeps separate layout drafts under **Edit segments → Restore draft**.
 
+### Import garage sheets
+
+Open **Import telemetry → Garage sheets** without a recording, or **Setup → Garage sheets** with a recording open. Select **Import setup sheet** and choose an iRacing HTML garage export (`.htm` or `.html`, up to 512 KiB). A second compatible import selects the previous sheet as the baseline. Switch the baseline to the open recording to compare its garage snapshot with a sheet.
+
+Choose changed, identical, unmatched or all fields. Search by section or setting name. Check the internal title when it differs from the filename. A comparison requires matching exported car and track identifiers. Only the section and label are matched, ignoring punctuation and case. Different units stay visible without conversion. Check unmatched fields before interpreting a change.
+
+Stint stores private originals in `data/garage-sheets`, deduplicates by checksum and excludes them from the AI library. Notes are omitted from the comparison. This operation leaves your telemetry, saved decisions and simulator setup files unchanged.
+
 ### Review setup history and individual pairs
 
 In **Setup → Show setup history**, expand the candidate changes since the previous recording. Use **Use as baseline** to compare that recording against the current run. The list groups dated originals by car, layout and simulator build. A shared name can hide different values. A saved snapshot may reflect the end of logging.
