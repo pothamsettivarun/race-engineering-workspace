@@ -485,6 +485,21 @@ python brake_response.py output/indy.json --fit 2 --evaluate 3 4 --grade-from 6 
 
 [Model details and limits](OVERVIEW.md#brake-pressure-and-abs-diagnostics)
 
+### Test predicted wheel speeds
+
+Use the same calibration inventory and channel requirements as the brake channel study. Use fresh output names. This study runs on flat ground, so compare it to the aligned pedal results in the same report.
+
+```powershell
+python wheel_study.py output/indy.json --fit 2 --evaluate 3 4 --output output/wheels.json
+```
+
+- Check `fit_windows`, `fit_rejected`, each evaluation’s `rejected` list and the session relationship. A window that leaves the 10 m/s minimum speed range in any case stays out of all scores.
+- Compare `controlled` with `uncontrolled` and `vs_aligned_pedal`. Check car speed, both axle speed errors, time locked and the distance needed to lose 10 m/s. Wheel RMSE compares simulated peripheral speed with the mean logged speed on the corresponding axle.
+- `reduced` counts native samples where the model reduced demand on either axle. `abs_observed` counts logged ABS indications and `both` counts simultaneous indications. Their thresholds can differ. Compare the timing as well as the totals.
+- Inspect `finer` and `max_step_change_end_m_s` for numerical sensitivity. Check `lower_mu` and `higher_mu` for sensitivity to assumed grip. The `aero`, `no_transfer` and `aero_no_transfer` cases isolate additional vertical load and load redistribution.
+
+[Equations, research and limitations](OVERVIEW.md#predicted-wheel-speeds-and-brake-modulation)
+
 ## AI and your engineering library
 
 Choose **Whole run**, numbered corners or the selected chart region. The selected region uses the eligible primary lap and optional eligible reference lap from Telemetry. A named turn such as T3 limits sample requests to that turn even under Whole run. Check **Include baseline** to send a compatible comparison as well. Submitting saves the brief. Save condition notes separately before asking.
