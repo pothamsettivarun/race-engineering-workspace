@@ -446,6 +446,21 @@ python brake_response.py output/indy.json --fit 2 --evaluate 3 4 --grade-from 6 
 
 This experiment estimates effective response. It cannot distinguish sensor timing, brake pressure, tire forces and ABS from these recordings alone.
 
+### Test speed-dependent braking
+
+Add `--speed-study` to fit three additional cases on the complete braking windows. As above, substitute recording numbers from your own inventory. Omit `--grade-from` for a flat reference. Use a fresh output path.
+
+```powershell
+python brake_response.py output/indy.json --fit 2 --evaluate 3 4 --grade-from 6 --speed-study --output output/brake-limits.json
+```
+
+- Compare `full_gain` (pedal gain alone), `constant_limit` (fixed maximum braking acceleration) and `speed_limit` (maximum can rise with speed). Each case can fall back to the simpler one. Check `models` for the actual coefficients and grid warnings.
+- Open `speed_study.leave_one_lap_out` to see whether omitting one training lap changes the limit. The time constant and resistance remain fixed. This tests sensitivity within the training data.
+- In each evaluation, read `speed_limit.vs_constant_limit` for paired errors. A negative median change favors speed dependence. The median change across pairs can differ from subtracting the two case medians. Check counts for missing crossings.
+- Inspect `speed_limit.by_measured_range` for the same comparison split by whether the entire recorded trace stays within training speeds. Each case also counts its own predicted excursions in `outside_fit_speed`. A window’s `limited_s` measures time the model clipped demand. `release_from_peak` is the drop from peak to final effective pedal fraction.
+
+The ceiling is an experimental approximation. It cannot tell you the amount of grip left in a tire. See the [model and research notes](OVERVIEW.md#speed-dependent-braking).
+
 ## AI and your engineering library
 
 Choose **Whole run**, numbered corners or the selected chart region. The selected region uses the eligible primary lap and optional eligible reference lap from Telemetry. A named turn such as T3 limits sample requests to that turn even under Whole run. Check **Include baseline** to send a compatible comparison as well. Submitting saves the brief. Save condition notes separately before asking.

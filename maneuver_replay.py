@@ -188,6 +188,11 @@ def fit(samples, windows, profile=None):
     return {**options[0], 'rpm_per_m_s': ratios}, options
 
 
+def brake_ceiling(speed, base_m_s2, extra_at_60_m_s2):
+    """Effective braking acceleration limit. Accepts scalars or broadcast training arrays."""
+    return base_m_s2 + extra_at_60_m_s2*(speed/60.)**2
+
+
 def predict(model, initial_speed, time, gear, throttle, brake, grade=0., *, profile=None, start_m=0.):
     """Open-loop integration. No measured trajectory, RPM or future speed enters this function."""
     t = np.asarray(time, float)
@@ -198,6 +203,11 @@ def predict(model, initial_speed, time, gear, throttle, brake, grade=0., *, prof
     velocity = np.zeros(len(t))
     distance = np.zeros(len(t))
     velocity[0] = initial_speed
+    limit = model.get('brake_limit')
+    if limit is not None:
+        base, extra = limit['base_m_s2'], limit['extra_at_60_m_s2']
+        if not math.isfinite(base) or not math.isfinite(extra) or base <= 0 or extra < 0:
+            raise ValueError('Invalid brake ceiling.')
     slope = gravity_component(grade)
     for i, dt in enumerate(np.diff(t)):
         v = velocity[i]
@@ -213,7 +223,10 @@ def predict(model, initial_speed, time, gear, throttle, brake, grade=0., *, prof
                 raise ValueError('Uncalibrated drive gear')
             wheel = min(RULES['max_drive_m_s2'], demand*model['power_w_kg']*
                         min(ratio/RULES['power_knee_rpm'], 1/max(v, .1)))
-        acceleration = wheel - model['brake_m_s2']*pedal - model['roll_m_s2'] - model['drag_per_m']*v*v - slope
+        braking = model['brake_m_s2']*pedal
+        if limit is not None:
+            braking = min(braking, brake_ceiling(v, base, extra))
+        acceleration = wheel - braking - model['roll_m_s2'] - model['drag_per_m']*v*v - slope
         velocity[i+1] = max(0., v + dt*acceleration)
         moving = min(dt, v/-acceleration) if acceleration < 0 else dt
         distance[i+1] = distance[i] + (v + velocity[i+1])*.5*moving
@@ -308,7 +321,7 @@ def residual_groups(rows):
     return result
 
 
-def paired_errors(flat, graded, *, names=('flat', 'grade')):
+def paired_errors(flat, graded, *, names=('flat', 'grade'), include_trace=False):
     """Compare absolute errors on exactly the same windows and available crossings."""
     key = lambda row: (row['start'], row['stop'], row['kind'])
     base = {key(w): w for w in flat}
@@ -319,7 +332,10 @@ def paired_errors(flat, graded, *, names=('flat', 'grade')):
         if not group:
             continue
         stats = {}
-        for field in ('end_speed_error_m_s', 'end_distance_error_m', 'drop_error_m'):
+        fields = ('end_speed_error_m_s', 'end_distance_error_m', 'drop_error_m')
+        if include_trace:
+            fields += ('speed_rmse_m_s',)
+        for field in fields:
             valid = [(abs(a[field]), abs(b[field])) for a, b in group
                      if a.get(field) is not None and b.get(field) is not None]
             if valid:

@@ -9,7 +9,7 @@ from statistics import median
 
 import numpy as np
 
-from maneuver_replay import (RULES, check_split, crossing_distance, fit, grade_reference, gravity_component,
+from maneuver_replay import (RULES, brake_ceiling, check_split, crossing_distance, fit, grade_reference, gravity_component,
                              load_record, paired_errors, predict, summarize)
 
 HISTORY_S = .5
@@ -113,11 +113,69 @@ def fit_response(rows, vehicle, profile):
     return candidates
 
 
+def fit_limits(rows, vehicle, profile, response):
+    """Compare the same demand model with no ceiling, a constant ceiling and a speed-squared ceiling."""
+    if len(rows) < 3:
+        raise ValueError('At least three braking windows are required.')
+    gains = np.arange(12., 32.01, .5)
+    bases = np.arange(8., 20.01, .5)
+    additions = np.arange(0., 12.01, 1.)
+    g, b, k = (v.ravel() for v in np.meshgrid(gains, bases, additions, indexing='ij'))
+    # Put the simplest cases first so exact ties cannot imply a speed effect.
+    gain = np.r_[gains, g]
+    base = np.r_[np.full_like(gains, np.inf), b]
+    extra = np.r_[np.zeros_like(gains), k]
+    loss_by_lap = {}
+    for row in rows:
+        t, speed, w = row['t'], row['speed'], row['window']
+        dt = np.diff(t)
+        resistance = vehicle['roll_m_s2'] + vehicle['drag_per_m']*speed[:-1]**2
+        if profile is not None:
+            positions = profile.locate(row['samples']['LapDistPct'][w['start']:w['stop']-1])
+            resistance += gravity_component(profile.at(positions))
+        observed = speed[0]-speed[1:]-np.cumsum(resistance*dt)
+        u = demand(row, response)
+        loss, count = loss_by_lap.setdefault(w['id'], (np.zeros_like(gain), 0))
+        # Bound working memory even for long or high-frequency traces.
+        for start in range(0, len(gain), 256):
+            sl = slice(start, start+256)
+            ceiling = brake_ceiling(speed[:-1], base[sl, None], extra[sl, None])
+            braking = np.minimum(gain[sl, None]*u, ceiling)
+            residual = np.cumsum(braking*dt, axis=1)-observed
+            loss[sl] += np.sum(residual**2*dt, axis=1)/dt.sum()
+        loss_by_lap[w['id']] = loss, count+1
+    total = sum(x for x, _ in loss_by_lap.values())
+    masks = {'full_gain': np.isinf(base), 'constant_limit': extra == 0, 'speed_limit': np.ones_like(base, bool)}
+
+    def choose(loss, count, mask):
+        # First find the best error. Prefer the smaller speed term in a numerical tie.
+        best = np.min(loss[mask])
+        candidates = np.flatnonzero(mask & (loss <= best+1e-10))
+        i = min(candidates, key=lambda j: (extra[j], np.isfinite(base[j]), gain[j], -base[j]))
+        limits = None if np.isinf(base[i]) else {'base_m_s2': float(base[i]), 'extra_at_60_m_s2': float(extra[i])}
+        boundary = gain[i] in (gains[0], gains[-1]) or base[i] in (bases[0], bases[-1]) or extra[i] == additions[-1]
+        return {'brake_m_s2': float(gain[i]), 'brake_limit': limits, 'tau_ms': response['tau_ms'],
+                'delay_ticks': response['delay_ticks'], 'fit_rmse_m_s': float(np.sqrt(max(0., loss[i])/count)),
+                'at_grid_edge': bool(boundary)}
+
+    models = {key: choose(total, len(rows), mask) for key, mask in masks.items()}
+    omit = [{'lap_id': lap_id, 'model': choose(total-loss, len(rows)-count, masks['speed_limit'])}
+            for lap_id, (loss, count) in sorted(loss_by_lap.items()) if len(rows)-count >= 3]
+    return models, {'gain_m_s2': gains.tolist(), 'base_m_s2': bases.tolist(), 'extra_at_60_m_s2': additions.tolist(),
+                    'leave_one_lap_out': omit, 'training_laps': len(loss_by_lap),
+                    'training_speed_range_m_s': [float(min(r['speed'].min() for r in rows)),
+                                                 float(max(r['speed'].max() for r in rows))],
+                    'loss': 'Mean of time-weighted squared integrated brake impulse errors per window. '
+                            'Only ceiling and gain are refitted when omitting a training lap.'}
+
+
 def replay(row, vehicle, profile, model):
     t, speed = row['t'], row['speed']
     zeros = np.zeros_like(t)
-    predicted, distance = predict({**vehicle, 'brake_m_s2': model['brake_m_s2']},
-                                  speed[0], t, zeros, zeros, np.r_[demand(row, model), 0.],
+    pedal = demand(row, model)
+    limit = model.get('brake_limit')
+    predicted, distance = predict({**vehicle, 'brake_m_s2': model['brake_m_s2'], 'brake_limit': limit},
+                                  speed[0], t, zeros, zeros, np.r_[pedal, 0.],
                                   profile=profile, start_m=row['start_m'])
     measured = np.r_[0., np.cumsum(.5*(speed[:-1]+speed[1:])*np.diff(t))]
     a = crossing_distance(predicted, distance, speed[0]-10.)
@@ -127,7 +185,14 @@ def replay(row, vehicle, profile, model):
     valid = active is not None and np.isin(active, [0, 1]).all()
     intervention = np.flatnonzero(active) if valid else []
     w = row['window']
-    return {**w, 'history_start': row['history_start'], 'start_station_m': row['start_m'],
+    diagnostics = {}
+    if 'brake_limit' in model:
+        cap = brake_ceiling(predicted[:-1], **limit) if limit is not None else np.inf
+        limited = pedal*model['brake_m_s2'] > cap
+        diagnostics = {'limited_s': float(np.diff(t)[limited].sum()),
+                       'release_from_peak': float(pedal.max()-pedal[-1]),
+                       'min_predicted_m_s': float(predicted.min()), 'max_predicted_m_s': float(predicted.max())}
+    return {**w, **diagnostics, 'history_start': row['history_start'], 'start_station_m': row['start_m'],
             'in_gear_throttle_samples': row['in_gear_samples'], 'neutral_throttle_samples': row['neutral_samples'],
             'initial_speed_m_s': float(speed[0]), 'initial_pedal': float(row['pedal'][row['offset']]),
             'abs_known': bool(valid), 'abs_first_s': float(t[intervention[0]]) if len(intervention) else None,
@@ -153,7 +218,18 @@ def phase_summary(results):
     return phases
 
 
-def build_report(records, directory, grade_record=None):
+def range_comparison(rows, constant, speed, low, high):
+    groups = {'inside': ([], []), 'outside': ([], [])}
+    for row, a, b in zip(rows, constant, speed, strict=True):
+        v = row['speed']
+        left, right = groups['inside' if low <= v.min() and v.max() <= high else 'outside']
+        left.append(a)
+        right.append(b)
+    return {key: paired_errors(a, b, names=('constant_limit', 'speed_limit'), include_trace=True)
+            for key, (a, b) in groups.items()}
+
+
+def build_report(records, directory, grade_record=None, *, speed_study=False):
     relation = check_split(records)
     profile, geometry = None, None
     if grade_record is not None:
@@ -178,6 +254,11 @@ def build_report(records, directory, grade_record=None):
                               'As in the original replay, no drive under braking. In-gear and neutral throttle are counted separately.',
                               'All scenario choices use training data. Evaluation recordings are development evidence.'],
               'evaluation': []}
+    if speed_study:
+        extra, settings = fit_limits(rows, vehicle, profile, best)
+        models.update(extra)
+        report.update(version='brake-limits-1', speed_study=settings)
+        report['assumptions'].append('Effective brake ceiling, not measured grip or ABS. Ground speed approximates air speed.')
     for record in records[1:]:
         data, windows = load_record(record, directory)
         rows, rejected = prepare(data, windows, record['laps'], profile)
@@ -193,6 +274,20 @@ def build_report(records, directory, grade_record=None):
                 if group:
                     variants[key]['by_throttle'][name] = {'summary': summarize(group)['brake'],
                                                           'checkpoints': phase_summary(group)}
+            if 'brake_limit' in model:
+                low, high = settings['training_speed_range_m_s']
+                variants[key]['limited_windows'] = sum(r['limited_s'] > 0 for r in result)
+                variants[key]['outside_fit_speed'] = sum(r['min_predicted_m_s'] < low or r['max_predicted_m_s'] > high
+                                                         for r in result)
+                for control in ('full_gain', 'constant_limit'):
+                    if key == control:
+                        break
+                    variants[key]['vs_'+control] = paired_errors(variants[control]['windows'], result,
+                                                                names=(control, 'candidate'), include_trace=True)
+                if key == 'speed_limit':
+                    # Score on common, measured speed bands only after all predictions are complete.
+                    variants[key]['by_measured_range'] = range_comparison(
+                        rows, variants['constant_limit']['windows'], result, low, high)
             if key != 'original':
                 variants[key]['vs_original'] = paired_errors(variants['original']['windows'], result,
                                                              names=('original', 'candidate'))
@@ -207,6 +302,7 @@ def main():
     parser.add_argument('--fit', type=int, required=True)
     parser.add_argument('--evaluate', type=int, nargs='+', required=True)
     parser.add_argument('--grade-from', type=int)
+    parser.add_argument('--speed-study', action='store_true', help='Compare full-window gain and braking ceilings.')
     parser.add_argument('--recordings', type=Path, default=Path('data/recordings'))
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
@@ -219,7 +315,7 @@ def main():
         parser.error('Use a current inventory and one-based recording numbers.')
     records = inventory['records']
     geometry = records[args.grade_from-1] if args.grade_from else None
-    report = build_report([records[i-1] for i in selected], args.recordings, geometry)
+    report = build_report([records[i-1] for i in selected], args.recordings, geometry, speed_study=args.speed_study)
     payload = json.dumps(report, indent=2, sort_keys=True, allow_nan=False)
     with args.output.open('x', encoding='utf8', newline='\n') as out:
         out.write(payload+'\n')

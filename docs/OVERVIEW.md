@@ -1683,6 +1683,16 @@ The [offline experiment](GUIDE.md#test-brake-response) reuses the longitudinal m
 
 For each candidate, fitting removes the integrated resistance and gravity terms on the training recording and estimates a single gain from speed loss at five fixed times in the first second. Evaluation uses the initial speed and position, elapsed time and pedal history. Recorded ABS activity and in-gear throttle overlap are diagnostic. All four cases assume no drive during these braking windows. A fitted time constant is an effective model parameter. The study does not measure hydraulic delay or determine how much grip remains.
 
+#### Speed-dependent braking
+
+The [USP transient race-car model, Appendix A](https://sites.usp.br/ldsv/wp-content/uploads/sites/1453/2024/07/Douglas-Bonfim-Transient_model_based_laptime_simulation_of_a_race_car-compressed.pdf#page=97) treats pedal-dependent brake torque and aerodynamic forces separately. [Rob Smedley’s explanation of braking in Formula 1](https://www.formula1.com/en/latest/article/rob-smedley-explains-how-the-new-aws-braking-performance-graphic-works-and.3A8cnQLZGXFbMjCR2fFBnB) describes the extra braking capacity available under high downforce. These motivate the experiment. All fitted coefficients come from the training recording.
+
+The [optional study](GUIDE.md#test-speed-dependent-braking) limits the effective braking term to `min(gain × demand, base + extra × (speed / 60)²)`, with speed in m/s and acceleration in m/s². Ground speed stands in for relative airspeed. Rolling resistance, drag and grade act separately. This assumes an empirical ceiling and leaves load transfer, brake balance, tire state and ABS dynamics unresolved.
+
+All three additional models share the early response time constant. For the full braking window, the fitter removes integrated grade and resistance using training measurements. It then minimizes the time-weighted squared error in cumulative brake-induced speed loss, weighting each window equally. The search covers gains of 12–32 and base limits of 8–20 in steps of 0.5, plus 0–12 in steps of 1 for the added limit at 60 m/s. Simpler cases win ties. The report includes grid boundaries and refits after removing each lap where at least three windows remain.
+
+Replay computes the ceiling from predicted speed after initialization. Recorded speeds enter scoring and the subsequent range breakdown. A good fit to integrated training losses can still lead to large endpoint errors during replay. This study stays separate from Tire Use and Perfect Lap.
+
 #### Tire history and traffic
 
 Open the optional inspector to read the checksummed original samples. It retains the initial pair assignments and recalculates the median on the surviving subset. Each check is independent. The initial thresholds are exploratory.
