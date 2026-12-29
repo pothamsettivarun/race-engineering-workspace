@@ -13,6 +13,8 @@ import numpy as np
 
 from analysis import analyze
 from calibration import session_group
+from circuit_reference import VERSION as REFERENCE_VERSION, WINDOW_M, grid_reference, read_sources
+from experiment import fingerprint
 from recordings import digest
 from setup_evidence import source
 from telemetry import IBT
@@ -65,7 +67,7 @@ def load_record(record, directory):
     for k, unit in [('Speed', 'm/s'), ('LatAccel', 'm/s^2'), ('RPM', 'revs/min'), ('SessionTime', 's')]:
         if log.headers.get(k, {}).get('unit') != unit:
             raise ValueError(f'Expected {k} in {unit}.')
-    names = [*CHANNELS, *(k for k in ('BrakeABSactive','dcABS','dcBrakeBias') if k in log.headers)]
+    names = [*CHANNELS, *(k for k in ('BrakeABSactive','dcABS','dcBrakeBias','LapDistPct') if k in log.headers)]
     samples = log.read_samples(names)
     if digest(path) != key:
         raise ValueError('Recording changed during replay.')
@@ -90,7 +92,49 @@ def check_split(records):
     return 'unknown' if any(not r['session_group'] for r in records) else 'separate known fit event'
 
 
-def fit(samples, windows):
+class GradeProfile:
+    """Closed 3D path. Locate once by lap fraction, then advance with simulated distance."""
+
+    def __init__(self, grid, length):
+        self.fraction = np.r_[grid['fraction'], 1.]
+        self.station = np.r_[grid['distance_m'], length]
+        slope = np.asarray(grid['grade'], dtype=float)
+        if (len(slope) < 3 or len(self.fraction) != len(self.station) or len(slope)+1 != len(self.station)
+                or not all(np.isfinite(x).all() for x in (self.station, self.fraction, slope))
+                or any(x[0] != 0 or np.any(np.diff(x) <= 0) for x in (self.fraction, self.station))):
+            raise ValueError('Invalid grade profile.')
+        self.grade = np.r_[slope, slope[0]]
+
+    def locate(self, fraction):
+        if not np.isfinite(fraction).all() or np.any(fraction < 0) or np.any(fraction > 1):
+            raise ValueError('Lap position outside grade profile.')
+        return np.interp(fraction, self.fraction, self.station)
+
+    def at(self, station):
+        return np.interp(station % self.station[-1], self.station, self.grade)
+
+
+def grade_reference(record, records, directory):
+    """Build the profile from one disjoint original."""
+    relation = check_split([record, *records])
+    identity, _, traces, omitted = read_sources([record], directory)
+    length = identity['track_length_m']
+    if not length or not math.isfinite(length) or not 250 <= length <= 50000:
+        raise ValueError('Missing or unsupported nominal track length.')
+    check, grid, _ = grid_reference(traces, length, 2)
+    profile = GradeProfile(grid, check['length_m'])
+    return profile, {'recording': record['recording_sha256'], 'session_group': record['session_group'],
+                     'session_relation': 'unknown' if relation == 'unknown' else 'separate known geometry event',
+                     'reference_version': REFERENCE_VERSION, 'grid': check, 'tangent_half_window_m': WINDOW_M,
+                     'lap_ids': [meta['id'] for _, _, _, meta in traces], 'omitted': omitted,
+                     'profile_sha256': fingerprint({k: grid[k].tolist() for k in ('fraction','distance_m','grade')})}
+
+
+def gravity_component(grade):
+    return RULES['gravity_m_s2'] * grade / np.hypot(1., grade)
+
+
+def fit(samples, windows, profile=None):
     """Bounded grid of resistance assumptions with a fitted power and braking gain for each."""
     gear = samples['Gear']
     speed = samples['Speed'].astype(float)
@@ -119,7 +163,12 @@ def fit(samples, windows):
                          throttle*np.minimum(ratio/RULES['power_knee_rpm'], 1/np.maximum(v, .1)))
         # Fit mean change per second over each window, avoiding noisy derivatives.
         design.append([float(np.average(col, weights=dt)) for col in (drive, -brake, v*v)])
-        response.append((speed[e-1]-speed[s])/dt.sum())
+        observed = (speed[e-1]-speed[s])/dt.sum()
+        if profile is not None:
+            # Training can use measured positions to isolate the force to be fitted.
+            position = profile.locate(samples['LapDistPct'][s:e-1])
+            observed += np.average(gravity_component(profile.at(position)), weights=dt)
+        response.append(observed)
     x = np.asarray(design)
     if not ratios or len(x) < 4 or np.linalg.matrix_rank(x[:, :2]) < 2:
         raise ValueError('Need multiple powered and braking maneuvers to fit both responses.')
@@ -139,19 +188,21 @@ def fit(samples, windows):
     return {**options[0], 'rpm_per_m_s': ratios}, options
 
 
-def predict(model, initial_speed, time, gear, throttle, brake, grade=0.):
+def predict(model, initial_speed, time, gear, throttle, brake, grade=0., *, profile=None, start_m=0.):
     """Open-loop integration. No measured trajectory, RPM or future speed enters this function."""
     t = np.asarray(time, float)
     if (len(t) < 2 or any(len(x) != len(t) or not np.isfinite(x).all() for x in (t, gear, throttle, brake))
             or np.any(np.diff(t) <= 0) or not math.isfinite(initial_speed) or initial_speed < 0
-            or not math.isfinite(grade)):
+            or not math.isfinite(grade) or not math.isfinite(start_m) or (profile is not None and grade != 0)):
         raise ValueError('Invalid initial state or controls.')
     velocity = np.zeros(len(t))
     distance = np.zeros(len(t))
     velocity[0] = initial_speed
-    slope = RULES['gravity_m_s2']*grade/math.hypot(1, grade)
+    slope = gravity_component(grade)
     for i, dt in enumerate(np.diff(t)):
         v = velocity[i]
+        if profile is not None:
+            slope = gravity_component(profile.at(start_m + distance[i]))
         pedal = min(1., max(0., float(brake[i])))
         demand = min(1., max(0., float(throttle[i])))
         wheel = 0.
@@ -182,14 +233,15 @@ def crossing_distance(velocity, distance, target):
     return float(distance[i-1]+fraction*(distance[i]-distance[i-1]))
 
 
-def score(samples, window, model, alternatives=()):
+def score(samples, window, model, alternatives=(), profile=None):
     sl = slice(window['start'], window['stop'])
     t, gear, speed, throttle, brake = (samples[k][sl].astype(float) for k in CHANNELS[:5])
-    predicted, distance = predict(model, speed[0], t, gear, throttle, brake)
+    start = float(profile.locate(samples['LapDistPct'][window['start']])) if profile is not None else 0.
+    predicted, distance = predict(model, speed[0], t, gear, throttle, brake, profile=profile, start_m=start)
     endpoints = [float(predicted[-1])]
     for option in alternatives:
         scenario = {**option, 'rpm_per_m_s': model['rpm_per_m_s']}
-        trial, _ = predict(scenario, speed[0], t, gear, throttle, brake)
+        trial, _ = predict(scenario, speed[0], t, gear, throttle, brake, profile=profile, start_m=start)
         endpoints.append(float(trial[-1]))
     measured = np.r_[0., np.cumsum(.5*(speed[:-1]+speed[1:])*np.diff(t))]
     residual = predicted-speed
@@ -202,6 +254,10 @@ def score(samples, window, model, alternatives=()):
               'speed_rmse_m_s': float(np.sqrt(np.mean(residual**2))),
               'predicted_end_m_s': float(predicted[-1]), 'actual_end_m_s': float(speed[-1]),
               'predicted_distance_m': float(distance[-1]), 'observed_speed_integral_m': float(measured[-1])}
+    if profile is not None:
+        slopes = profile.at(start + distance)
+        result.update(start_station_m=start, min_grade=float(slopes.min()), max_grade=float(slopes.max()),
+                      mean_gravity_m_s2=float(np.average(-gravity_component(slopes[:-1]), weights=np.diff(t))))
     if window['kind'] == 'brake':
         target = speed[0]-10.
         a = crossing_distance(predicted, distance, target)
@@ -252,24 +308,80 @@ def residual_groups(rows):
     return result
 
 
-def build_report(records, directory):
+def paired_errors(flat, graded):
+    """Compare absolute errors on exactly the same windows and available crossings."""
+    key = lambda row: (row['start'], row['stop'], row['kind'])
+    base = {key(w): w for w in flat}
+    common = [(base[key(w)], w) for w in graded if key(w) in base]
+    result = {}
+    for kind in ('drive', 'brake', 'coast'):
+        group = [(a, b) for a, b in common if a['kind'] == kind]
+        if not group:
+            continue
+        stats = {}
+        for field in ('end_speed_error_m_s', 'end_distance_error_m', 'drop_error_m'):
+            valid = [(abs(a[field]), abs(b[field])) for a, b in group
+                     if a.get(field) is not None and b.get(field) is not None]
+            if valid:
+                differences = [b-a for a, b in valid]
+                stats[field] = {'count': len(valid), 'improved': sum(v < 0 for v in differences),
+                                'worsened': sum(v > 0 for v in differences),
+                                'flat_median_abs': median(a for a, _ in valid),
+                                'grade_median_abs': median(b for _, b in valid),
+                                'median_change_abs_error': median(differences)}
+        result[kind] = stats
+    return {'flat_count': len(flat), 'grade_count': len(graded), 'common_count': len(common), 'by_kind': result}
+
+
+def build_report(records, directory, grade_record=None):
     relation = check_split(records)
+    profile, geometry = None, None
+    if grade_record is not None:
+        profile, geometry = grade_reference(grade_record, records, directory)
     training, training_windows = load_record(records[0], directory)
-    model, options = fit(training, training_windows)
+    if profile is not None and 'LapDistPct' not in training:
+        raise ValueError('Grade replay requires LapDistPct.')
+    flat = replay_case(records, directory, relation, training, training_windows)
+    if profile is None:
+        return flat
+    graded = replay_case(records, directory, relation, training, training_windows, profile, flat['model'])
+    graded['version'] = 'longitudinal-grade-1'
+    graded['geometry'] = geometry
+    graded['assumptions'][0] = ('Grade from a separate driven path, still air and constant effective mass. '
+                                'Only initial position is observed during replay. The path is not surveyed.')
+    for run, baseline in zip(graded['evaluation'], flat['evaluation']):
+        run['paired_errors'] = paired_errors(baseline['windows'], run['windows'])
+        frozen = run['fixed_coefficients']
+        frozen['paired_errors'] = paired_errors(baseline['windows'], frozen['windows'])
+    graded['flat_baseline'] = flat
+    return graded
+
+
+def evaluate_windows(data, windows, model, alternatives, profile):
+    rows, rejected = [], []
+    for window in windows:
+        try:
+            rows.append(score(data, window, model, alternatives, profile))
+        except ValueError as exc:
+            rejected.append({**window, 'reason': str(exc)})
+    return {'windows': rows, 'rejected': rejected, 'summary': summarize(rows), 'residual_groups': residual_groups(rows)}
+
+
+def replay_case(records, directory, relation, training, training_windows, profile=None, flat_model=None):
+    model, options = fit(training, training_windows, profile)
     threshold = model['fit_rmse_m_s2'] * (1+RULES['sensitivity_fraction'])
     alternatives = [option for option in options[1:] if option['fit_rmse_m_s2'] <= threshold]
     runs = []
     for record in records[1:]:
         data, windows = load_record(record, directory)
-        rows, rejected = [], []
-        for window in windows:
-            try:
-                rows.append(score(data, window, model, alternatives))
-            except ValueError as exc:
-                rejected.append({**window, 'reason': str(exc)})
+        if profile is not None and 'LapDistPct' not in data:
+            raise ValueError('Grade replay requires LapDistPct.')
+        run = evaluate_windows(data, windows, model, alternatives, profile)
+        if flat_model is not None:
+            run['fixed_coefficients'] = evaluate_windows(data, windows, flat_model, (), profile)
+            run['fixed_coefficients']['model_source'] = 'flat_baseline.model'
         runs.append({'recording': record['recording_sha256'], 'setup': record['setup_label'],
-                     'session_group': record['session_group'], 'windows': rows, 'rejected': rejected,
-                     'summary': summarize(rows), 'residual_groups': residual_groups(rows)})
+                     'session_group': record['session_group'], **run})
     return {'version': 'longitudinal-1', 'scope': 'development only', 'session_relation': relation,
             'limits': RULES, 'fit_recording': records[0]['recording_sha256'],
             'fit_session_group': records[0]['session_group'], 'fit_setup': records[0]['setup_label'],
@@ -291,6 +403,7 @@ def main():
     parser.add_argument('inventory', type=Path)
     parser.add_argument('--fit', type=int, required=True, help='Training row in the inventory (R1 = 1)')
     parser.add_argument('--evaluate', type=int, nargs='+', required=True)
+    parser.add_argument('--grade-from', type=int, help='Separate inventory row for grade. Also runs the flat baseline.')
     parser.add_argument('--recordings', type=Path, default=Path('data/recordings'))
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
@@ -298,19 +411,27 @@ def main():
         parser.error('Choose a new output path.')
     inventory = json.loads(args.inventory.read_text(encoding='utf8'))
     indices = [args.fit, *args.evaluate]
-    if inventory.get('schema') != 'calibration-2' or not all(1 <= i <= len(inventory['records']) for i in indices):
+    selected = indices + ([] if args.grade_from is None else [args.grade_from])
+    if inventory.get('schema') != 'calibration-2' or not all(1 <= i <= len(inventory['records']) for i in selected):
         parser.error('Use the latest inventory with valid one-based row numbers.')
-    result = build_report([inventory['records'][i-1] for i in indices], args.recordings)
+    geometry = inventory['records'][args.grade_from-1] if args.grade_from is not None else None
+    result = build_report([inventory['records'][i-1] for i in indices], args.recordings, geometry)
     payload = json.dumps(result, indent=2, sort_keys=True, allow_nan=False)
     with args.output.open('x', encoding='utf8', newline='\n') as f:
         f.write(payload+'\n')
     print('Development replay. Session separation:', result['session_relation'])
+    if geometry is not None:
+        print('Grade reference separation:', result['geometry']['session_relation'])
     for run in result['evaluation']:
         print(run['setup'], len(run['windows']), 'scored,', len(run['rejected']), 'rejected')
         for kind, summary in run['summary'].items():
             print(f"  {kind}: {summary['count']} windows, median absolute endpoint error "
                   f"{3.6*summary['end_speed_m_s']['median_abs']:.2f} km/h, "
                   f"{summary['end_distance_m']['median_abs']:.2f} m")
+            if geometry is not None:
+                stats = run['paired_errors']['by_kind'].get(kind, {}).get('end_speed_error_m_s')
+                if stats:
+                    print(f"    Refit with grade reduced absolute speed error in {stats['improved']}/{stats['count']} shared windows.")
 
 
 if __name__ == '__main__':

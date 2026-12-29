@@ -396,6 +396,19 @@ Choose a new output path. Use `--recordings` to point at another directory with 
 
 Inspect `fit_counts` for missing maneuver types and `fit_at_grid_edge` for an optimum at a search boundary. In each evaluation, read `summary`, `rejected` and `residual_groups` before interpreting a small median. Each window links to native sample indices, with the last index excluded. Errors are predicted minus recorded. The 10 m/s braking metric measures distance from the start of the window until speed has fallen by 10 m/s. A negative error means the model slowed too early. Missing crossings remain unavailable.
 
+To test the effect of grade, pick another recording of the same car, layout and build. The following example reserves R6 for geometry. Choose row numbers from your own inventory.
+
+```powershell
+python maneuver_replay.py output/indy.json --fit 2 --evaluate 3 4 --grade-from 6 --output output/replay-grade.json
+```
+
+The command rebuilds the 2 m reference grid from the selected original. It rejects reuse of any fit or evaluation file or known event for geometry. Check `geometry.session_relation` separately from `session_relation`. Unknown event identifiers prevent confirmation of independence.
+
+- `flat_baseline` preserves the flat-road calculation.
+- Each evaluation's `fixed_coefficients` applies the grade profile with the flat model held fixed.
+- The main evaluation uses the same grade profile with coefficients fitted again on the training file. Compare both versions against flat using their respective `paired_errors`.
+- `median_change_abs_error` is the median of the individual changes in absolute error. Negative means smaller error. Check the common count and improvement count too. The difference of two medians can have a different sign.
+
 The replay knows the driver's inputs and measured initial speed. It cannot choose a braking point, establish an ideal setup or simulate a complete lap. Record repeated coast-downs, acceleration and braking at known fuel loads and consistent settings before attempting to isolate resistance or braking behavior.
 
 ## AI and your engineering library
