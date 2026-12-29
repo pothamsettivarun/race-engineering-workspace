@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from recordings import file_version, readiness, retain
+from recordings import file_version, inspect_candidate, retain
 import server
 from test_workspace import make_log
 
@@ -49,9 +49,29 @@ class DetectionTests(unittest.TestCase):
         self.age()
         self.assertEqual(server.local_files()[0]['status'], 'incomplete')
 
+    def test_in_place_header_edit_with_identical_metadata(self):
+        self.age()
+        info = self.path.stat()
+        row, = server.local_files()
+        raw = bytearray(self.path.read_bytes())
+        for declared, expected in [(0, 'incomplete'), (360, 'ready')]:
+            struct.pack_into('<i', raw, 140, declared)
+            self.path.write_bytes(raw)
+            os.utime(self.path, ns=(info.st_atime_ns, info.st_mtime_ns))
+            changed, = server.local_files()
+            self.assertEqual(changed['status'], expected)
+            self.assertNotEqual(row['token'], changed['token'])
+            with self.assertRaisesRegex(ValueError, 'changed or moved'):
+                server.resolve_local(row['token'])
+
     def test_placeholder_flags_skip_even_opening_the_header(self):
         for flag in [0x1000, 0x40000, 0x400000]:
-            self.assertEqual(readiness(None, SimpleNamespace(st_file_attributes=flag), time.time()), 'online')
+            attrs = {'st_file_attributes': flag}
+            info = self.path.stat()
+            for field in ('st_dev','st_ino','st_size','st_mtime_ns','st_ctime_ns','st_mtime'):
+                attrs[field] = getattr(info, field)
+            with patch.object(Path, 'open', side_effect=AssertionError('Placeholder opened')):
+                self.assertEqual(inspect_candidate(self.path, SimpleNamespace(**attrs), time.time())[1], 'online')
 
     def test_same_size_replacement_and_change_during_copy(self):
         self.age()

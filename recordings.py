@@ -25,27 +25,34 @@ def local_candidates(roots):
                 continue
 
 
-@lru_cache(maxsize=256)
-def _check_header(path, version, size):
-    with path.open('rb') as stream:
-        disk_header(stream.read(144), size)
-    if file_version(path, path.lstat()) != version:
-        raise TelemetryError('Recording changed during inspection.')
-
-
-def readiness(path, info, now):
+def inspect_candidate(path, info, now):
     # Windows OFFLINE, RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS. Do not hydrate during discovery.
+    version = file_version(path, info)
     if getattr(info, 'st_file_attributes', 0) & (0x1000 | 0x40000 | 0x400000):
-        return 'online'
+        return version, 'online'
     if now - info.st_mtime < 5:
-        return 'recent'
+        return version, 'recent'
     try:
-        _check_header(path, file_version(path, info), info.st_size)
+        # A writer can update the declared sample count in place without changing
+        # any stat fields. Always read the header and bind it to the selection.
+        with path.open('rb', buffering=0) as stream:
+            header = stream.read(144)
+        disk_header(header, info.st_size)
+        if file_version(path, path.lstat()) != version:
+            return version, 'recent'
     except TelemetryError:
-        return 'incomplete'
+        return version, 'incomplete'
     except OSError:
-        return 'unavailable'
-    return 'ready'
+        return version, 'unavailable'
+    return version + '.' + hashlib.sha256(header).hexdigest(), 'ready'
+
+
+def matches_selection(path, token):
+    version = file_version(path, Path(path).lstat())
+    if '.' in token:
+        with Path(path).open('rb') as stream:
+            version += '.' + hashlib.sha256(stream.read(144)).hexdigest()
+    return version == token
 
 
 def digest(path):
@@ -61,10 +68,10 @@ def retain(data, path, *, expected_version=None):
     root.mkdir(parents=True, exist_ok=True)
     temporary = root / (uuid.uuid4().hex + '.tmp')
     try:
-        if expected_version and file_version(path, Path(path).lstat()) != expected_version:
+        if expected_version and not matches_selection(path, expected_version):
             raise ValueError('Recording changed. Refresh the file list and select it again.')
         shutil.copyfile(path, temporary)
-        if expected_version and file_version(path, Path(path).lstat()) != expected_version:
+        if expected_version and not matches_selection(path, expected_version):
             raise ValueError('Recording changed during import. Wait for logging to stop and refresh.')
         log = IBT(temporary, False)
         sha = digest(temporary)

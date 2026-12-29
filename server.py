@@ -27,7 +27,7 @@ from stint_evidence import inspect_pairs
 from analysis_history import analysis_status, prepare_revision, record_exclusions, revision_token, set_revision
 from experiment import bind_verdict, comparison_revision, notes_revision, verdict_state
 from codex_bridge import CodexBridge
-from recordings import retain, validate_attachment, open_recording, file_version, local_candidates, readiness
+from recordings import retain, validate_attachment, open_recording, file_version, inspect_candidate, local_candidates
 from session_store import archive_path, catalog, index_entry, read_run as _read_run, removed_sessions, restore_session, valid_id
 from corner_map import map_for, mapped_corners, save_profile, load_profile
 from evidence import Investigation, TOOLS, encode
@@ -402,15 +402,20 @@ def telemetry_dirs():
 def local_files():
     now = time.time()
     newest = sorted(local_candidates(telemetry_dirs()), key=lambda item: item[1].st_mtime_ns, reverse=True)[:100]
-    return [{'token': file_version(path, info), 'name': path.name, 'size': info.st_size,
-             'modified': info.st_mtime, 'folder': str(path.parent), 'status': readiness(path, info, now)}
-            for path, info in newest]
+    result = []
+    for path, info in newest:
+        token, status = inspect_candidate(path, info, now)
+        result.append({'token': token, 'name': path.name, 'size': info.st_size, 'modified': info.st_mtime,
+                       'folder': str(path.parent), 'status': status})
+    return result
 
 
 def resolve_local(token):
     for path, info in local_candidates(telemetry_dirs()):
-        if file_version(path, info) == token:
-            return path
+        if isinstance(token, str) and file_version(path, info) == token.partition('.')[0]:
+            version, status = inspect_candidate(path, info, time.time())
+            if version == token and status in ('ready', 'online'):
+                return path
     raise ValueError('Recording changed or moved. Refresh the file list and select it again.')
 
 

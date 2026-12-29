@@ -946,7 +946,7 @@ Stint reads original iRacing `.ibt` files directly.
 
 The detected-folder list displays up to 100 recent recordings.
 
-The [optional recording watcher](GUIDE.md#watch-for-new-recordings) checks that list about every eight seconds while the page runs. It distinguishes recently modified, incomplete, unavailable, online-only and ready files. Scanning reads only the fixed 144-byte header of settled local candidates, with a bounded cache keyed by file version. Windows files marked for offline recall stay unopened during discovery.
+The [optional recording watcher](GUIDE.md#watch-for-new-recordings) checks that list about every eight seconds while the page runs. It distinguishes recently modified, incomplete, unavailable, online-only and ready files. Scanning reads only the fixed 144-byte header of settled local candidates, checking it on every scan even when size and timestamps match. Windows files marked for offline recall stay unopened during discovery.
 
 The toolbar counts recordings that become ready after watching starts. Choosing a local file checks its version before and after copying. A changed source requires a new selection. Readiness does not guarantee that all channels are valid. Detection never imports automatically. The file picker remains separate.
 
