@@ -1,0 +1,130 @@
+"""Native sample context for paired laps. Stints and odometer resets are distinct events."""
+from __future__ import annotations
+
+import numpy as np
+
+from recordings import open_recording
+
+WHEELS = ('LF', 'RF', 'LR', 'RR')
+CONTROLS = ('dcBrakeBias', 'dcABS', 'dcTractionControl')
+TRAFFIC = ('CarDistAhead', 'CarDistBehind')
+LIMITS = {'odometer_m': 1000, 'traffic_m': 30, 'bias_points': 0.1}
+
+
+def _number(value):
+    return float(value) if np.isfinite(value) else None
+
+
+def _traffic(signal):
+    # A large placeholder in solo logs is not evidence of a clear track.
+    valid = np.isfinite(signal) & (signal >= 0) & (signal < 500000)
+    return {'minimum_m': float(signal[valid].min()) if valid.any() else None,
+            'known_samples': int(valid.sum()),
+            'near_samples': int((valid & (signal < LIMITS['traffic_m'])).sum())}
+
+
+def _setting(signal):
+    first = _number(signal[0])
+    return {'start': first, 'complete': bool(np.isfinite(signal).all()),
+            'changed': bool(first is not None and np.any(np.isfinite(signal) & (signal != first)))}
+
+
+def native_context(log, laps):
+    meters = [wheel + 'odometer' for wheel in WHEELS] + list(TRAFFIC)
+    channels = ['SessionTime', 'SessionNum', 'OnPitRoad', 'PlayerCarInPitStall',
+                'PlayerTireCompound', *CONTROLS, *meters]
+    data = log.read_samples([k for k in channels if k in log.headers and log.headers[k]['count'] == 1
+                             and (k not in meters or log.headers[k]['unit'] == 'm')])
+    return summarize(data, laps, log.tick_rate)
+
+
+def summarize(data, laps, rate):
+    times = data['SessionTime']
+    session = data.get('SessionNum')
+    pit = data.get('OnPitRoad')
+    stall = data.get('PlayerCarInPitStall')
+    split = (np.diff(times) < 0) | (np.diff(times) > max(0.5, 3 / rate))
+    if session is not None:
+        split |= session[1:] != session[:-1]
+    # Count only observed running periods. A pit exit after the recording starts in
+    # the pits begins period one. Missing coverage breaks continuity.
+    starts = None
+    if pit is not None and np.isin(pit, [0, 1]).all():
+        starts = np.flatnonzero((pit == 0) & np.r_[True, (pit[:-1] == 1) | split])
+    resets, wheels = [], {}
+    for wheel in WHEELS:
+        key = wheel + 'odometer'
+        if key not in data:
+            continue
+        x = data[key].astype(float)
+        valid = np.isfinite(x) & (x >= 0)
+        wheels[wheel] = np.where(valid, x, np.nan)
+        for i in np.flatnonzero(valid[1:] & valid[:-1] & ~split & (x[1:] < x[:-1])) + 1:
+            resets.append({'sample': int(i), 'time_s': _number(times[i]), 'wheel': wheel,
+                           'before_m': float(x[i-1]), 'after_m': float(x[i]),
+                           'in_stall': bool(stall[i]) if stall is not None and stall[i] in (0, 1) else None})
+    rows = {}
+    for lap in laps:
+        lo, hi = lap.get('sample_start'), lap.get('sample_stop')
+        if not isinstance(lo, int) or not isinstance(hi, int) or not 0 <= lo < hi <= len(times):
+            raise ValueError('Missing lap sample range. Reanalyze the original recording.')
+        segment = slice(lo, hi)
+        continuous = not split[lo:hi-1].any() and np.isfinite(times[segment]).all()
+        stint = None
+        if starts is not None and continuous and not pit[segment].any():
+            stint = int(starts.searchsorted(lo, side='right'))
+        distances = {}
+        for wheel, x in wheels.items():
+            section = x[segment]
+            if continuous and np.isfinite(section).all() and np.all(section[1:] >= section[:-1]):
+                distances[wheel] = float(section[0])
+        rows[str(lap['id'])] = {
+            'stint': stint, 'samples': hi-lo, 'continuous': bool(continuous),
+            'odometer_m': distances,
+            'traffic': {k: _traffic(data[k][segment]) for k in TRAFFIC if k in data},
+            'settings': {k: _setting(data[k][segment]) for k in (*CONTROLS, 'PlayerTireCompound') if k in data}}
+    return {'laps': rows, 'resets': sorted(resets, key=lambda event: event['sample']),
+            'running_periods': None if starts is None else [int(i) for i in starts]}
+
+
+def screen(a, b):
+    """Explain why a fixed pair cannot pass each optional check."""
+    rows = (a, b)
+    reasons = {}
+    if not all(r['continuous'] for r in rows):
+        return dict.fromkeys(('tires', 'controls', 'traffic'), 'Time or session discontinuity')
+    if not all(len(r['odometer_m']) == 4 for r in rows):
+        reasons['tires'] = 'Missing wheel distance or reset during lap'
+    elif any(abs(a['odometer_m'][w] - b['odometer_m'][w]) > LIMITS['odometer_m'] for w in WHEELS):
+        reasons['tires'] = 'Wheel distance outside tolerance'
+    for k in ('PlayerTireCompound', *CONTROLS):
+        group = 'tires' if k == 'PlayerTireCompound' else 'controls'
+        values = [r['settings'].get(k) for r in rows]
+        if not all(v and v['complete'] and v['start'] >= 0 for v in values):
+            reasons.setdefault(group, f'{k} unavailable')
+        elif any(v['changed'] for v in values):
+            reasons.setdefault(group, f'{k} changed during lap')
+        elif abs(values[0]['start'] - values[1]['start']) > (LIMITS['bias_points'] if k == 'dcBrakeBias' else 0):
+            reasons.setdefault(group, f'{k} differs')
+    if any(t['near_samples'] for r in rows for t in r['traffic'].values()):
+        reasons['traffic'] = 'Nearby car recorded'
+    elif not all(r['traffic'].get(k, {}).get('known_samples') == r['samples'] for r in rows for k in TRAFFIC):
+        reasons['traffic'] = 'Incomplete traffic coverage'
+    return reasons
+
+
+def screened_pairs(pairs, current, baseline):
+    return [screen(current['laps'][str(p['current'])], baseline['laps'][str(p['baseline'])])
+            for p in pairs]
+
+
+def inspect_pairs(data, current, baseline, report):
+    if not report['pairs']:
+        raise ValueError('No matched laps to inspect.')
+    result = {'limits': LIMITS}
+    for side, run in [('current', current), ('baseline', baseline)]:
+        log = open_recording(data, run)
+        ids = {p[side] for p in report['pairs']}
+        result[side] = native_context(log, [l for l in report[side]['laps'] if l['id'] in ids])
+    result['checks'] = screened_pairs(report['pairs'], result['current'], result['baseline'])
+    return result

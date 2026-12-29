@@ -34,6 +34,29 @@ def markdown(report):
                      f"{signature[:12]} | {(r['session_group'] or 'unknown')[:12]} | "
                      f"{len(r['laps'])} | {len(r['omitted'])} |")
 
+    lines.extend(['', '## Setup history', '',
+                  'Ordered within each car, layout and build. These are observations, not a revision tree. '
+                  'Odometer resets can also reflect a tow or a reset. A pit exit starts a new running period.', ''])
+    for event in report['setup_history']:
+        key = event['recording']
+        context = records[key]['context']
+        lines.extend([f"### {names[key]}", ''])
+        if event['same_name_different_values']:
+            lines.append('- Same name, different candidate settings.')
+        if event['seen_before']:
+            lines.append(f"- Candidate settings previously recorded in {names[event['seen_before']]}.")
+        if event['changes'] is not None:
+            changes = [c for c in event['changes'] if c['group'] == 'candidates']
+            lines.append(f"- {len(changes)} candidate changes since {names[event['previous']]}.")
+            for c in changes:
+                lines.append(f"  - {safe(c['setting'])} · {safe(c['baseline'])} → {safe(c['current'])}")
+        periods = context['running_periods']
+        lines.append(f"- Observed running periods · {len(periods) if periods is not None else 'unknown'}")
+        for reset in context['resets']:
+            location = {True: 'in stall', False: 'outside stall', None: 'stall unknown'}[reset['in_stall']]
+            lines.append(f"- {reset['wheel']} odometer · {reset['before_m']:g} → {reset['after_m']:g} m "
+                         f"at sample {reset['sample']} ({location})")
+        lines.append('')
     lines.extend(['', '## Overlap', '',
                   'Only recordings with the same car, track, layout and build are listed. '
                   'Negative seconds mean the later run was quicker. MAD is the median absolute deviation '
@@ -74,6 +97,15 @@ def markdown(report):
                                f"{x['fuel_start_l']:.2f} → {y['fuel_start_l']:.2f} | "
                                f"{x['TrackTemp']:.2f} → {y['TrackTemp']:.2f} | {x['TrackWetness']:g} | "
                                f"{x['duration']:.4f} → {y['duration']:.4f} | {seconds(pair['delta_s'])} |")
+            details.extend(['', 'Optional checks on these same pairs, with no rematching.', ''])
+            for key, label in [('tires', 'Wheel distances and compound'), ('controls', 'Stable cockpit settings'),
+                               ('traffic', 'Complete traffic coverage without a nearby car')]:
+                kept = [pair for pair, reasons in zip(c['pairs'], c['checks']) if key not in reasons]
+                details.append(f"- {label} · {len(kept)} of {len(c['pairs'])}")
+            for pair, reasons in zip(c['pairs'], c['checks']):
+                if reasons:
+                    details.append(f"- {lap_label(laps[b][pair['baseline']])} → {lap_label(laps[a][pair['current']])}"
+                                   f" · {', '.join(reasons.values())}")
         groups = {}
         for row in c['unmatched']:
             key = c[row['side']]

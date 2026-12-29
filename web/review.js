@@ -309,6 +309,89 @@ const Review=(()=>{
     }).join('')}</tbody></table></div>
       <p class="quiet">¹ Medians across eligible laps with a recorded value.</p>${selectionTable(ctx,'Inspect included laps')}`;
   }
+  function contextInspector(host, report, context){
+    const {pairs}=report, limits=context.limits;
+    const laps=side=>new Map(report[side].laps.map(l=>[l.id,l]));
+    const baseline=laps('baseline'),current=laps('current');
+    const name=lap=>`S${esc(lap.session)} L${esc(lap.number)}`;
+    const labels=pairs.map(p=>`${name(baseline.get(p.baseline))} → ${name(current.get(p.current))}`);
+    host.innerHTML=`<h4>Tire history and traffic</h4>
+      <p>Check the same pairs without changing the original match or saved decision.</p>
+      <div class="pair-filters">
+        <label><input type="checkbox" value="tires"> Same compound · each wheel within ${limits.odometer_m/1000} km</label>
+        <label><input type="checkbox" value="controls"> Stable matching controls</label>
+        <label><input type="checkbox" value="traffic"> Traffic ≥ ${limits.traffic_m} m throughout</label>
+      </div>
+      <p class="pair-result" role="status"></p>
+      <label>Inspect pair <select class="pair-choice"></select></label>
+      <div class="pair-readings"></div>
+      <p class="quiet">Wheel odometers at lap start in LF / RF / LR / RR order. A running period starts on track or after a pit exit.
+      A reset alone cannot confirm a tire change. Controls require stable ABS and TC settings and brake bias within ${limits.bias_points} percentage point.
+      Traffic requires complete readings ahead and behind. Missing evidence fails the selected check.</p>`;
+    const choice=host.querySelector('select'),checks=host.querySelectorAll('input');
+    const wheel=(r,side)=>side.map(w=>number(r.odometer_m[w]==null?null:r.odometer_m[w]/1000)).join(' / ');
+    const setting=(r,key,digits=0)=>{
+      const s=r.settings[key];
+      if(!s||s.start==null||s.start<0)return '—';
+      return number(s.start,digits)+(s.changed?' · changed':'')+(s.complete?'':' · partial');
+    };
+    const gap=(r,key)=>{
+      const t=r.traffic[key];
+      if(t?.minimum_m==null)return 'Unknown';
+      return number(t.minimum_m)+' m'+(t.known_samples===r.samples?'':' · partial');
+    };
+    function inspect(){
+      const i=choice.selectedIndex,p=pairs[i];
+      const b=context.baseline.laps[p.baseline],a=context.current.laps[p.current];
+      const row=(title,value)=>`<span>${title}</span><span>${value(b)}</span><span>${value(a)}</span>`;
+      const issues=Object.values(context.checks[i]);
+      host.querySelector('.pair-readings').innerHTML=`<p>${delta(p.delta_s)} · ${issues.length?issues.map(esc).join(' · '):'All three checks passed'}</p>
+        <div class="pair-grid"><b>Recorded</b><b>Baseline</b><b>Current</b>
+        ${row('Running period',r=>r.stint??'—')}${row('LF / RF · km',r=>wheel(r,['LF','RF']))}
+        ${row('LR / RR · km',r=>wheel(r,['LR','RR']))}
+        ${row('Compound ID',r=>setting(r,'PlayerTireCompound'))}
+        ${row('Brake bias · %',r=>setting(r,'dcBrakeBias',2))}
+        ${row('ABS / TC',r=>setting(r,'dcABS')+' / '+setting(r,'dcTractionControl'))}
+        ${row('Closest ahead',r=>gap(r,'CarDistAhead'))}${row('Closest behind',r=>gap(r,'CarDistBehind'))}</div>`;
+    }
+    function refresh(){
+      const index=Math.max(0,choice.selectedIndex), active=[...checks].filter(c=>c.checked).map(c=>c.value);
+      const kept=[];
+      choice.innerHTML=labels.map((label,i)=>{
+        const keep=active.every(k=>!context.checks[i][k]);
+        if(keep)kept.push(pairs[i].delta_s);
+        return `<option>${label}${keep?'':' · excluded'}</option>`;
+      }).join('');
+      choice.selectedIndex=index;
+      kept.sort((a,b)=>a-b);
+      const n=kept.length,mid=(kept[Math.floor((n-1)/2)]+kept[Math.floor(n/2)])/2;
+      host.querySelector('.pair-result').textContent=`${n} of ${pairs.length} pairs · ${n?delta(mid)+' median change':'Inconclusive. No pairs pass.'}`;
+      inspect();
+    }
+    checks.forEach(c=>c.onchange=refresh);
+    choice.onchange=inspect;
+    refresh();
+  }
+
+  function bindContext(host,comparison,live){
+    const button=host.querySelector('.inspect-context');
+    if(!button)return;
+    button.onclick=async()=>{
+      const box=host.querySelector('.pair-context');
+      button.disabled=true;
+      box.textContent='Reading original samples…';
+      try{
+        const query=new URLSearchParams({current:comparison.current_id,baseline:comparison.baseline_id,token:comparison.evidence.token});
+        const context=await api('/api/compare/context?'+query);
+        if(!live())return;
+        contextInspector(box,comparison.matched,context);
+        button.remove();
+      }catch(e){
+        if(live()){box.textContent=e.message;button.disabled=false;}
+      }
+    };
+  }
+
   function matchedLaps(report){
     const {baseline,current,pairs,rules,unmatched,leave_one_out_s:span}=report;
     const laps=run=>new Map(run.laps.map(l=>[l.id,l]));
@@ -336,6 +419,7 @@ const Review=(()=>{
       ${flip?'<b> · The advantage can change sides.</b>':''}</p>`:''}`:`<p>Inconclusive. ${esc(report.reason)}</p>`}
       <p class="quiet">Each lap pairs once. Start fuel within ${rules.fuel_l} L, median track temperature within ${rules.track_c} °C and the same known median wetness.
       Tire age, traffic and driver inputs can still explain time differences.</p>
+      ${pairs.length?'<button type="button" class="inspect-context">Check tire history and traffic</button><div class="pair-context"></div>':''}
       ${pairs.length||unmatched.length?`<details><summary>Inspect ${pairs.length} matched ${pairs.length===1?'pair':'pairs'} · ${unmatched.length} unmatched ${unmatched.length===1?'lap':'laps'}</summary>
         <p>Baseline → current · ${esc(baseline.setup_label)} → ${esc(current.setup_label)}</p>
         ${pairs.length?`<div class="table-wrap"><table><thead><tr><th>Session / lap</th><th>Change</th>
@@ -380,6 +464,7 @@ const Review=(()=>{
         ${renderChanges(c.matched.changes.map(c=>({...c,before:c.baseline,after:c.current})))}
         ${c.median_delta==null?'':`<h3>Cross-run traces</h3><p class="quiet">Best eligible laps from each run. Confirm similar fuel and tire state before interpreting.</p>
         <div id="review-trace-label"></div><div id="cross-run-chart"></div>`}`;
+      bindContext(host,c,live);
       if(c.median_delta!=null){
         const a=current.laps.find(l=>l.id===c.current.best_lap_id);
         const b=other.laps.find(l=>l.id===c.baseline.best_lap_id);

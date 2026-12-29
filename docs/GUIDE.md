@@ -335,6 +335,12 @@ fallback, retry, and local image endpoints without external downloads.
 
 An unsaved brief, map, condition note, verdict or question stays in this browser tab when you switch sessions. Save before closing the tab. If a second window saved different values, open **Compare Stints → Reload saved run**, return to the edited fields, and choose **Keep my draft** or **Use saved value**. A changed map has a similar choice in **Edit map**. Lap comparison keeps separate layout drafts under **Edit segments → Restore draft**.
 
+### Review setup history and individual pairs
+
+In **Setup → Show setup history**, expand the candidate changes since the previous recording. Use **Use as baseline** to compare that recording against the current run. The list groups dated originals by car, layout and simulator build. A shared name can hide different values. A saved snapshot may reflect the end of logging.
+
+In **Compare Stints → Check tire history and traffic**, turn the checks on individually or together. **Inspect pair** includes the excluded pairs so you can investigate each reason. When a condition is unknown, a selected check removes the pair. Turning checks off restores the original comparison. These temporary filters do not edit laps or your saved verdict.
+
 ### Reproduce comparisons from original recordings
 
 From the project folder in PowerShell, create a private report folder and run the offline inventory.

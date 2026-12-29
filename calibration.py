@@ -11,10 +11,9 @@ import numpy as np
 from analysis import analyze
 from experiment import fingerprint
 from recordings import digest
-from setup_evidence import matched_report, source
+from setup_evidence import matched_report, source, setup_history
+from stint_evidence import CONTROLS, LIMITS, native_context, screened_pairs
 from telemetry import IBT
-
-CONTROLS = ('dcBrakeBias', 'dcABS', 'dcTractionControl')
 
 
 def session_group(weekend):
@@ -58,9 +57,11 @@ def inventory(paths, car_id=None, track_id=None):
         group = session_group(log.session.get('WeekendInfo') or {})
         controls = log.read_samples(['SessionTime', *(n for n in CONTROLS if n in log.headers)])
         times = controls.pop('SessionTime')
+        row = source(run)
+        context = native_context(log, row['laps'])
         if digest(path) != key:
             raise ValueError('Recording changed during analysis. Retry with a finished recording.')
-        record = {**source(run), 'session_group': group, 'sample_count': log.count,
+        record = {**row, 'context': context, 'session_group': group, 'sample_count': log.count,
                   'tick_rate': log.tick_rate, 'controls': control_events(controls, times),
                   'session_conditions': meta['conditions'],
                   'missing_controls': sorted(set(CONTROLS) - set(controls)),
@@ -77,11 +78,13 @@ def inventory(paths, car_id=None, track_id=None):
         current, baseline = a['recording_sha256'], b['recording_sha256']
         report = matched_report(runs[current], runs[baseline])
         groups = (a['session_group'], b['session_group'])
+        report['checks'] = screened_pairs(report['pairs'], a['context'], b['context'])
         report.update(current=current, baseline=baseline,
                       session_relation='unknown' if None in groups else
                       'same' if groups[0] == groups[1] else 'different')
         comparisons.append(report)
-    return {'schema': 'calibration-1', 'scope': 'development only',
+    return {'schema': 'calibration-2', 'scope': 'development only', 'context_limits': LIMITS,
+            'setup_history': setup_history(records),
             'selection': 'automatic lap eligibility from originals, no worksheet edits',
             'duplicate_inputs': duplicates, 'records': records, 'comparisons': comparisons}
 

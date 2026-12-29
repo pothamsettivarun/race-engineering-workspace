@@ -21,7 +21,8 @@ from pathlib import Path
 from urllib import error, parse, request
 
 from analysis import analyze, compare, corners, eligible, findings, summary
-from setup_evidence import matched_report
+from setup_evidence import matched_report, setup_history, setup_record
+from stint_evidence import inspect_pairs
 from analysis_history import analysis_status, prepare_revision, record_exclusions, revision_token, set_revision
 from experiment import bind_verdict, comparison_revision, notes_revision, verdict_state
 from codex_bridge import CodexBridge
@@ -201,6 +202,52 @@ def worksheet_run(id):
         return _worksheet(path, signature).copy()
     except FileNotFoundError as exc:
         raise ValueError('Run not found.') from exc
+
+
+@lru_cache(maxsize=128)
+def _setup_record(path, signature):
+    run = _read_run(path)
+    return {**setup_record(run), 'id': run['id'], 'filename': run['filename']}
+
+
+def setup_timeline(current_id):
+    def read(rid):
+        path = run_path(rid)
+        stat = path.stat()
+        return _setup_record(path, (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
+
+    current = read(current_id)
+    fields = ('car_id', 'track_id', 'configuration', 'build')
+    if not current['recording_sha256'] or not current['recorded_at']:
+        raise ValueError('Attach a dated original recording to inspect its history.')
+    if any(str(current[k] or '').strip().lower() in ('', 'unknown', '-1', '0') for k in ('car_id', 'track_id', 'build')):
+        raise ValueError('Setup history requires a known car, track and simulator build.')
+    distinct = {current['recording_sha256']: current}
+    library = catalog(DATA)
+    skipped = 0
+    for entry in library['runs']:
+        if entry['id'] == current_id:
+            continue
+        try:
+            row = read(entry['id'])
+        except (OSError, ValueError):
+            skipped += 1
+            continue
+        if any(current[k] != row[k] for k in fields):
+            continue
+        if row['recording_sha256'] and row['recorded_at']:
+            distinct.setdefault(row['recording_sha256'], row)
+        else:
+            skipped += 1
+    ordered = sorted(distinct.values(), key=lambda r: (r['recorded_at'], r['recording_sha256']))
+    events = []
+    for row, event in zip(ordered, setup_history(ordered)):
+        changes = event['changes']
+        events.append({'id': row['id'], 'label': row['setup_label'], 'filename': row['filename'],
+                       'date': row['recorded_at'], 'signature': row['setup']['candidate_sha256'],
+                       'same_name_different_values': event['same_name_different_values'],
+                       'changes': None if changes is None else [c for c in changes if c['group'] == 'candidates']})
+    return {'events': events, 'skipped': skipped, 'library_issues': len(library['issues'])}
 
 
 def save_run(run):
@@ -656,6 +703,8 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     result = catalog(DATA)
                 self.reply(result if query.get('view') == ['library'] else result['runs'])
+            elif url.path == '/api/setup-history':
+                self.reply(setup_timeline(query.get('id', [''])[0]))
             elif url.path == '/api/removed-runs':
                 self.reply(removed_sessions(DATA))
             elif url.path == '/api/run':
@@ -684,13 +733,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(get_jobs().get(url.path.rsplit('/',1)[-1]))
             elif url.path == '/api/files':
                 self.reply(local_files())
-            elif url.path == '/api/compare':
+            elif url.path in ('/api/compare', '/api/compare/context'):
                 current = worksheet_run(query.get('current', [''])[0])
                 baseline = worksheet_run(query.get('baseline', [''])[0])
                 comparison = compare(current, baseline)
                 if comparison['compatible']:
                     comparison['matched'] = matched_report(current, baseline)
-                self.reply(comparison)
+                if url.path == '/api/compare/context':
+                    if not comparison['compatible'] or comparison['evidence']['token'] != query.get('token', [''])[0]:
+                        raise ValueError('The comparison changed. Reload the saved runs.')
+                    self.reply(inspect_pairs(DATA, current, baseline, comparison['matched']))
+                else:
+                    self.reply(comparison)
             elif url.path == '/api/track-imagery/image':
                 content = imagery_file(DATA, query.get('key', [''])[0]).read_bytes()
                 self.send_response(200)

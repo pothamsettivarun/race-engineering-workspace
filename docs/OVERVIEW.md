@@ -1649,6 +1649,18 @@ The headline above this section compares whole-run medians. **Matched laps** rep
 
 Tire history, rubber, air, wind, traffic, cockpit changes and driver adaptation remain uncontrolled. Cross-run traces still use the best eligible laps. Saved decisions retain the existing whole-run evidence. Pairing is recalculated when comparing. The [offline inventory](GUIDE.md#reproduce-comparisons-from-original-recordings) can preserve a separate automatic comparison of original files.
 
+#### Tire history and traffic
+
+Open the optional inspector to read the checksummed original samples. It retains the initial pair assignments and recalculates the median on the surviving subset. Each check is independent. The initial thresholds are exploratory.
+
+- **Tires** requires matching, stable compound IDs and starting odometers within 1 km at every wheel. Missing or decreasing readings during a lap cannot pass. Distance is a proxy for use. Tire temperature, wear and prior heat cycles still matter.
+- **Controls** requires stable ABS and traction control settings, plus stable brake bias matching within 0.1 percentage point. These channels describe settings, not actual intervention.
+- **Traffic** requires both distances to remain at least 30 m throughout both laps. Negative, absent or nonfinite readings and placeholders of 500,000 m or more leave coverage incomplete. Zero can mean an adjacent car.
+
+The running period counts uninterrupted spans outside pit road within each recording. A clock or session break starts a new period. The offline inventory identifies per-wheel odometer drops and stall status separately. A pit visit, a reset and a tire replacement are different observations. No tire replacement or grip estimate follows automatically.
+
+**Setup → Show setup history** lists distinct original recordings by UTC time with checksum tie-breaking. Candidate changes compare consecutive snapshots within a car, track, layout and build. Renaming the setup does not change the fingerprint. Matching labels with different candidate settings are flagged. The chronology does not establish which setup was copied from which.
+
 ### 15.2 Automated condition checks
 
 The comparison looks for factors that could compromise the validity of an experiment.

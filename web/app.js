@@ -362,7 +362,44 @@ function renderConditions(){
   for(const [label,unit,keys] of [['Temperature','°C',['track_temp','air_temp','track_temp_crew']],['Wind speed','m/s',['wind_speed']],['Track wetness','category',['wetness']]]){const host=document.createElement('div');$('condition-charts').append(host);makeChart(host,`${label} · elapsed seconds`,unit,keys.filter(k=>r.conditions[k]).map((k,i)=>({x:r.conditions[k].time,y:r.conditions[k].values,label:names[k],color:[colors.selected,'#ff8000',colors.throttle][i],statChannel:r.conditions[k].source.split(': ')[1],statLap:null})),{statsScope:'session'});}
   $('condition-metadata').innerHTML='<div class="metadata-list">'+Object.entries(r.metadata.conditions).map(([key,c])=>`<div class="metadata-row"><span>${esc(key.replaceAll('_',' '))}</span><span>${esc(c.value)} <small class="quiet">${esc(c.source)}</small></span></div>`).join('')+`<div class="metadata-row"><span>Simulator build</span><span>${esc(r.metadata.build)}</span></div></div>`;
 }
-function renderSetup(){const flat=state.run.metadata.setup_flat;let group='';$('setup-snapshot').innerHTML=Object.keys(flat).length?Object.entries(flat).map(([key,value])=>{const parts=key.split(' / '),heading=parts.slice(0,-1).join(' / ');let html='';if(heading!==group){group=heading;html=`<h3 class="setup-group">${esc(heading)}</h3>`;}return html+`<div class="setup-row"><span>${esc(parts.at(-1))}</span><span>${esc(value)}</span></div>`;}).join(''):'<p>No setup snapshot was decoded. Record the actual garage settings in the engineering brief.</p>';}
+let historyRequest=0;
+function clearSetupHistory(){
+  ++historyRequest;
+  $('setup-history').replaceChildren();
+  $('setup-history-button').textContent='Show setup history';
+}
+$('setup-history-button').onclick=async()=>{
+  const host=$('setup-history'),request=++historyRequest,id=state.run.id;
+  if(host.childNodes.length){clearSetupHistory();return;}
+  host.textContent='Reading saved setups…';
+  $('setup-history-button').textContent='Hide setup history';
+  try{
+    const data=await api('/api/setup-history?id='+id);
+    if(request!==historyRequest||id!==state.run?.id)return;
+    host.innerHTML=`<h3>Setup history · ${data.events.length} recordings</h3>
+      <p class="quiet">Same car, layout and build · UTC recording order · One entry per original. Changes compare consecutive snapshots. Fuel and calculated readouts are separate.</p>
+      ${data.skipped||data.library_issues?`<p>${data.skipped} skipped · ${data.library_issues} library issues</p>`:''}
+      ${data.events.map((row,i)=>`<article class="revision-entry"><div>
+        <b>${esc(row.label)}</b> · ${esc(row.date.slice(0,19).replace('T',' '))} UTC
+        ${row.id===id?'<strong>Current</strong>':`<button class="text-button" data-baseline="${esc(row.id)}">Use as baseline</button>`}</div>
+        <p class="quiet">${esc(row.filename)} · ${esc(row.signature?.slice(0,12)||'No candidate settings')}</p>
+        ${row.same_name_different_values?'<p class="revision-warning">Same name, different settings</p>':''}
+        ${row.changes?.length?`<details><summary>${row.changes.length} candidate ${row.changes.length===1?'change':'changes'} since ${esc(data.events[i-1].label)}</summary>
+          ${row.changes.map(c=>`<div class="setup-row"><span>${esc(c.setting)}</span><span>${esc(c.baseline??'—')} → ${esc(c.current??'—')}</span></div>`).join('')}</details>`:
+          row.changes?'No candidate changes':i?'Missing setup snapshot':'First recording'}
+      </article>`).join('')}`;
+    host.querySelectorAll('[data-baseline]').forEach(b=>b.onclick=()=>{
+      const select=$('baseline-select');
+      if(!Array.from(select.options).some(o=>o.value===b.dataset.baseline)){
+        notice('Refresh the session library before comparing this recording.',true);return;
+      }
+      select.value=b.dataset.baseline;
+      select.dispatchEvent(new Event('change'));
+      activateWorksheet('compare');
+    });
+  }catch(error){if(request===historyRequest)host.textContent=error.message;}
+};
+function renderSetup(){clearSetupHistory();const flat=state.run.metadata.setup_flat;let group='';$('setup-snapshot').innerHTML=Object.keys(flat).length?Object.entries(flat).map(([key,value])=>{const parts=key.split(' / '),heading=parts.slice(0,-1).join(' / ');let html='';if(heading!==group){group=heading;html=`<h3 class="setup-group">${esc(heading)}</h3>`;}return html+`<div class="setup-row"><span>${esc(parts.at(-1))}</span><span>${esc(value)}</span></div>`;}).join(''):'<p>No setup snapshot was decoded. Record the actual garage settings in the engineering brief.</p>';}
 function renderFindings(){const r=state.run;$('findings').innerHTML=r.findings.map((f,i)=>`<article class="finding"><span class="kind">${esc(f.kind)}</span><h3>${esc(f.title)}</h3><p><strong>Evidence.</strong> ${esc(f.evidence)}</p><p><strong>Interpretation.</strong> ${esc(f.hypothesis)}</p><p><strong>Next experiment.</strong> ${esc(f.experiment)}</p><p><strong>Success.</strong> ${esc(f.success)}</p>${f.zone?`<button class="text-button" data-finding="${i}">Inspect ${esc(f.zone.label)}</button>`:''}</article>`).join('');$('findings').querySelectorAll('[data-finding]').forEach(b=>b.onclick=()=>zoomZone(r.findings[Number(b.dataset.finding)].zone));}
 function updateComparison(){return Review.updateComparison();}
 function renderChanges(changes){

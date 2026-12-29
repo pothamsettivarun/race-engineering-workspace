@@ -38,6 +38,29 @@ def setup_differences(current, baseline):
     return changes
 
 
+def setup_history(records):
+    """Chronological observations, scoped to car, layout and build. No inferred parentage."""
+    history, groups = [], {}
+    for record in records:
+        key = tuple(record[k] for k in ('car_id', 'track_id', 'configuration', 'build'))
+        identified = all(str(v or '').lower() not in ('', 'unknown', '-1', '0') for v in (key[0], key[1], key[3]))
+        group = groups.setdefault(key, []) if identified else []
+        previous = group[-1] if group else None
+        setup = record['setup']
+        signature = setup['candidate_sha256']
+        first = next((r for r in group if r['setup']['candidate_sha256'] == signature), None) if signature else None
+        matches = [r for r in group if r['setup_label'] == record['setup_label'] and
+                   r['setup']['candidate_sha256'] and r['setup']['candidate_sha256'] != signature]
+        history.append({'recording': record['recording_sha256'],
+                        'previous': previous['recording_sha256'] if previous else None,
+                        'seen_before': first['recording_sha256'] if first else None,
+                        'same_name_different_values': bool(signature and matches and record['setup_label'] != 'Unnamed setup'),
+                        'changes': setup_differences(setup, previous['setup'])
+                        if previous and signature and previous['setup']['candidate_sha256'] else None})
+        group.append(record)
+    return history
+
+
 def lap_input(lap):
     row = {k: lap.get(k) for k in ('id', 'session', 'number', 'sample_start', 'sample_stop', 'duration')}
     for name in ('fuel_start_l', 'TrackTemp', 'TrackWetness', 'AirTemp', 'WindVel'):
@@ -46,16 +69,20 @@ def lap_input(lap):
     return row
 
 
-def source(run):
+def setup_record(run):
     meta = run['metadata']
-    excluded = set(run.get('notes', {}).get('excluded_laps', []))
     name = str(run.get('notes', {}).get('setup_label') or meta.get('setup_name') or '')
     label = re.sub(r'(?i)\.sto$', '', re.split(r'[/\\]', name)[-1])
     return {'recording_sha256': recording_id(run), 'recorded_at': meta.get('recorded_at'),
             'setup_label': label or 'Unnamed setup',
             **{k: meta.get(k) for k in ('car_id', 'track_id', 'configuration', 'build')},
+            'setup': snapshot(run)}
+
+
+def source(run):
+    excluded = set(run.get('notes', {}).get('excluded_laps', []))
+    return {**setup_record(run),
             'analysis': {k: run.get('analysis', {}).get(k) for k in ('version', 'importer', 'rules')},
-            'setup': snapshot(run),
             'laps': [lap_input(l) for l in eligible(run)],
             'omitted': [{**lap_input(l), 'manual': l['id'] in excluded, 'reasons': l.get('reasons', [])}
                         for l in run['laps'] if not l['eligible'] or l['id'] in excluded]}
