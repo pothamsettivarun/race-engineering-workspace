@@ -324,6 +324,15 @@ fallback, retry, and local image endpoints without external downloads.
 7. Apply one human-reviewed change in the iRacing garage. Record the old/new values and repeat a comparable run.
 8. Import the new `.ibt`, record the change, then [review the experiment](#review-a-setup-experiment).
 
+### Watch for new recordings
+
+Open **Import telemetry** and turn on **Watch for new recordings**. Stint checks the newest 100 local files about every eight seconds while this page is running. Background tabs can check less often. Closing the dialog keeps the watch active. Reloading the page ends it.
+
+- Already ready files do not trigger an alert when watching begins. A count beside **Import telemetry** shows newly ready files. Choose a file to import or use **Mark seen** to clear the count without changing your sessions.
+- **Just modified** files must settle for five seconds. **Incomplete** files lack a usable fixed header or their declared samples. Stop logging and wait for another scan. **Ready** is a preliminary check. The importer still validates channels and timing.
+- Stint skips reading headers of files marked online only by Windows. Selecting one can trigger a download. If its version changes, refresh and select it again. The file picker remains available.
+- Alerts track local file versions. A renamed or recopied log can trigger another alert. Detection never starts an import or changes the active worksheet.
+
 ## Review a setup experiment
 
 1. Open the **test run**. Save the brief in **Engineer** and tire, traffic or weather notes in **Conditions**. Each button saves only its own fields. In **Stint**, check the lap list for flags or exclusions on both runs.

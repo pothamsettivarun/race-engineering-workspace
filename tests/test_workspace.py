@@ -302,8 +302,10 @@ class ServerTests(unittest.TestCase):
         repeat = Path(self.temp.name)/'repeated.ibt'
         make_log(repeat, repeat_time=True)
         uploaded = self.call('/api/upload?name=repeated.ibt', raw=repeat.read_bytes())['id']
-        with patch.object(server, 'resolve_local', return_value=repeat), patch.object(server.time, 'time', return_value=repeat.stat().st_mtime+10):
-            local = self.call('/api/import-local', {'token': 'test'})['id']
+        with patch.object(server, 'telemetry_dirs', return_value=[repeat.parent]), patch.object(server.time, 'time', return_value=repeat.stat().st_mtime+10):
+            row = next(r for r in self.call('/api/files') if r['name'] == repeat.name)
+            self.assertEqual(row['status'], 'ready')
+            local = self.call('/api/import-local', {'token': row['token']})['id']
         self.assertEqual(server.load_run(uploaded)['laps'], server.load_run(local)['laps'])
         self.assertEqual(server.load_run(local)['summary']['usable_laps'], 3)
 

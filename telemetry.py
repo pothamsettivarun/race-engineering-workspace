@@ -26,31 +26,37 @@ class TelemetryError(ValueError):
     pass
 
 
+def disk_header(header, size):
+    """Check the fixed disk header without loading session text or samples."""
+    if len(header) < 144 or size < 144:
+        raise TelemetryError('This file is too short to be an iRacing .ibt log.')
+    values = struct.unpack_from('<10i', header)
+    version, _, tick_rate, _, info_len, info_offset, num_vars, var_offset, num_buf, row_size = values
+    data_offset = struct.unpack_from('<i', header, 52)[0]
+    recorded_at, _, _, _, declared = struct.unpack_from('<Qddii', header, 112)
+    if not (1 <= version <= 10 and 1 <= tick_rate <= 1000 and
+            0 < num_vars <= 10000 and 1 <= num_buf <= 4 and 0 < row_size <= 1000000):
+        raise TelemetryError('Unrecognized iRacing telemetry header. Import a completed .ibt file.')
+    if not (144 <= var_offset and var_offset + num_vars * 144 <= size and
+            0 < info_len <= 10_000_000 and 144 <= info_offset and
+            info_offset + info_len <= size and data_offset >= 144):
+        raise TelemetryError('Invalid or incomplete telemetry offsets. Stop logging and try again.')
+    if data_offset < max(var_offset + num_vars * 144, info_offset + info_len):
+        raise TelemetryError('Telemetry samples overlap the file header.')
+    available = max(0, (size - data_offset) // row_size)
+    if declared <= 0 or declared > available:
+        raise TelemetryError('The log is unfinished or truncated. Stop telemetry logging before importing.')
+    count = declared
+    return version, tick_rate, row_size, data_offset, recorded_at, count, info_len, info_offset, num_vars, var_offset
+
+
 class IBT:
     def __init__(self, path, load_channels=True):
         self.path = Path(path)
         self.size = self.path.stat().st_size
-        if self.size < 144:
-            raise TelemetryError('This file is too short to be an iRacing .ibt log.')
         with self.path.open('rb') as f:
-            header = f.read(144)
-            values = struct.unpack_from('<10i', header)
-            self.version, _, self.tick_rate, _, info_len, info_offset, num_vars, var_offset, num_buf, self.row_size = values
-            self.data_offset = struct.unpack_from('<i', header, 52)[0]
-            self.recorded_at, _, _, _, declared = struct.unpack_from('<Qddii', header, 112)
-            if not (1 <= self.version <= 10 and 1 <= self.tick_rate <= 1000 and
-                    0 < num_vars <= 10000 and 1 <= num_buf <= 4 and 0 < self.row_size <= 1000000):
-                raise TelemetryError('Unrecognized iRacing telemetry header. Import a completed .ibt file.')
-            if not (144 <= var_offset and var_offset + num_vars * 144 <= self.size and
-                    0 < info_len <= 10_000_000 and 144 <= info_offset and
-                    info_offset + info_len <= self.size and self.data_offset >= 144):
-                raise TelemetryError('Invalid or incomplete telemetry offsets. Stop logging and try again.')
-            if self.data_offset < max(var_offset + num_vars * 144, info_offset + info_len):
-                raise TelemetryError('Telemetry samples overlap the file header.')
-            available = max(0, (self.size - self.data_offset) // self.row_size)
-            if declared <= 0 or declared > available:
-                raise TelemetryError('The log is unfinished or truncated. Stop telemetry logging before importing.')
-            self.count = declared
+            (self.version, self.tick_rate, self.row_size, self.data_offset, self.recorded_at, self.count,
+             info_len, info_offset, num_vars, var_offset) = disk_header(f.read(144), self.size)
             self.headers = {}
             f.seek(var_offset)
             for _ in range(num_vars):

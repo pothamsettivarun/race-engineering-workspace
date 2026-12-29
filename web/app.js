@@ -441,9 +441,85 @@ function updateAIStatus(){const s=state.status,c=s.codex||{},provider=s.provider
 function providerOptions(){const chatgpt=$('ai-provider').value==='chatgpt';$('chatgpt-options').hidden=!chatgpt;$('api-options').hidden=chatgpt;}
 async function loadModels(){if(!state.status.codex?.connected)return;try{const models=await api('/api/codex/models');const selected=state.status.provider==='chatgpt'?state.status.model:'auto';$('codex-model').innerHTML='<option value="auto">Use Codex default model</option>'+models.map(m=>`<option value="${esc(m.id)}">${esc(m.name||m.id)}</option>`).join('');if(selected!=='auto'&&!models.some(m=>m.id===selected))$('codex-model').add(new Option(selected,selected));$('codex-model').value=selected;}catch(error){$('codex-auth-status').textContent=error.message;}}
 async function refreshAIStatus(){state.status=await api('/api/status');updateAIStatus();if(state.status.codex?.connected){if(state.loginTimer){clearInterval(state.loginTimer);state.loginTimer=null;}$('chatgpt-login-link').hidden=true;await loadModels();}}
-async function refreshFiles(){try{const files=await api('/api/files');$('local-files').innerHTML=files.length?files.map(f=>`<button class="local-file" data-token="${f.token}"><strong>${esc(f.name)}</strong><small>${(f.size/1024/1024).toFixed(1)} MB · ${new Date(f.modified*1000).toLocaleString()}</small></button>`).join(''):'<p>No telemetry files found in the default iRacing folders. Use the file picker above.</p>';$('local-files').querySelectorAll('[data-token]').forEach(b=>b.onclick=()=>doImport(()=>post('/api/import-local',{token:b.dataset.token,attach:state.attachId||undefined}),b.textContent));}catch(error){$('import-progress').textContent=error.message;}}
+const folderWatch=(()=>{
+  const enabled=$('watch-files'),list=$('local-files'),count=$('watch-count'),dismiss=$('watch-dismiss');
+  const messages={ready:'Ready',recent:'Just modified',online:'Online only',incomplete:'Incomplete',unavailable:'Unavailable'};
+  let loaded=false,files=[],seen=null,request=0,timer=0,renderKey='',busy=false;
+  function draw(){
+    const ready=files.filter(f=>f.status==='ready');
+    const fresh=new Set(seen?ready.filter(f=>!seen.has(f.token)).map(f=>f.token):[]);
+    count.hidden=dismiss.hidden=!fresh.size;
+    const badge=fresh.size?' · '+fresh.size:'';
+    if(count.textContent!==badge)count.textContent=badge;
+    count.title=fresh.size+' newly ready';
+    const note=enabled.checked?'Checking folders every 8 seconds. Choose a file to import.':
+      'Watch while this page is open. You choose what to import.';
+    const status=(fresh.size?fresh.size+' newly ready. ':'')+note;
+    if($('watch-state').textContent!==status)$('watch-state').textContent=status;
+    const key=JSON.stringify([files,[...fresh]]);
+    if(renderKey===key)return;
+    renderKey=key;
+    const focus=document.activeElement?.dataset.token;
+    const scroll=list.scrollTop;
+    list.innerHTML=files.length?files.map(f=>{
+      const isNew=fresh.has(f.token),selectable=f.status==='ready'||f.status==='online';
+      const hint=f.status==='online'?' · Choosing this file may download it':f.status==='incomplete'?' · Stop logging or check the file':'';
+      return `<button class="local-file" data-token="${esc(f.token)}" ${isNew?'data-new':''} ${selectable?'':'disabled'}>
+        <strong>${esc(f.name)}</strong><span class="file-status">${isNew?'New · Ready':messages[f.status]||'Unavailable'}</span>
+        <small>${f.size<1048576?(f.size/1024).toFixed(1)+' KB':(f.size/1048576).toFixed(1)+' MB'} · ${new Date(f.modified*1000).toLocaleString()}${hint}</small></button>`;
+    }).join(''):'<p>No recordings found in the telemetry folders. Use the file picker above.</p>';
+    list.scrollTop=scroll;
+    for(const button of list.querySelectorAll('button:enabled')){
+      const token=button.dataset.token;
+      if(token===focus)button.focus({preventScroll:true});
+      button.onclick=()=>doImport(async()=>{
+        const result=await post('/api/import-local',{token,attach:state.attachId||undefined});
+        seen?.add(token);
+        draw();
+        return result;
+      },button.textContent);
+    }
+  }
+  async function refresh(){
+    if(state.importBusy)return;
+    const id=++request;
+    busy=true;
+    try{
+      const rows=await api('/api/files');
+      if(id!==request||state.importBusy)return;
+      loaded=true;
+      files=rows;
+      if(enabled.checked&&!seen)seen=new Set(files.filter(f=>f.status==='ready').map(f=>f.token));
+      draw();
+    }catch(error){
+      if(id===request){
+        $('watch-state').textContent='Scan failed. '+error.message+(enabled.checked?' Retrying automatically.':'');
+        list.replaceChildren();
+        loaded=false;
+        renderKey='';
+        count.hidden=dismiss.hidden=true;
+      }
+    }finally{if(id===request)busy=false;}
+  }
+  enabled.onchange=()=>{
+    clearInterval(timer);
+    seen=null;
+    if(enabled.checked){
+      if(loaded)seen=new Set(files.filter(f=>f.status==='ready').map(f=>f.token));
+      timer=setInterval(()=>{if(!busy)refresh();},8000);
+    }
+    draw();
+    refresh();
+  };
+  dismiss.onclick=()=>{
+    for(const f of files)if(f.status==='ready')seen.add(f.token);
+    draw();
+  };
+  return {refresh};
+})();
+function refreshFiles(){return folderWatch.refresh();}
 async function openImport(){state.attachId=null;$('import-dialog').showModal();$('import-progress').textContent='';await refreshFiles();}
-async function doImport(action,label){if(state.importBusy)return;const comparisonImport=!!window.LapComparison?.importTarget;state.importBusy=true;$('import-progress').textContent='Reading telemetry and calculating laps… Large logs can take a little longer.';$('upload-file').disabled=true;$('local-files').querySelectorAll('button').forEach(b=>b.disabled=true);try{const result=await action();await refreshRuns();if(window.LapComparison?.importTarget){await window.LapComparison.imported(result.id);}else{await loadRun(result.id);activateWorksheet('telemetry');}$('import-dialog').close();notice(state.attachId?'Original recording attached; full-resolution evidence is available.':comparisonImport?'Recording ready in Lap comparison. Select a lap in each slot.':'Run imported. Confirm the setup snapshot and save your engineering brief.');state.attachId=null;}catch(error){$('import-progress').textContent=error.message;}finally{state.importBusy=false;$('upload-file').disabled=false;$('upload-file').value='';$('local-files').querySelectorAll('button').forEach(b=>b.disabled=false);}}
+async function doImport(action,label){if(state.importBusy)return;const comparisonImport=!!window.LapComparison?.importTarget;state.importBusy=true;$('import-progress').textContent='Reading telemetry and calculating laps… Large logs can take a little longer.';$('upload-file').disabled=true;$('local-files').inert=true;$('watch-files').disabled=true;try{const result=await action();await refreshRuns();if(window.LapComparison?.importTarget){await window.LapComparison.imported(result.id);}else{await loadRun(result.id);activateWorksheet('telemetry');}$('import-dialog').close();notice(state.attachId?'Original recording attached; full-resolution evidence is available.':comparisonImport?'Recording ready in Lap comparison. Select a lap in each slot.':'Run imported. Confirm the setup snapshot and save your engineering brief.');state.attachId=null;}catch(error){$('import-progress').textContent=error.message;}finally{state.importBusy=false;$('upload-file').disabled=false;$('upload-file').value='';$('local-files').inert=false;$('watch-files').disabled=false;}}
 
 bindRecovery();
 $('import-button').onclick=openImport;$('empty-import').onclick=openImport;$('refresh-files').onclick=refreshFiles;$('refresh-runs').onclick=()=>refreshRuns().catch(e=>notice(e.message,true));

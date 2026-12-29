@@ -27,7 +27,7 @@ from stint_evidence import inspect_pairs
 from analysis_history import analysis_status, prepare_revision, record_exclusions, revision_token, set_revision
 from experiment import bind_verdict, comparison_revision, notes_revision, verdict_state
 from codex_bridge import CodexBridge
-from recordings import retain, validate_attachment, open_recording
+from recordings import retain, validate_attachment, open_recording, file_version, local_candidates, readiness
 from session_store import archive_path, catalog, index_entry, read_run as _read_run, removed_sessions, restore_session, valid_id
 from corner_map import map_for, mapped_corners, save_profile, load_profile
 from evidence import Investigation, TOOLS, encode
@@ -43,7 +43,7 @@ from remote import RemoteGateway, render_page
 from pit_control import PitError
 from spotter_fuel import read_fuel_image
 
-VERSION = '0.6.0-dev'
+VERSION = '0.7.0-dev'
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'data'
 LOCK = threading.RLock()
@@ -292,8 +292,8 @@ def restore_run(body):
         return restore_session(DATA, body.get('id'), body.get('token'), atomic_json)
 
 
-def import_run(path, filename=None):
-    recording = retain(DATA, path)
+def import_run(path, filename=None, *, expected_version=None):
+    recording = retain(DATA, path, expected_version=expected_version)
     run = analyze(DATA / 'recordings' / (recording['sha256'] + '.ibt'), recording_sha=recording['sha256'])
     run['recording'] = recording
     set_revision(DATA, run)
@@ -309,9 +309,9 @@ def import_run(path, filename=None):
     return run
 
 
-def attach_recording(id, path):
+def attach_recording(id, path, *, expected_version=None):
     old = load_run(id)
-    recording = retain(DATA, path)
+    recording = retain(DATA, path, expected_version=expected_version)
     expected = old.get('analysis', {}).get('recording_sha256')
     if expected and expected != recording['sha256']:
         raise ValueError('This analysis belongs to a different recording. Check the original file.')
@@ -400,24 +400,18 @@ def telemetry_dirs():
 
 
 def local_files():
-    result = []
-    for root in telemetry_dirs():
-        for path in root.glob('*.ibt'):
-            try:
-                stat = path.stat()
-                result.append({'token': hashlib.sha256(str(path).encode()).hexdigest(), 'name': path.name,
-                               'size': stat.st_size, 'modified': stat.st_mtime, 'folder': str(root)})
-            except OSError:
-                continue
-    return sorted(result, key=lambda item: item['modified'], reverse=True)[:100]
+    now = time.time()
+    newest = sorted(local_candidates(telemetry_dirs()), key=lambda item: item[1].st_mtime_ns, reverse=True)[:100]
+    return [{'token': file_version(path, info), 'name': path.name, 'size': info.st_size,
+             'modified': info.st_mtime, 'folder': str(path.parent), 'status': readiness(path, info, now)}
+            for path, info in newest]
 
 
 def resolve_local(token):
-    for root in telemetry_dirs():
-        for path in root.glob('*.ibt'):
-            if hashlib.sha256(str(path).encode()).hexdigest() == token:
-                return path
-    raise ValueError('Telemetry file no longer exists. Refresh the file list.')
+    for path, info in local_candidates(telemetry_dirs()):
+        if file_version(path, info) == token:
+            return path
+    raise ValueError('Recording changed or moved. Refresh the file list and select it again.')
 
 
 def read_library():
@@ -867,10 +861,13 @@ class Handler(BaseHTTPRequestHandler):
                            engineer_name=self.server.remote.engineer_name()))
             elif url.path == '/api/import-local':
                 path = resolve_local(body.get('token'))
-                stat = path.stat()
-                if time.time() - stat.st_mtime < 5:
+                info = path.lstat()
+                if time.time() - info.st_mtime < 5:
                     raise ValueError('This file was just modified. Stop logging, wait a few seconds, and refresh.')
-                self.reply({'id': (attach_recording(body['attach'],path) if body.get('attach') else import_run(path))['id']})
+                version = body['token']
+                run = (attach_recording(body['attach'], path, expected_version=version) if body.get('attach')
+                       else import_run(path, expected_version=version))
+                self.reply({'id': run['id']})
             elif url.path == '/api/reanalyze':
                 self.reply(reanalyze_run(body))
             elif url.path == '/api/remove-run':

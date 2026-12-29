@@ -23,7 +23,7 @@ python -m pip install -r requirements.txt
 python tests/verify_release.py
 ```
 
-The core run checks Python, the published Indianapolis data, Spotter logic and the syntax of every browser script. Add `--endurance` for both accelerated eight-hour workloads. Add `--browser` on Windows for thirteen Edge checks. These need Microsoft Edge, Windows OCR, Playwright, cryptography and an available loopback port 8443.
+The core run checks Python, the published Indianapolis data, Spotter logic and the syntax of every browser script. Add `--endurance` for both accelerated eight-hour workloads. Add `--browser` on Windows for fourteen Edge checks. These need Microsoft Edge, Windows OCR, Playwright, cryptography and an available loopback port 8443.
 
 ```powershell
 python -m pip install playwright cryptography
@@ -153,7 +153,9 @@ The [garage sheet viewer](GUIDE.md#import-garage-sheets) imports iRacing HTML ex
 
 [Matched corner analysis and experiment export](GUIDE.md#compare-matched-corners-and-export-an-experiment) connect setup changes to segment timing, speed and pedal use on the same pairs. In two local Indy comparisons, 21 of 21 segment partitions reconciled to stored lap changes within 0.1 ms. This checks the calculation, not the accuracy of a setup prediction.
 
-Next, add recording detection, validate a Daytona segment profile, reconstruct tire condition beyond distance and test repeatability across independent sessions. Record dependencies and reserve fresh sessions before fitting any physics model. Repeat the restore check as the cohort rules evolve. These tasks leave the seven live acceptance checks above unchanged.
+[Recording detection](GUIDE.md#watch-for-new-recordings) now flags newly ready local logs while the workspace is open. The [browser check](../tests/browser_detection.py) covers a recording arriving during Live, intentional import, dismissal and narrow displays.
+
+Next, validate a Daytona segment profile, reconstruct tire condition beyond distance and test repeatability across independent sessions. Record dependencies and reserve fresh sessions before fitting any physics model. Repeat the restore check as the cohort rules evolve. These tasks leave the seven live acceptance checks above unchanged.
 
 The physics work proceeds separately, starting with one car and circuit across multiple setups. The [offline circuit reference](GUIDE.md#build-an-offline-circuit-reference) now projects native GPS samples and tests timing-line closure, grid sensitivity and signed offsets. A local Indy rehearsal recovered all 230 eligible laps and checked the 1, 2 and 5 m grids. Synthetic checks cover a circle, straight, timing-line shifts and restrictions between boundary nodes.
 

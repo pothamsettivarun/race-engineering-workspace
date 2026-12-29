@@ -11,7 +11,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 # Explicit lists keep live command scripts and private recording checks out.
 BROWSER = (
-    'smoke', 'recovery', 'recordings', 'lap_comparison', 'evidence', 'review', 'matched',
+    'smoke', 'recovery', 'recordings', 'detection', 'lap_comparison', 'evidence', 'review', 'matched',
     'response_formatting', 'live', 'fuel', 'decisions', 'remote', 'spotter',
 )
 ENDURANCE = ('live', 'remote')
