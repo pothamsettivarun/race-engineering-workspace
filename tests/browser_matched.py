@@ -168,16 +168,26 @@ def check_service(browser, url, root, baseline):
     assert not history.locator('summary').count()
     choice.select_option(index=1)
     history.locator('summary').click()
-    assert history.locator('tbody td:nth-child(2)').all_inner_texts() == [
+    assert history.locator('table').first.locator('tbody td:nth-child(2)').all_inner_texts() == [
         'Likely change', 'No reset', 'Likely change', 'No reset']
+    warm = history.locator('table').nth(1)
+    assert warm.locator('tbody td:nth-child(2)').all_inner_texts() == ['Yes', 'No', 'Yes', 'No']
+    # This lap starts 49.5 s after exit. The recording contains +60 s, the pair must not.
+    assert warm.locator('tbody tr').first.locator('td').all_inner_texts() == ['Yes', '48.5', '50.0', '—']
     with page.expect_download() as event:
         panel.locator('.export-experiment').click()
-    assert 'Stop 1 · 3.0 s · sample 132' in event.value.path().read_text(encoding='utf8')
+    html = event.value.path().read_text(encoding='utf8')
+    assert 'Stop 1 · 3.0 s · sample 132' in html
+    assert '<td>LF</td><td>Yes</td><td>48.5</td><td>50.0</td><td>—</td>' in html
     for w, h in [(1440, 900), (390, 844)]:
         page.set_viewport_size({'width': w, 'height': h})
         history.evaluate("el=>el.scrollIntoView({block:'center'})")
         assert history.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
-        page.screenshot(path=f'test-results/service-{w}.png')
+        assert history.evaluate("""el => {
+            const cells = [...el.querySelectorAll('tbody tr:first-child td:first-of-type')];
+            return cells.length === 2 && Math.abs(cells[0].offsetLeft-cells[1].offsetLeft) <= 1;
+        }""")
+        page.screenshot(path=f'test-results/exit-{w}.png')
     panel.locator('input[value=traffic]').check()
     with page.expect_download() as event:
         panel.locator('.export-experiment').click()

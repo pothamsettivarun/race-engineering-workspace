@@ -46,6 +46,45 @@ class ServiceTests(unittest.TestCase):
         a['LFodometer'][20:30] = 10
         self.assertEqual(service_stops(a, 10)[0]['wheels']['LF']['evidence'], 'Distance drop')
 
+    def test_entry_request_cannot_change_observed_evidence(self):
+        a = pit_data()
+        a['PitSvFlags'] = np.zeros(101)
+        a['PitSvFlags'][15] = 16+1+4
+        a['dpLFTireChange'] = np.zeros(101)
+        a['dpRFTireChange'] = np.full(101, np.nan)
+        wheels = service_stops(a, 10)[0]['wheels']
+        self.assertEqual(wheels['LF']['requested'], 'Conflict')
+        self.assertEqual(wheels['LF']['evidence'], 'Likely change')
+        self.assertEqual(wheels['LR']['requested'], 'Yes')
+        self.assertEqual(wheels['LR']['evidence'], 'Unknown')
+        self.assertEqual(wheels['RF']['requested'], 'No')
+        a['PitSvFlags'][15] = -1
+        wheels = service_stops(a, 10)[0]['wheels']
+        self.assertEqual(wheels['LF']['requested'], 'No')
+        self.assertEqual(wheels['RF']['requested'], 'Unknown')
+        self.assertEqual(channels({'PitSvFlags': dict(unit='', count=1),
+                                   'dpLFTireChange': dict(unit='', count=1)}), ['dpLFTireChange'])
+
+    def test_exit_clock_and_wheel_continuity(self):
+        a = pit_data()
+        a['SessionTime'] = np.arange(101, dtype=float)
+        for side in 'LMR':
+            a['RFtemp'+side] = a['LFtemp'+side].copy()
+        a['RFodometer'][63] = 0
+        points = service_stops(a, 1)[0]['after_exit']
+        self.assertEqual([p['sample'] for p in points], [40, 70, 100])
+        self.assertEqual([p['surface_c']['LF'] for p in points], [50., 65., 80.])
+        self.assertIn('RF', points[0]['surface_c'])
+        self.assertNotIn('RF', points[1]['surface_c'])
+        self.assertNotIn('RF', points[2]['surface_c'])
+        for key, value in [('SessionTime', np.nan), ('SessionTime', 63), ('SessionNum', 2),
+                           ('PlayerCarInPitStall', 1), ('OnPitRoad', 1)]:
+            b = {k: v.copy() for k, v in a.items()}
+            b[key][60] = value
+            self.assertEqual(service_stops(b, 1)[0]['after_exit'], points[:1], key)
+        a['PlayerCarInPitStall'][33:36] = 1
+        self.assertEqual(service_stops(a, 1)[0]['after_exit'], [])
+
     def test_partial_or_interrupted_stalls(self):
         for key, index, value in [('PlayerCarInPitStall', slice(0, 15), 1),
                                   ('PlayerCarInPitStall', slice(30, None), 1),

@@ -26,14 +26,15 @@ def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4
              ('TrackTemp', 4), ('AirTemp', 4), ('WindVel', 4), ('TrackWetness', 2)]
     units = {}
     if pit and tire_offset is not None:
-        names.append(('PlayerCarInPitStall', 1))
+        names.extend([('PlayerCarInPitStall', 1), ('PitSvFlags', 3)])
+        units['PitSvFlags'] = b'irsdk_PitSvFlags'
     if tire_offset is not None:
         names.append(('SessionNum', 2))
         for w in ('LF', 'RF', 'LR', 'RR'):
             for k, unit in [('pressure','kPa'),('tempL','C'),('tempM','C'),('tempR','C'),('odometer','m')]:
                 names.append((w+k, 4))
                 units[w+k] = unit.encode()
-    fmt = {1: '?', 2: 'i', 4: 'f', 5: 'd'}
+    fmt = {1: '?', 2: 'i', 3: 'I', 4: 'f', 5: 'd'}
     offsets, row_size = {}, 0
     for name, kind in names:
         offsets[name] = row_size
@@ -87,6 +88,7 @@ def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4
                         values[w+'temp'+zone] = 70+2*j+side*4+i/40+tire_offset
                 if pit:
                     values['PlayerCarInPitStall'] = 132 <= i < 138
+                    values['PitSvFlags'] = 21 if i < 134 else 0
                     if i >= 135:
                         for w in ('LF', 'LR'):
                             values[w+'odometer'] = max(i-138, 0)*25

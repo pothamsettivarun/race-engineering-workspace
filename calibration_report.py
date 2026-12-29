@@ -78,7 +78,12 @@ def markdown(report):
             for wheel, row in stop['wheels'].items():
                 values = [f"{row[k][0]:.1f} → {row[k][1]:.1f} {unit}"
                           for k, unit in [('pressure_kpa', 'kPa'), ('surface_c', '°C')] if k in row]
-                lines.append(f"  - {wheel} · " + ' · '.join([safe(row['evidence']), *values]))
+                requested = safe(row.get('requested', 'Unknown'))
+                lines.append(f"  - {wheel} · requested {requested} · " + ' · '.join([safe(row['evidence']), *values]))
+            for point in stop.get('after_exit', []):
+                temps = [f"{w} {v:.1f}" for w, v in point['surface_c'].items()]
+                lines.append(f"  - Pit exit +{point['elapsed_s']:.2f} s · sample {point['sample']} · "
+                             + (', '.join(temps)+' °C' if temps else 'Tread readings unavailable'))
         for reset in context['resets']:
             location = {True: 'in stall', False: 'outside stall', None: 'stall unknown'}[reset['in_stall']]
             lines.append(f"- {reset['wheel']} odometer · {reset['before_m']:g} → {reset['after_m']:g} m "

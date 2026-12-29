@@ -340,12 +340,18 @@ const Review=(()=>{
     return [b,a,b==null||a==null?null:a-b];
   }
   const serviceNote='Likely change requires a distance reset to zero with a pressure drop of at least 5 kPa and a surface drop of at least 5 °C. Heat cycles remain unknown.';
+  const exitHeaders=['Wheel','Requested','Exit','+30 s','+60 s'];
+  const exitNote='Requested shows the tire selection at stall entry. Tread readings stop at lap start. A dash means the reading is unavailable.';
   const serviceHeaders=['Wheel','Evidence','kPa in → out','°C in → out'];
   function earlierStops(context,pairs){
     return ['baseline','current'].flatMap(side=>{
       const run=context[side];
-      const ids=new Set(pairs.flatMap(p=>run.laps[p[side]].stop_indices||[]));
-      return [...ids].sort((a,b)=>a-b).map(id=>{
+      const cutoffs=new Map();
+      for(const p of pairs){
+        const lap=run.laps[p[side]];
+        for(const id of lap.stop_indices||[])cutoffs.set(id,Math.max(cutoffs.get(id)??0,lap.sample_start));
+      }
+      return [...cutoffs.keys()].sort((a,b)=>a-b).map(id=>{
         const stop=run.service_stops[id];
         const label=(side==='baseline'?'Baseline':'Current')+' · Stop '+(id+1)+' · '+number(stop.duration_s)+' s';
         const span=v=>v?v.map(n=>number(n)).join(' → '):'—';
@@ -353,16 +359,22 @@ const Review=(()=>{
           const r=stop.wheels[w];
           return [w,r.evidence,span(r.pressure_kpa),span(r.surface_c)];
         });
-        return {label,rows,sample:stop.sample_start};
+        const observed=(stop.after_exit||[]).filter(pt=>pt.sample<=cutoffs.get(id));
+        const exitRows=wheels.map(w=>[w,stop.wheels[w].requested??'Unknown',
+          ...[0,30,60].map(offset=>number(observed.find(pt=>pt.offset_s===offset)?.surface_c[w]??null))]);
+        return {label,rows,exitRows,sample:stop.sample_start};
       });
     });
   }
   function serviceHistory(host,stops){
     const open=host.querySelector('details')?.open;
+    const table=(caption,headers,rows)=>`<table><caption>${esc(caption)}</caption>
+      <thead><tr>${headers.map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
+      <tbody>${rows.map(([w,...values])=>`<tr><th scope="row">${w}</th>${values.map(v=>'<td>'+esc(v)+'</td>').join('')}</tr>`).join('')}</tbody></table>`;
     host.innerHTML=stops.length?`<details ${open?'open':''}><summary>Earlier pit stops (${stops.length})</summary>
-      ${stops.map(s=>`<table><caption>${esc(s.label)}</caption><thead><tr>${serviceHeaders.map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
-      <tbody>${s.rows.map(([w,e,p,t])=>`<tr><th scope="row">${w}</th><td>${esc(e)}</td><td>${p}</td><td>${t}</td></tr>`).join('')}</tbody></table>`).join('')}
-      <p class="quiet">${serviceNote}</p></details>`:'';
+      ${stops.map(s=>table(s.label,serviceHeaders,s.rows)+
+        table('Tread after pit exit · °C',exitHeaders,s.exitRows)).join('')}
+      <p class="quiet">${exitNote}</p><p class="quiet">${serviceNote}</p></details>`:'';
   }
   function tireInspector(host,pairs,context){
     host.innerHTML=`<div class="tire-heading"><h4>Tire condition</h4>
@@ -436,7 +448,9 @@ const Review=(()=>{
       })]))}
       ${earlierStops(context,indices.map(i=>pairs[i])).map((s,i)=>`
         ${i===0?'<h2>Earlier pit stops</h2><p>Complete stops before retained laps. '+serviceNote+'</p>':''}
-        <h3>${esc(s.label)} · sample ${s.sample}</h3>${table(serviceHeaders,s.rows)}`).join('')}
+        <h3>${esc(s.label)} · sample ${s.sample}</h3>${table(serviceHeaders,s.rows)}
+        <h4>Tread after pit exit · °C</h4>${table(exitHeaders,s.exitRows)}
+        <p>Requests at stall entry. Readings through the last retained lap start for this stop.</p>`).join('')}
       <h2>Matched laps</h2><p>Sample stops are exclusive. All check findings are listed, even for inactive checks.</p>
       ${table(['Base → current','Used','Δ time','Fuel · L','Track · °C','Wetness','Samples','Findings'],pairs.map(summarizePair))}
       <h2>Other laps</h2>${table(['Run','Lap','Reason'],[...report.unmatched.map(x=>[x.side,label(lap(report[x.side],x.id)),x.reason]),

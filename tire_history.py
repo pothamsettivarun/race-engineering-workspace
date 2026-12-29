@@ -7,8 +7,11 @@ HISTORY_S = 30.
 
 
 def channels(headers):
-    return [w+k for w in WHEELS for k, unit in UNITS.items()
-            if headers.get(w+k, {}).get('unit') == unit and headers[w+k]['count'] == 1]
+    wanted = {w+k: unit for w in WHEELS for k, unit in UNITS.items()}
+    wanted['PitSvFlags'] = 'irsdk_PitSvFlags'
+    wanted.update({'dp'+w+'TireChange': '' for w in WHEELS})
+    return [k for k, unit in wanted.items()
+            if headers.get(k, {}).get('unit') == unit and headers[k]['count'] == 1]
 
 
 def _surface(data, wheel, span):
@@ -21,6 +24,61 @@ def _surface(data, wheel, span):
     return tread.mean(axis=0)
 
 
+def _selection(data, wheel, start):
+    # The change requests can clear before the wheel odometers reset.
+    sources = []
+    if 'PitSvFlags' in data:
+        flags = data['PitSvFlags'][start]
+        if np.isfinite(flags) and 0 <= flags <= 0xffffffff and int(flags) == flags:
+            sources.append(bool(int(flags) & (1 << WHEELS.index(wheel))))
+    key = 'dp'+wheel+'TireChange'
+    if key in data and data[key][start] in (0, 1):
+        sources.append(bool(data[key][start]))
+    if not sources:
+        return 'Unknown'
+    if len(set(sources)) > 1:
+        return 'Conflict'
+    return 'Yes' if sources[0] else 'No'
+
+
+def _post_stop(data, end, rate):
+    """Trace from stall departure to pit road exit and the next minute of running."""
+    t = data['SessionTime']
+    pit = data['OnPitRoad']
+    session = data['SessionNum']
+    stall = data['PlayerCarInPitStall']
+    points = []
+    exit_time = None
+    for i in range(end, len(t)):
+        if (not 0 <= t[i]-t[i-1] <= 2.5/rate or session[i] != session[end]
+                or stall[i] != 0 or pit[i] not in (0, 1)):
+            break
+        if pit[i] == 1:
+            if exit_time is not None:
+                break
+            continue
+        if exit_time is None:
+            exit_time = t[i]
+        offset = 30*len(points)
+        if t[i]-exit_time < offset-1e-7:
+            continue
+        surface = {}
+        span = slice(end-1, i+1)
+        for w in WHEELS:
+            if w+'odometer' not in data:
+                continue
+            odo = data[w+'odometer'][span]
+            if not np.isfinite(odo).all() or (odo < 0).any() or (odo[1:] < odo[:-1]).any():
+                continue
+            values = _surface(data, w, span)
+            if values is not None:
+                surface[w] = float(values[-1])
+        points.append(dict(sample=i, offset_s=offset, elapsed_s=float(t[i]-exit_time), surface_c=surface))
+        if len(points) == 3:
+            break
+    return points
+
+
 def _service_wheel(data, wheel, start, end, rate):
     # Include the last approach sample so a reset on stall entry is observable.
     span = slice(start-1, end)
@@ -30,7 +88,7 @@ def _service_wheel(data, wheel, start, end, rate):
         pressure = pressure[span]
         if not np.isfinite(pressure).all() or (pressure <= 0).any() or np.ptp(pressure) == 0:
             pressure = None
-    row = {'evidence': 'Unknown'}
+    row = {'evidence': 'Unknown', 'requested': _selection(data, wheel, start)}
     for key, signal in [('surface_c', surface), ('pressure_kpa', pressure)]:
         if signal is not None:
             row[key] = [float(signal[0]), float(signal[-1])]
@@ -76,6 +134,7 @@ def service_stops(data, rate):
                 or not np.all((dt >= 0) & (dt <= 2.5/rate))):
             continue
         stops.append(dict(sample_start=start, sample_stop=end, duration_s=duration,
+                          after_exit=_post_stop(data, end, rate),
                           wheels={w: _service_wheel(data, w, start, end, rate) for w in WHEELS}))
     return stops
 

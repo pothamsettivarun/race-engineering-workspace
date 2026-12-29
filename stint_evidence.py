@@ -90,6 +90,7 @@ def summarize(data, laps, rate):
         index = breaks.searchsorted(lo, side='right')
         since = breaks[index-1] if index else 0
         rows[str(lap['id'])] = {
+            'sample_start': lo,
             'stop_indices': [i for i, s in enumerate(stops) if since <= s['sample_start']
                              and s['sample_stop'] <= lo],
             'stint': stint, 'samples': hi-lo, 'continuous': bool(continuous),

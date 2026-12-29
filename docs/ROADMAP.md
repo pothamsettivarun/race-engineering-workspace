@@ -163,7 +163,9 @@ The [garage sheet viewer](GUIDE.md#import-garage-sheets) imports iRacing HTML ex
 
 - [x] Show completed stall visits before each pair, wheel-specific distance resets and corroborating pressure and tread changes in the app and reports.
 
-Next, check likely changes against recorded service instructions and known tire sets, establish which heat cycles can be observed and collect controlled repeats across distinct sessions. Record dependencies and reserve fresh sessions before fitting any physics model. These tasks leave the seven live acceptance checks above unchanged.
+[Tire requests and pit exit temperatures](GUIDE.md#compare-tire-condition) now accompany earlier stops. All 16 wheel selections across four complete Indy stops agreed with the observed change or no-reset evidence. Each wheel had valid exit, 30-second and 60-second temperatures. All 28 setup comparisons were unchanged. Agreement with a request does not prove a replacement.
+
+Next, check tire identity against known sets, establish which heat cycles can be observed and collect controlled repeats across distinct sessions. Record dependencies and reserve fresh sessions before fitting any physics model. These tasks leave the seven live acceptance checks above unchanged.
 
 The physics work proceeds separately, starting with one car and circuit across multiple setups. The [offline circuit reference](GUIDE.md#build-an-offline-circuit-reference) now projects native GPS samples and tests timing-line closure, grid sensitivity and signed offsets. A local Indy rehearsal recovered all 230 eligible laps and checked the 1, 2 and 5 m grids. Synthetic checks cover a circle, straight, timing-line shifts and restrictions between boundary nodes.
 

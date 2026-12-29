@@ -366,7 +366,9 @@ Surface temperature averages three points across the tread. The prior reading ne
 
 Open **Earlier pit stops** below the wheel readings when Stint finds a complete stall visit before either lap. Each table shows pressure and mean tread temperature just before stall entry and at the last sample in the stall. Compare left and right to spot partial service. **Likely change** requires a reset to zero with a sharp drop in both readings. **Reset only** lacks that corroboration. **Distance drop** ends above zero. **No reset** describes the odometer alone. **Unknown** means the evidence is missing or ambiguous.
 
-The printed experiment lists each earlier stop once per recording side across retained pairs. A missing stop section can mean the log started too late. No result proves which tires were fitted.
+**Tread after pit exit** shows whether a tire was requested at stall entry, then its mean surface temperature at pit road exit and 30 and 60 seconds later. **Conflict** means the two available request signals disagreed. **Unknown** means neither supplied a usable selection. Compare these requests with the evidence above. A checked box alone cannot establish service.
+
+Readings stop at the selected lap start. A dash can indicate that the checkpoint hasn't happened yet, the recording was interrupted, another stop began or a wheel reading was unreliable. The printed experiment lists each earlier stop once per recording side across retained pairs, through the latest relevant lap start. A missing stop section can mean the log started too late. No result proves which tires were fitted.
 
 ### Compare matched corners and export an experiment
 
