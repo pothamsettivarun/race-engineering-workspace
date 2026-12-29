@@ -347,7 +347,15 @@ Stint stores private originals in `data/garage-sheets`, deduplicates by checksum
 
 In **Setup → Show setup history**, expand the candidate changes since the previous recording. Use **Use as baseline** to compare that recording against the current run. The list groups dated originals by car, layout and simulator build. A shared name can hide different values. A saved snapshot may reflect the end of logging.
 
-In **Compare Stints → Check tire history and traffic**, turn the checks on individually or together. **Inspect pair** includes the excluded pairs so you can investigate each reason. When a condition is unknown, a selected check removes the pair. Turning checks off restores the original comparison. These temporary filters do not edit laps or your saved verdict.
+In **Compare Stints → Check corners, tire history and traffic**, turn the checks on individually or together. **Inspect pair** includes the excluded pairs so you can investigate each reason. When a condition is unknown, a selected check removes the pair. Turning checks off restores the original comparison. These temporary filters do not edit laps or your saved verdict.
+
+### Compare matched corners and export an experiment
+
+Under **Where did the time change?**, pick a segment or open **All segments in lap order**. Stint uses your saved Lap Comparison segments first, then a common confirmed profile. For an unmapped circuit, save boundaries in Lap Comparison and reopen Compare Stints.
+
+**Base** and **Current** are the selected pair. **Median Δ** compares the same segment across pairs passing the active checks. A negative time means the current run was quicker. An excluded pair stays available for inspection. Where a channel is missing, the smaller count appears in parentheses. Brake time uses more than 5% pedal, full gas more than 95% throttle and coast less than 2% on both pedals. Inspect entries, minimum speeds and exits before attributing a change to a setting.
+
+Choose **Export experiment report** to save a standalone, printable HTML file. It includes the active filters, paired and omitted laps, setup changes, segment medians, map revision and recording checksums. The file contains setup information. Review it before sharing. Notes and saved decisions stay in the workspace.
 
 ### Reproduce comparisons from original recordings
 

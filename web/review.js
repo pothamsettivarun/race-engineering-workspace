@@ -309,13 +309,136 @@ const Review=(()=>{
     }).join('')}</tbody></table></div>
       <p class="quiet">¹ Medians across eligible laps with a recorded value.</p>${selectionTable(ctx,'Inspect included laps')}`;
   }
+  function pairedMedian(xs){
+    const sorted=xs.filter(x=>x!=null).sort((a,b)=>a-b),n=sorted.length;
+    return n?(sorted[(n-1)>>1]+sorted[n>>1])/2:null;
+  }
+  const sectorMetrics=[['elapsed_s','Time · s',3],['entry_speed_kph','Entry · km/h',1],
+    ['min_speed_kph','Min · km/h',1],['exit_speed_kph','Exit · km/h',1],
+    ['braking_s','Brake · s',3],['full_throttle_s','Full gas · s',3],['coasting_s','Coast · s',3]];
+  function sectorDiffs(included,k,key){
+    return included.flatMap(p=>{
+      const a=p.current[k][key],b=p.baseline[k][key];
+      return a==null||b==null?[]:[a-b];
+    });
+  }
+  const signed=(v,d)=>v==null?'—':(Number(number(v,d))>0?'+':'')+number(v,d);
+
+  function exportExperiment(report,context,indices,filters){
+    const {baseline:b,current:a,pairs,changes,rules}=report,map=context.corners;
+    const table=(headers,rows)=>`<div class="sheet"><table><thead><tr>${headers.map(h=>'<th>'+esc(h)+'</th>').join('')}</tr></thead>
+      <tbody>${rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v??'—')+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`;
+    const fields=values=>values.length?table(['Group','Field','Baseline','Current'],values.map(c=>[c.group,c.setting,c.baseline,c.current])):'No recorded differences.';
+    const deltas=indices.map(i=>pairs[i].delta_s),med=pairedMedian(deltas);
+    const segmentRows=indices.map(i=>map.pairs?.[i]).filter(p=>p&&!p.error);
+    const lap=(run,id)=>run.laps.find(l=>l.id===id);
+    const label=l=>'S'+l.session+' L'+l.number;
+    const summarizePair=(p,i)=>{
+      const x=lap(b,p.baseline),y=lap(a,p.current);
+      const span=l=>l.sample_start+'–'+l.sample_stop;
+      return [label(x)+' → '+label(y),indices.includes(i)?'In':'Out',delta(p.delta_s),
+        [x,y].map(l=>number(l.fuel_start_l,2)).join(' → '),[x,y].map(l=>number(l.TrackTemp,1)).join(' → '),
+        x.TrackWetness,span(x)+' → '+span(y),
+        [...Object.values(context.checks[i]),map.pairs?.[i]?.error].filter(Boolean).join(' · ')||'Clear'];
+    };
+    const body=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+      <title>Stint · Setup experiment</title><style>
+      body{max-width:1100px;margin:4% auto;padding:0 3%;font:15px/1.45 system-ui;color:#142639;overflow-wrap:anywhere}
+      h1,h2{line-height:1.2}h2{margin-top:1.6em}strong{color:#006067}table{font-size:13px;width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+      th,td{padding:6px;text-align:left;border-bottom:1px solid #bbc8ce}th{background:#edf4f5}
+      .scroll-tip{display:none}@media screen and (max-width:760px){.scroll-tip{display:block;margin-bottom:6px}.sheet{overflow:auto}.sheet:first-of-type table{width:100%;font-size:12px}.sheet:first-of-type td{padding:3px}table{font-size:13px;width:max-content;min-width:100%}td,th{padding:6px;max-width:180px}td:first-child,th:first-child{position:sticky;left:0;background:#edf4f5}}
+      @media print{body{font-size:10pt}table{font-size:8pt}tr{break-inside:avoid}h2{break-after:avoid}}
+      </style><body><small>STINT / SETUP EXPERIMENT · ${new Date().toISOString()}</small>
+      <h1>${esc(b.setup_label)} → ${esc(a.setup_label)}</h1>
+      <p><strong>${med==null?'Inconclusive':delta(med)+' median change'}</strong> · ${indices.length} of ${pairs.length} pairs retained · ${deltas.filter(v=>v<0).length} quicker</p>
+      <p>Current minus baseline. Negative time is quicker. Each lap pairs once within ${rules.fuel_l} L and ${rules.track_c} °C at the same known wetness. Active checks · ${esc(filters.join(' / ')||'none')}.</p>
+      <p>Observed comparison only. Driver inputs, tire state, traffic and conditions can affect the result. Temporary filters are included. Saved verdicts and private notes are omitted.</p>
+      <h2>Candidate settings and fuel</h2>${fields(changes.filter(c=>c.group!=='readouts'))}
+      <h2>Segment changes</h2>${map.error?esc(map.error):`
+      <p>${esc(map.source)} · ${esc(map.revision)} · ${segmentRows.length} usable pairs. Medians use available paired readings. Counts in parentheses indicate partial coverage. Segment medians need not sum to the lap median.</p><small class="scroll-tip">Swipe across the table for speed and pedal changes.</small>
+      ${table(['Segment','Lap %','Quicker',...sectorMetrics.map(m=>m[1])],map.segments.map((s,i)=>{
+        const t=sectorDiffs(segmentRows,i,'elapsed_s');
+        return [s.label,s.ranges.map(r=>r.map(v=>number(v,3)).join('–')).join(' + '),t.filter(v=>v<0).length+'/'+t.length,...sectorMetrics.map(([key,,d])=>{
+          const ds=sectorDiffs(segmentRows,i,key);
+          return signed(pairedMedian(ds),d)+(ds.length!==segmentRows.length?' ('+ds.length+')':'');
+        })];
+      }))}`}
+      <h2>Matched laps</h2><p>Sample stops are exclusive. All check findings are listed, even for inactive checks.</p>
+      ${table(['Base → current','Used','Δ time','Fuel · L','Track · °C','Wetness','Samples','Findings'],pairs.map(summarizePair))}
+      <h2>Other laps</h2>${table(['Run','Lap','Reason'],[...report.unmatched.map(x=>[x.side,label(lap(report[x.side],x.id)),x.reason]),
+        ...['baseline','current'].flatMap(side=>report[side].omitted.map(l=>[side,label(l),[l.manual?'Manual exclusion':'',...l.reasons].filter(Boolean).join(' · ')||'Ineligible']))])}
+      <h2>Garage readout changes</h2>${fields(changes.filter(c=>c.group==='readouts'))}
+      <h2>Original recordings</h2>${[b,a].map(r=>`<p>${esc(r.setup_label)} · Car ${esc(r.car_id)} · Track ${esc(r.track_id)} ${esc(r.configuration)} · Build ${esc(r.build)} · Analysis ${esc(r.analysis.version)}<br>SHA-256 ${esc(r.recording_sha256)}</p>`).join('')}
+      </body></html>`;
+    const link=document.createElement('a');
+    link.download='Stint-experiment-'+b.recording_sha256.slice(0,8)+'-'+a.recording_sha256.slice(0,8)+'.html';
+    link.href=URL.createObjectURL(new Blob([body],{type:'text/html;charset=utf-8'}));
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  }
+
+  function cornerEvidence(host,report,context,labels){
+    const map=context.corners,median=pairedMedian;
+    if(map.error){
+      host.textContent=map.error;
+      return ()=>{};
+    }
+    const changes=report.changes.filter(c=>c.group==='candidates');
+    host.innerHTML=`<h4>Where did the time change?</h4>
+      <p>${esc(report.baseline.setup_label)} → ${esc(report.current.setup_label)} · ${changes.length===1?
+        esc(changes[0].setting)+' '+esc(changes[0].baseline??'—')+' → '+esc(changes[0].current??'—'):
+        changes.length+' candidate changes'}</p>
+      <p class="quiet">${esc(map.source)} · ${esc(map.revision)} · Current minus baseline. Negative time is quicker.</p>
+      <label>Inspect segment <select class="sector-choice">${map.segments.map(s=>`<option>${esc(s.label)}</option>`).join('')}</select></label>
+      <div class="sector-detail"></div>
+      <details><summary>All segments in lap order</summary><div class="sector-overview"></div></details>
+      <p class="quiet">Medians use paired differences. They need not add up to the lap median. Driver inputs and conditions can also explain a change.</p>`;
+    const select=host.querySelector('select');
+    select.selectedIndex=map.segments.findIndex(s=>s.kind==='corner');
+    function render(index,indices){
+      const included=indices.map(i=>map.pairs[i]).filter(p=>!p.error);
+      const pair=map.pairs[index],j=select.selectedIndex,segment=map.segments[j];
+      const diffs=(k,key)=>sectorDiffs(included,k,key);
+      const rows=sectorMetrics.map(([key,label,digits])=>{
+        const ds=diffs(j,key);
+        const cell=side=>pair.error?'—':number(pair[side][j][key],digits);
+        return `<span>${label}</span><span>${cell('baseline')}</span><span>${cell('current')}</span>
+          <b>${signed(median(ds),digits)}${ds.length!==included.length?' ('+ds.length+')':''}</b>`;
+      }).join('');
+      const bounds=segment.ranges.map(r=>r.map(v=>number(v,2)).join('–')+'%').join(' + ');
+      const times=diffs(j,'elapsed_s');
+      host.querySelector('.sector-detail').innerHTML=`<p>${bounds} · ${times.length?
+        `<strong>${signed(median(times),3)} s</strong> · ${times.filter(t=>t<0).length} of ${times.length} quicker`:'No usable pairs'}
+        ${included.length<indices.length?' · '+(indices.length-included.length)+' unavailable':''}</p>
+        <p class="quiet">${labels[index]}${indices.includes(index)?'':' · filtered out'}${pair.error?' · '+esc(pair.error):''}</p>
+        <div class="sector-grid"><b>Selected pair</b><b>Base</b><b>Current</b><b>Median Δ</b>${rows}</div>
+        <p class="quiet">Base and current show this pair. Median Δ uses all passing pairs with data for that row.</p>`;
+      host.querySelector('.sector-overview').innerHTML=`<div class="sector-grid"><b>Segment</b><b>Quicker</b><b>Δ s</b><b>Δ exit km/h</b>${
+        map.segments.map((s,i)=>{
+          const ds=diffs(i,'elapsed_s');
+          return `<button type="button" class="text-button" data-segment="${i}">${esc(s.label)}</button>
+            <span>${ds.filter(x=>x<0).length}/${ds.length}</span><span>${signed(median(ds),3)}</span>
+            <span>${signed(median(diffs(i,'exit_speed_kph')),1)}</span>`;
+        }).join('')}</div>`;
+      select.onchange=()=>render(index,indices);
+      host.querySelectorAll('[data-segment]').forEach(button=>button.onclick=()=>{
+        select.selectedIndex=Number(button.dataset.segment);
+        render(index,indices);
+        select.focus();
+        select.scrollIntoView({block:'center'});
+      });
+    }
+    return render;
+  }
+
   function contextInspector(host, report, context){
     const {pairs}=report, limits=context.limits;
     const laps=side=>new Map(report[side].laps.map(l=>[l.id,l]));
     const baseline=laps('baseline'),current=laps('current');
     const name=lap=>`S${esc(lap.session)} L${esc(lap.number)}`;
     const labels=pairs.map(p=>`${name(baseline.get(p.baseline))} → ${name(current.get(p.current))}`);
-    host.innerHTML=`<h4>Tire history and traffic</h4>
+    host.innerHTML=`<h4>Matched pair checks</h4>
       <p>Check the same pairs without changing the original match or saved decision.</p>
       <div class="pair-filters">
         <label><input type="checkbox" value="tires"> Same compound · each wheel within ${limits.odometer_m/1000} km</label>
@@ -323,12 +446,16 @@ const Review=(()=>{
         <label><input type="checkbox" value="traffic"> Traffic ≥ ${limits.traffic_m} m throughout</label>
       </div>
       <p class="pair-result" role="status"></p>
+      <button type="button" class="export-experiment">Export experiment report</button>
       <label>Inspect pair <select class="pair-choice"></select></label>
+      <div class="sector-panel"></div>
       <div class="pair-readings"></div>
       <p class="quiet">Wheel odometers at lap start in LF / RF / LR / RR order. A running period starts on track or after a pit exit.
       A reset alone cannot confirm a tire change. Controls require stable ABS and TC settings and brake bias within ${limits.bias_points} percentage point.
       Traffic requires complete readings ahead and behind. Missing evidence fails the selected check.</p>`;
     const choice=host.querySelector('select'),checks=host.querySelectorAll('input');
+    const renderCorners=cornerEvidence(host.querySelector('.sector-panel'),report,context,labels);
+    let indices=[];
     const wheel=(r,side)=>side.map(w=>number(r.odometer_m[w]==null?null:r.odometer_m[w]/1000)).join(' / ');
     const setting=(r,key,digits=0)=>{
       const s=r.settings[key];
@@ -344,6 +471,7 @@ const Review=(()=>{
       const i=choice.selectedIndex,p=pairs[i];
       const b=context.baseline.laps[p.baseline],a=context.current.laps[p.current];
       const row=(title,value)=>`<span>${title}</span><span>${value(b)}</span><span>${value(a)}</span>`;
+      renderCorners(i,indices);
       const issues=Object.values(context.checks[i]);
       host.querySelector('.pair-readings').innerHTML=`<p>${delta(p.delta_s)} · ${issues.length?issues.map(esc).join(' · '):'All three checks passed'}</p>
         <div class="pair-grid"><b>Recorded</b><b>Baseline</b><b>Current</b>
@@ -357,9 +485,10 @@ const Review=(()=>{
     function refresh(){
       const index=Math.max(0,choice.selectedIndex), active=[...checks].filter(c=>c.checked).map(c=>c.value);
       const kept=[];
+      indices=[];
       choice.innerHTML=labels.map((label,i)=>{
         const keep=active.every(k=>!context.checks[i][k]);
-        if(keep)kept.push(pairs[i].delta_s);
+        if(keep){kept.push(pairs[i].delta_s);indices.push(i);}
         return `<option>${label}${keep?'':' · excluded'}</option>`;
       }).join('');
       choice.selectedIndex=index;
@@ -368,6 +497,8 @@ const Review=(()=>{
       host.querySelector('.pair-result').textContent=`${n} of ${pairs.length} pairs · ${n?delta(mid)+' median change':'Inconclusive. No pairs pass.'}`;
       inspect();
     }
+    host.querySelector('.export-experiment').onclick=()=>exportExperiment(report,context,indices,
+      [...checks].filter(c=>c.checked).map(c=>c.parentElement.textContent.trim()));
     checks.forEach(c=>c.onchange=refresh);
     choice.onchange=inspect;
     refresh();
@@ -419,7 +550,7 @@ const Review=(()=>{
       ${flip?'<b> · The advantage can change sides.</b>':''}</p>`:''}`:`<p>Inconclusive. ${esc(report.reason)}</p>`}
       <p class="quiet">Each lap pairs once. Start fuel within ${rules.fuel_l} L, median track temperature within ${rules.track_c} °C and the same known median wetness.
       Tire age, traffic and driver inputs can still explain time differences.</p>
-      ${pairs.length?'<button type="button" class="inspect-context">Check tire history and traffic</button><div class="pair-context"></div>':''}
+      ${pairs.length?'<button type="button" class="inspect-context">Check corners, tire history and traffic</button><div class="pair-context"></div>':''}
       ${pairs.length||unmatched.length?`<details><summary>Inspect ${pairs.length} matched ${pairs.length===1?'pair':'pairs'} · ${unmatched.length} unmatched ${unmatched.length===1?'lap':'laps'}</summary>
         <p>Baseline → current · ${esc(baseline.setup_label)} → ${esc(current.setup_label)}</p>
         ${pairs.length?`<div class="table-wrap"><table><thead><tr><th>Session / lap</th><th>Change</th>

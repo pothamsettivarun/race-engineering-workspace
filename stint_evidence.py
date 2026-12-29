@@ -1,8 +1,13 @@
 """Native sample context for paired laps. Stints and odometer resets are distinct events."""
 from __future__ import annotations
 
+import json
+import math
+
 import numpy as np
 
+from corner_map import key_for, map_for
+from lap_comparison import confirmed_corners, measurement, partition, read_lap, segment_path
 from recordings import open_recording
 
 WHEELS = ('LF', 'RF', 'LR', 'RR')
@@ -118,6 +123,50 @@ def screened_pairs(pairs, current, baseline):
             for p in pairs]
 
 
+def matched_segments(data, current, baseline, pairs):
+    """One fixed map for all pairs. Never mix automatic zones from different laps."""
+    if key_for(current) != key_for(baseline):
+        raise ValueError('Exact track configurations differ.')
+    path = segment_path(data, current)
+    if path.exists():
+        saved = json.loads(path.read_text(encoding='utf8'))
+        if (str(saved.get('track_id')), saved.get('configuration')) != key_for(current):
+            raise ValueError('Saved comparison map belongs to a different configuration.')
+        zones, revision, source = saved['corners'], saved['revision'], 'Saved comparison map'
+    else:
+        a, b = (map_for(data, run) for run in (current, baseline))
+        if a['status'] != 'validated' or b['status'] != 'validated':
+            raise ValueError('No common confirmed map. Save segments in Lap Comparison to compare corners.')
+        if a['profile'] != b['profile']:
+            raise ValueError('Corner profile changed. Reopen the comparison.')
+        zones = confirmed_corners(a['profile'])
+        revision, source = a['profile']['revision'], 'Confirmed profile'
+    if not zones:
+        raise ValueError('Save at least one corner in Lap Comparison.')
+    segments = partition(zones)
+
+    def measure_run(run, lap_id):
+        lap = read_lap(data, run, lap_id)
+        if not math.isclose(lap['duration'], lap['lap']['duration'], abs_tol=.000051):
+            raise ValueError('Lap duration changed. Reanalyze the recording.')
+        if not np.isfinite(lap['samples']['Speed']).all():
+            raise ValueError('Missing speed samples.')
+        return [measurement(lap, s['ranges']) for s in segments]
+
+    results = []
+    for pair in pairs:
+        try:
+            values = {'baseline': measure_run(baseline, pair['baseline']),
+                      'current': measure_run(current, pair['current'])}
+            delta = sum(x['elapsed_s'] - y['elapsed_s'] for x, y in zip(values['current'], values['baseline']))
+            if not math.isclose(delta, pair['delta_s'], abs_tol=.000101):
+                raise ValueError('Segment times do not reconcile with the matched lap times.')
+            results.append(values)
+        except ValueError as exc:
+            results.append({'error': str(exc)})
+    return {'source': source, 'revision': revision, 'segments': segments, 'pairs': results}
+
+
 def inspect_pairs(data, current, baseline, report):
     if not report['pairs']:
         raise ValueError('No matched laps to inspect.')
@@ -127,4 +176,8 @@ def inspect_pairs(data, current, baseline, report):
         ids = {p[side] for p in report['pairs']}
         result[side] = native_context(log, [l for l in report[side]['laps'] if l['id'] in ids])
     result['checks'] = screened_pairs(report['pairs'], result['current'], result['baseline'])
+    try:
+        result['corners'] = matched_segments(data, current, baseline, report['pairs'])
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        result['corners'] = {'error': str(exc)}
     return result

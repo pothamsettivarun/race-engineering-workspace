@@ -11,6 +11,7 @@ import server
 from test_lap_comparison import recording
 from test_workspace import make_log
 from test_garage import export
+from lap_comparison import save_segments
 
 
 def check(browser, url, baseline, current, hot):
@@ -59,14 +60,48 @@ def check(browser, url, baseline, current, hot):
     panel.locator('.inspect-context').click()
     panel.locator('.pair-choice').wait_for()
     assert '2 of 2 pairs' in panel.inner_text()
+    sector = panel.locator('.sector-panel')
+    assert '-4.000 s' in sector.inner_text() and '2 of 2 quicker' in sector.inner_text()
+    assert 'ArbSetting' in sector.inner_text()
+    sector.locator('summary').click()
+    assert sector.locator('img').count() == 0
+    sector.locator('[data-segment="1"]').click()
+    assert '+2.000 s' in sector.inner_text()
+    sector.locator('summary').click()
+    def report():
+        with page.expect_download() as event:
+            panel.locator('.export-experiment').click()
+        preview = browser.new_page()
+        with tempfile.TemporaryDirectory() as dest:
+            path = Path(dest) / event.value.suggested_filename
+            assert path.suffix == '.html'
+            event.value.save_as(path)
+            preview.goto(path.as_uri())
+            assert preview.title() == 'Stint · Setup experiment'
+        assert preview.locator('img,script').count() == 0
+        assert 'T2 <img>' in preview.inner_text('body'), preview.inner_text('body')[:900]
+        text = preview.inner_text('body')
+        preview.close()
+        return text
+
+    exported = report()
+    assert '-2.000 s median change' in exported and '2 of 2 pairs retained' in exported
+    assert 'Manual exclusion' in exported and 'ArbSetting' in exported
     panel.locator('input[value=traffic]').check()
+    assert 'Inconclusive · 0 of 2 pairs retained' in report()
+    assert 'No usable pairs' in sector.inner_text() and 'filtered out' in sector.inner_text()
     assert 'No pairs pass' in panel.inner_text()
     panel.locator('.pair-choice').select_option(index=1)
     assert 'Incomplete traffic coverage' in panel.inner_text()
     panel.locator('input[value=traffic]').uncheck()
     assert '2 of 2 pairs' in panel.inner_text()
+    sector.locator('.sector-choice').select_option(index=0)
     for width, height in ((1440, 900), (390, 844)):
         page.set_viewport_size({'width': width, 'height': height})
+        sector.evaluate("el => el.scrollIntoView({block:'center'})")
+        page.evaluate("window.scrollTo(0,0)")
+        assert sector.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        page.screenshot(path=f'test-results/corners-{width}.png')
         panel.evaluate("el => el.scrollIntoView({block:'center'})")
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         assert panel.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
@@ -98,6 +133,8 @@ def main():
                                   (root / 'Baseline.ibt', root / 'Hot track.ibt', root / 'Front bar.ibt')]
         current['notes'].update(excluded_laps=[1], setup_label='Front bar · B')
         server.save_run(current)
+        save_segments(server.DATA, current, {'corners': [
+            dict(label='T1', start=0, end=50), dict(label='T2 <img>', start=50, end=100)]}, server.atomic_json)
         with server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler) as http:
             threading.Thread(target=http.serve_forever, daemon=True).start()
             try:

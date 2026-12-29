@@ -87,6 +87,27 @@ class LapComparisonTests(unittest.TestCase):
     def compare(self, body=None):
         return calculate(self.root, *self.runs, self.body if body is None else body)
 
+    def test_pair_inspection_matches_lap_comparison_and_isolates_bad_pairs(self):
+        from setup_evidence import matched_report
+        from stint_evidence import inspect_pairs
+        report = matched_report(*self.runs)
+        self.assertEqual(len(report['pairs']), 3)
+        def inspect():
+            return inspect_pairs(self.root, *self.runs, report)['corners']
+        self.assertIn('No common confirmed map', inspect()['error'])
+        saved = save_segments(self.root, self.runs[0], self.body, server.atomic_json)
+        result = inspect()
+        self.assertEqual(result['revision'], saved['revision'])
+        self.assertEqual(len(result['pairs']), 3)
+        for side, key in [('baseline', 'reference'), ('current', 'selected')]:
+            self.assertEqual(result['pairs'][0][side], [r[key] for r in self.compare()['segments']])
+        report['pairs'][1]['delta_s'] = 10
+        self.assertIn('reconcile', inspect()['pairs'][1]['error'])
+        self.runs[0]['laps'][0]['duration'] += .01
+        results = inspect()['pairs']
+        self.assertIn('duration', results[0]['error'])
+        self.assertNotIn('error', results[2])
+
     def test_known_losses_gains_and_native_extrema(self):
         c = self.compare()
         self.assertAlmostEqual(c['delta_s'], 2)

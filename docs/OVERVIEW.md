@@ -1651,6 +1651,10 @@ The headline above this section compares whole-run medians. **Matched laps** rep
 
 Tire history, rubber, air, wind, traffic, cockpit changes and driver adaptation remain uncontrolled. Cross-run traces still use the best eligible laps. Saved decisions retain the existing whole-run evidence. Pairing is recalculated when comparing. The [offline inventory](GUIDE.md#reproduce-comparisons-from-original-recordings) can preserve a separate automatic comparison of original files.
 
+[Matched corner comparisons](GUIDE.md#compare-matched-corners-and-export-an-experiment) measure every matched pair with the original Lap Comparison timing and pedal rules on one common segment map. A saved map takes priority over a profile confirmed for both runs. Without either, the other checks remain available. A discrepancy beyond the stored timing precision or an invalid crossing removes that pair from segment statistics. The full partition reconciles per pair, including sections that wrap through the finish. Individual segment medians can come from different pairs.
+
+The local HTML experiment report records the setup differences, active checks, pair selection, missing evidence, segment changes, boundaries, revision and source identities. It captures the comparison at export time. It does not change a saved decision or establish causation.
+
 #### Offline circuit reference
 
 The [circuit reference tool](GUIDE.md#build-an-offline-circuit-reference) uses original latitude, longitude and altitude at simulator distance fractions. It converts GPS to a local metric frame using WGS84 radii at a shared origin. It brackets both timing-line crossings and interpolates the position and time. An isolated equal timestamp inside the lap is retained only if the simulator tick advances by one and distance increases. Clock reversals, unresolved ties, breaks between sessions, excessive gaps and incomplete crossings are excluded.

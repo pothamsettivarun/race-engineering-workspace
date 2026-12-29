@@ -303,7 +303,15 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
 .pair-filters{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0}
 .pair-filters label{display:flex;align-items:center;gap:5px;cursor:pointer}
 .pair-result,.pair-readings b{color:var(--blue)}
-.pair-choice{max-width:100%;margin:3px 0}
+.sector-panel{max-width:790px;border-block:1px solid var(--line);margin:8px 0;padding:10px 0 6px}
+.sector-choice{max-width:100%;margin:4px 0}
+.sector-grid{display:grid;grid-template-columns:1.5fr 1fr 1fr 1.2fr;line-height:1.5}
+.sector-grid>*{border-bottom:1px solid var(--line);padding:4px 2px;text-align:right}
+.sector-grid>:nth-child(4n+1){text-align:left}
+.sector-grid>b:nth-child(4n){color:var(--blue)}
+.sector-grid>button{white-space:normal;overflow-wrap:anywhere}
+.pair-choice{max-width:790px;margin:3px 0;width:100%}
+.export-experiment{display:block;margin:8px 0}
 .pair-grid{display:grid;grid-template-columns:1fr 1.5fr 1.5fr;max-width:790px;line-height:1.5}
 .pair-grid>*{border-bottom:1px solid var(--line);padding:4px 3px}
 .pair-grid span:nth-child(3n+1){color:#b2bac3}
