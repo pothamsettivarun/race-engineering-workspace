@@ -200,6 +200,8 @@ def check_service(browser, url, root, baseline):
     html = event.value.path().read_text(encoding='utf8')
     assert 'Stop 1 · 3.0 s · sample 132' in html
     assert 'Thermal history · retained laps' in html and 'Reheat sample' in html
+    assert 'Sustained surface events · 15 s' in html and 'Sustained surface events · 5 s' in html
+    assert '<td>14–44</td><td>75</td><td>45–75</td><td>81–111</td>' in html
     assert '<td>9.5</td><td>160</td><td>180</td>' in html
     assert 'Tire changes at lap start' in html and 'Stop 1 · LF + LR / Log start · RF + RR' in html
     assert '<td>LF</td><td>Yes</td><td>48.5</td><td>50.0</td><td>—</td>' in html
@@ -238,6 +240,18 @@ def check_service(browser, url, root, baseline):
         assert tires.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         page.screenshot(path=f'test-results/thermal-{w}.png')
+        metric.select_option(label='Drops · 15 s hold')
+        right = detail.locator('table').last.locator('tbody tr').nth(1)
+        assert right.locator('td').all_inner_texts()[:2] == ['1', '1']
+        assert 'at least 10 °C apart' in tires.inner_text()
+        assert tires.locator('.tire-result tbody tr').nth(1).locator('td').nth(2).inner_text() == '+1'
+        assert tires.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        tires.evaluate("el=>el.scrollIntoView({block:'center'})")
+        page.screenshot(path=f'test-results/sustained-{w}.png')
+        metric.select_option(label='Reheats · 5 s hold')
+        assert 'hold for 5 s' in tires.inner_text()
+        assert tires.locator('.tire-result tbody tr').nth(1).locator('td').nth(1).inner_text() == '1'
         metric.select_option(label='Reheat after drop · °C')
         assert tires.locator('.tire-result tbody tr').first.locator('td').nth(2).inner_text() == '—'
         metric.select_option(label='Start pressure · kPa')
@@ -249,6 +263,7 @@ def check_service(browser, url, root, baseline):
         panel.locator('.export-experiment').click()
     omitted = event.value.path().read_text(encoding='utf8')
     assert 'Thermal history · retained laps' not in omitted
+    assert 'Sustained surface events' not in omitted and '81–111' not in omitted
     assert 'Tire changes at lap start' not in omitted and 'Stop 1 · LF + LR' not in omitted
     install_filter.uncheck()
     assert '2 of 2 pairs' in panel.locator('.pair-result').inner_text()

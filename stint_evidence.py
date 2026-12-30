@@ -11,6 +11,7 @@ from lap_comparison import confirmed_corners, measurement, partition, read_lap, 
 from recordings import open_recording
 
 import tire_history
+from thermal_events import CHANGE_C, HOLD_S, LONG_HOLD_S
 from tire_history import WHEELS
 
 CONTROLS = ('dcBrakeBias', 'dcABS', 'dcTractionControl')
@@ -192,7 +193,8 @@ def matched_segments(data, current, baseline, pairs):
 def inspect_pairs(data, current, baseline, report):
     if not report['pairs']:
         raise ValueError('No matched laps to inspect.')
-    result = {'limits': LIMITS}
+    result = {'limits': LIMITS, 'sustained_rule': {'change_c': CHANGE_C, 'sustained': HOLD_S,
+                                                       'extended': LONG_HOLD_S}}
     for side, run in [('current', current), ('baseline', baseline)]:
         log = open_recording(data, run)
         ids = {p[side] for p in report['pairs']}

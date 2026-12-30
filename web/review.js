@@ -340,13 +340,27 @@ const Review=(()=>{
     ['peak_age_s',null,'Since prior peak · s'],['drop_c',null,'Largest drop · °C'],
     ['reheat_c',null,'Reheat after drop · °C']
   ];
+  const eventFields=['extended','sustained'];
+  function eventMetrics(context){
+    return eventFields.flatMap(field=>{
+      const duration=context.sustained_rule?.[field]??'—';
+      return [['drops',null,'Drops · '+duration+' s hold',field],['rises',null,'Reheats · '+duration+' s hold',field]];
+    });
+  }
+  function eventNote(context,field){
+    const rule=context.sustained_rule;
+    if(!rule)return 'Sustained changes unavailable. Reopen the comparison.';
+    return 'Each level must hold for '+rule[field]+' s, at least '+rule.change_c+
+      ' °C apart. Counts cover this wheel’s history. Temperatures show the latest drop and any recovery. Pit entry ends a sequence. Surface events cannot establish heat cycles.';
+  }
   const thermalNote='Off-pit surface readings before lap start. Drop is the largest fall from an earlier high. Reheat is the largest rise from that low. A change can span a stop. Surface readings alone cannot establish heat cycles.';
   const treadNote='Lap averages use elapsed time. Spread tracks the hottest minus coolest point at each instant. Shoulders use the mean of left and right.';
   function tireValues(context,p,w,metric){
     const [key,index]=metric;
     const get=side=>{
       const lap=context[side].laps[p[side]];
-      const source=thermalMetrics.includes(metric)?lap.wheel_history?.[w]?.thermal:lap.tire_readings?.[w];
+      const source=metric[3]?lap.wheel_history?.[w]?.[metric[3]]:
+        thermalMetrics.includes(metric)?lap.wheel_history?.[w]?.thermal:lap.tire_readings?.[w];
       const value=source?.[key];
       return (index===null?value:value?.[index])??null;
     };
@@ -434,12 +448,14 @@ const Review=(()=>{
       <tbody>${rows.map(([w,...values])=>`<tr><th scope="row">${w}</th>${values.map(v=>'<td>'+esc(v)+'</td>').join('')}</tr>`).join('')}</tbody></table>`;
   }
   function tireInspector(host,pairs,context){
-    const metrics=[...tireMetrics,...treadMetrics,...thermalMetrics];
+    const events=eventMetrics(context);
+    const metrics=[...tireMetrics,...treadMetrics,...thermalMetrics,...events];
     const options=list=>list.map(m=>`<option value="${metrics.indexOf(m)}">${m[2]}</option>`).join('');
     host.innerHTML=`<div class="tire-heading"><h4>Tire condition</h4>
       <select aria-label="Tire measurement"><optgroup label="Lap readings">${options(tireMetrics)}</optgroup>
       <optgroup label="Across the tread · lap mean">${options(treadMetrics)}</optgroup>
-      <optgroup label="Thermal history · before lap">${options(thermalMetrics)}</optgroup></select></div>
+      <optgroup label="Thermal history · before lap">${options(thermalMetrics)}</optgroup>
+      <optgroup label="Sustained surface changes">${options(events)}</optgroup></select></div>
       <div class="tire-result"></div>
       <div class="tread-profile"></div>
       <div class="thermal-detail"></div>
@@ -452,23 +468,31 @@ const Review=(()=>{
         <table><caption>Lap mean · Left / Middle / Right · °C</caption>
         <thead><tr><th>Wheel</th><th>Baseline</th><th>Current</th></tr></thead>
         <tbody>${wheels.map(w=>`<tr><th scope="row">${w}</th><td>${points(w,0)}</td><td>${points(w,1)}</td></tr>`).join('')}</tbody></table>`:'';
-      const thermal=thermalMetrics.includes(metric);
+      const event=metric[3],thermal=thermalMetrics.includes(metric)||event;
+      const digits=event?0:1;
       host.querySelector('.thermal-detail').innerHTML=thermal?['baseline','current'].map(side=>{
         const lap=context[side].laps[pairs[i][side]];
         const readings=wheels.map(w=>{
+          if(event){
+            const e=lap.wheel_history?.[w]?.[event];
+            return [w,e?.drops??'—',e?.rises??'—',...['high_c','low_c','rise_c'].map(k=>number(e?.latest?.[k]??null))];
+          }
           const t=lap.wheel_history?.[w]?.thermal;
           return [w,...['mean_c','peak_c','drop_c','reheat_c'].map(k=>number(t?.[k]??null))];
         });
-        return historyTable((side==='baseline'?'Baseline':'Current')+' · prior surface °C',
+        const run=side==='baseline'?'Baseline':'Current';
+        if(event)return historyTable(run+' · latest sustained levels in °C',
+          ['Wheel','Drops','Rises','High','Low','Rise to'],readings);
+        return historyTable(run+' · prior surface °C',
           ['Wheel','Mean','Peak','Drop','Reheat'],readings);
       }).join(''):'';
-      host.querySelector('.tire-hint').textContent=(thermal?thermalNote:profile?treadNote:
+      host.querySelector('.tire-hint').textContent=(event?eventNote(context,event):thermal?thermalNote:profile?treadNote:
         'Surface uses the mean across the tread. Prior 30 s covers continuous running before the lap.')+
-        (thermal?' A dash means insufficient readings or no later observation.':' A dash means the reading was missing, fixed or incomplete.');
+        (event?' A dash means insufficient history or no confirmed level.':thermal?' A dash means insufficient readings or no later observation.':' A dash means the reading was missing, fixed or incomplete.');
       const rows=wheels.map(w=>{
         const [b,a,d]=tireValues(context,pairs[i],w,metric);
         const diffs=indices.map(j=>tireValues(context,pairs[j],w,metric)[2]).filter(v=>v!=null);
-        return `<tr><th scope="row">${w}</th><td>${number(b)}</td><td>${number(a)}</td><td>${signed(d,1)}</td>
+        return `<tr><th scope="row">${w}</th><td>${number(b,digits)}</td><td>${number(a,digits)}</td><td>${signed(d,digits)}</td>
           <td>${signed(pairedMedian(diffs),1)}${diffs.length!==indices.length?' ('+diffs.length+')':''}</td></tr>`;
       });
       host.querySelector('.tire-result').innerHTML=`<table><thead><tr><th>Wheel</th><th>Baseline</th><th>Current</th>
@@ -492,10 +516,10 @@ const Review=(()=>{
     const segmentRows=indices.map(i=>map.pairs?.[i]).filter(p=>p&&!p.error);
     const lap=(run,id)=>run.laps.find(l=>l.id===id);
     const label=l=>'S'+l.session+' L'+l.number;
-    const thermalRows=values=>indices.flatMap(i=>
+    const thermalRows=(values,field='thermal')=>indices.flatMap(i=>
       [['Baseline',b,'baseline'],['Current',a,'current']].flatMap(([name,run,key])=>{
         const id=pairs[i][key],row=context[key].laps[id];
-        return wheels.map(w=>[name,label(lap(run,id)),w,...values(row.wheel_history?.[w]?.thermal)]);
+        return wheels.map(w=>[name,label(lap(run,id)),w,...values(row.wheel_history?.[w]?.[field])]);
       }));
     const summarizePair=(p,i)=>{
       const x=lap(b,p.baseline),y=lap(a,p.current);
@@ -542,6 +566,15 @@ const Review=(()=>{
         <h3>Largest drop and subsequent rise</h3>
         ${table(['Run','Lap','Wheel','Drop °C','From sample','To sample','Low °C','Reheat °C','Reheat sample'],
           thermalRows(t=>[number(t?.drop_c??null),t?.drop_start,t?.drop_end,number(t?.trough_c??null),number(t?.reheat_c??null),t?.reheat_sample]))}`:''}
+      ${indices.length?eventFields.map(field=>`<h3>Sustained surface events · ${esc(context.sustained_rule?.[field]??'—')} s</h3>
+        <p>${esc(eventNote(context,field))}</p>
+        ${tireTable(eventMetrics(context).filter(m=>m[3]===field))}
+        <p>Counts accumulate before each lap. Repeated laps can share events. Sample ranges include both endpoints.</p>
+        ${table(['Run','Lap','Wheel','Drops','Rises','Latest high °C','Low °C','Rise to °C'],
+          thermalRows(e=>[e?.drops,e?.rises,...['high_c','low_c','rise_c'].map(k=>number(e?.latest?.[k]??null))],field))}
+        ${table(['Run','Lap','Wheel','High samples','Drop confirmed','Lowest window','Rise samples'],
+          thermalRows(e=>[e?.latest?.high_samples.join('–'),e?.latest?.confirmed_at,
+            e?.latest?.low_samples.join('–'),e?.latest?.rise_samples?.join('–')],field))}`).join(''):''}
       ${earlierStops(context,indices.map(i=>pairs[i])).map((s,i)=>`
         ${i===0?'<h2>Earlier pit stops</h2><p>Complete stops before retained laps. '+serviceNote+'</p>':''}
         <h3>${esc(s.label)} · sample ${s.sample}</h3>${table(serviceHeaders,s.rows)}

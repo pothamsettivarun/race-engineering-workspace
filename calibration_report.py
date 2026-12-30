@@ -87,6 +87,14 @@ def markdown(report):
             lines.append(f"- Prior tread history · {len(thermal)} of {len(histories)} wheel histories. "
                          f"{complete} include a reading after the largest drop. "
                          "Repeated lap starts can share one event. Heat cycles remain unknown.")
+        for field in ('extended', 'sustained'):
+            events = [w[field] for w in histories if w.get(field)]
+            if events:
+                with_drop = sum(e['drops'] > 0 for e in events)
+                with_rise = sum(e['rises'] > 0 for e in events)
+                lines.append(f"- Sustained surface change · {events[0]['change_c']:g} °C for "
+                             f"{events[0]['hold_s']:g} s per level. Of {len(events)} eligible histories, "
+                             f"{with_drop} have a drop and {with_rise} have a subsequent rise.")
         for stop in context.get('service_stops', []):
             lines.append(f"- Stall at sample {stop['sample_start']} · {stop['duration_s']:.1f} s")
             for wheel, row in stop['wheels'].items():

@@ -86,6 +86,8 @@ def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4
                     values[w+'odometer'] = 5000+i*25
                     for side, zone in enumerate('LMR'):
                         values[w+'temp'+zone] = 70+2*j+side*4+i/40+tire_offset
+                        if cooling and w in ('RF', 'RR') and 45 <= i <= 80:
+                            values[w+'temp'+zone] -= 15
                         if cooling and 160 <= i <= 200:
                             values[w+'temp'+zone] -= (1-abs(i-180)/20)*(10+j)
                         if tread_offsets is not None:

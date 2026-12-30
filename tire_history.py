@@ -1,6 +1,8 @@
 """Native, per-wheel lap readings. Never interpolate wear or carcass snapshots."""
 import numpy as np
 
+from thermal_events import LONG_HOLD_S, Sustained
+
 WHEELS = ('LF', 'RF', 'LR', 'RR')
 UNITS = {'pressure': 'kPa', 'tempL': 'C', 'tempM': 'C', 'tempR': 'C'}
 HISTORY_S = 30.
@@ -209,7 +211,7 @@ class _ThermalTrace:
                     reheat_sample=self.reheat_at)
 
 
-def _history_peaks(data, wheel, histories):
+def _history_peaks(data, wheel, histories, rate):
     """Scan prior off-pit samples once per wheel. Ignore the selected lap itself."""
     keys = [wheel+'temp'+side for side in 'LMR']
     if not all(k in data for k in keys):
@@ -224,6 +226,8 @@ def _history_peaks(data, wheel, histories):
             origin = cursor = row['sample']
             low, high = np.full(3, np.inf), np.full(3, -np.inf)
             trace = _ThermalTrace()
+            events = Sustained(rate)
+            extended = Sustained(rate, hold_s=LONG_HOLD_S)
         indices = np.flatnonzero(data['OnPitRoad'][cursor:lo] == 0)+cursor
         cursor = lo
         if indices.size:
@@ -231,10 +235,15 @@ def _history_peaks(data, wheel, histories):
             low = np.minimum(low, tread.min(axis=1))
             high = np.maximum(high, tread.max(axis=1))
             if np.all((low > -273.15) & np.isfinite(high)):
-                trace.extend(times, indices, tread.mean(axis=0))
+                surface = tread.mean(axis=0)
+                trace.extend(times, indices, surface)
+                events.extend(times, indices, surface)
+                extended.extend(times, indices, surface)
         if np.all((low > -273.15) & np.isfinite(high) & (high > low)):
             row['peak_c'] = trace.peak
             row['thermal'] = trace.snapshot(times, lo)
+            row['sustained'] = events.snapshot()
+            row['extended'] = extended.snapshot()
 
 
 def wheel_histories(data, wheels, starts, stops, rate):
@@ -270,7 +279,7 @@ def wheel_histories(data, wheels, starts, stops, rate):
             histories[lo][wheel] = dict(origin=origin, sample=first,
                                          distance_m=float(odo[lo]-odo[first]),
                                          outside_pit_s=float(clock[lo]-clock[first]))
-        _history_peaks(data, wheel, histories)
+        _history_peaks(data, wheel, histories, rate)
     return histories
 
 
