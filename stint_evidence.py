@@ -11,6 +11,7 @@ from lap_comparison import confirmed_corners, measurement, partition, read_lap, 
 from recordings import open_recording
 
 import tire_history
+import thermal_inputs
 from thermal_events import CHANGE_C, HOLD_S, LONG_HOLD_S
 from tire_history import WHEELS
 
@@ -40,9 +41,10 @@ def _setting(signal):
 def native_context(log, laps):
     meters = [wheel + 'odometer' for wheel in WHEELS] + list(TRAFFIC)
     channels = ['SessionTime', 'SessionNum', 'Lap', 'LapDistPct', 'OnPitRoad', 'PlayerCarInPitStall',
-                'PlayerTireCompound', *CONTROLS, *meters, *tire_history.channels(log.headers)]
+                'PlayerTireCompound', *CONTROLS, *meters, *thermal_inputs.UNITS, *tire_history.channels(log.headers)]
     data = log.read_samples([k for k in channels if k in log.headers and log.headers[k]['count'] == 1
                              and (k != 'LapDistPct' or log.headers[k]['unit'] == '%')
+                             and (k not in thermal_inputs.UNITS or log.headers[k]['unit'] == thermal_inputs.UNITS[k])
                              and (k not in meters or log.headers[k]['unit'] == 'm')])
     return summarize(data, laps, log.tick_rate)
 

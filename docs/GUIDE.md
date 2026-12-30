@@ -395,6 +395,18 @@ For longer changes, choose **Drops** or **Reheats** under **Sustained surface ch
 - **Total delay** measures time from onset to confirmation. **Confirmation gap** runs from confirmed cooling to confirmed reheat. **Drop regained** divides the sustained rise from the coolest level by the preceding sustained fall. A 10 °C reheat after a 15 °C drop regains 66.7%. Overshoot can exceed 100%. A missing or interrupted recovery stays unavailable. Completed earlier events still contribute to the wheel median.
 - Each count covers the wheel’s observed history before lap start. Compare similar exposure durations. Do not add counts across laps. The same event can appear at multiple lap starts. The exported report includes each retained wheel's confirmation sample and the inclusive sample ranges for the latest event.
 
+### Compare inputs around a thermal event
+
+In **Compare Stints**, inspect a matched pair. In **Tire condition**, choose a 5 s or 15 s drop or reheat view. Expand a wheel under **Latest drop confirmed** and open **Inputs vs previous lap**. Each run uses its own previous lap, even when the other run is the setup baseline.
+
+1. Stint looks for the closest position on the immediately preceding lap within 0.5 percentage point of lap distance, inside the same wheel history. That pass can also contain a thermal event. Missing or ambiguous matches are skipped.
+2. At both positions, Stint averages throttle, brake, absolute steering wheel angle and speed over the preceding two seconds, weighting each reading by its duration. It measures the change in mean tread surface temperature from the anchor to exactly two seconds later. Both windows must be complete, off pit road and free of timing gaps. The two passes cannot overlap.
+3. Each difference is the onset lap minus the previous lap. For example, a fall of 8 °C after onset compared with a fall of 5 °C on the previous pass gives −3 °C. Going from 40% throttle to 60% gives +20 percentage points. The inspector shows median differences, counts and the most recent paired positions. The experiment export includes the corresponding sample indices.
+
+**Read ρ as an association.** A positive Spearman rank correlation means larger input differences tend to accompany more warming or less cooling. A negative value indicates the reverse. A dash means fewer than five usable pairs or no variation in at least one quantity. A channel can have fewer pairs than the wheel. Repeated corners and wheels share evidence. Speed and pedals can move together. This comparison cannot isolate a cause or estimate grip.
+
+### Review tire changes
+
 Check **Tire changes at lap start** for each run. A stop label groups the wheels still on the car that likely changed together. **Four together** means all four trace to one visit. **Split changes** means all four trace to multiple visits. **Partial change** leaves some wheels with only log-start evidence. **Unresolved** marks at least one wheel with a gap, an unexplained reset or missing history. The largest gap compares wheel odometers at lap start, in kilometers.
 
 Select **Matching observed changes + compound and distance** to require at least one observed change in each run, the same wheel groups in the same order, a stable matching compound and a distance gap no greater than 1 km at every wheel. For example, a left-side change at Stop 1 can match one at Stop 3 if both right sides trace continuously to recording start. Two recordings with only log-start evidence fail this check. Leave it off to inspect those laps. A match cannot confirm identical physical tires, total age or heat cycles.

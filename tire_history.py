@@ -2,6 +2,7 @@
 import numpy as np
 
 from thermal_events import LONG_HOLD_S, Sustained
+from thermal_inputs import Associations, PassIndex
 
 WHEELS = ('LF', 'RF', 'LR', 'RR')
 UNITS = {'pressure': 'kPa', 'tempL': 'C', 'tempM': 'C', 'tempR': 'C'}
@@ -211,7 +212,7 @@ class _ThermalTrace:
                     reheat_sample=self.reheat_at)
 
 
-def _history_peaks(data, wheel, histories, rate):
+def _history_peaks(data, wheel, histories, rate, passes):
     """Scan prior off-pit samples once per wheel. Ignore the selected lap itself."""
     keys = [wheel+'temp'+side for side in 'LMR']
     if not all(k in data for k in keys):
@@ -227,7 +228,7 @@ def _history_peaks(data, wheel, histories, rate):
             low, high = np.full(3, np.inf), np.full(3, -np.inf)
             trace = _ThermalTrace()
             exposure = ThermalExposure(data, origin, rate)
-            short, long = TrackCounts(data, keys), TrackCounts(data, keys)
+            short, long = (TrackCounts(data, keys, passes, origin) for _ in range(2))
             events = Sustained(rate, on_transition=short.transition)
             extended = Sustained(rate, hold_s=LONG_HOLD_S, on_transition=long.transition)
         indices = np.flatnonzero(data['OnPitRoad'][cursor:lo] == 0)+cursor
@@ -250,6 +251,7 @@ def _history_peaks(data, wheel, histories, rate):
                 if report and report['latest']:
                     counts.locate(report['latest'])
                     report['timing'] = counts.timing(detector.low is None or bool(data['OnPitRoad'][lo-1]))
+                    report['driver'] = {phase: group.summary() for phase, group in counts.associations.items()}
                     report['by_position'] = {k: v.copy() for k, v in counts.bins.items()}
                 if report:
                     report['exposure'] = exposure.snapshot(counts.bins)
@@ -298,7 +300,8 @@ class TrackCounts:
     # Retrospective departure marker. It never triggers an event by itself.
     departure_c = 2.
 
-    def __init__(self, data, keys):
+    def __init__(self, data, keys, passes, origin):
+        self.associations = {phase: Associations(passes, keys, origin) for phase in ('drops', 'rises')}
         self.times = data['SessionTime']
         self.temperatures = [data[k] for k in keys]
         self.latest = {}
@@ -331,6 +334,7 @@ class TrackCounts:
         tread = np.array([t[start:threshold] for t in self.temperatures], dtype=float)
         prior = np.flatnonzero(direction*(tread.mean(axis=0)-reference) < self.departure_c)
         onset = start+int(prior[-1])+1
+        self.associations[phase].observe(onset, confirmed)
         self.bins[phase][self.band(confirmed)] += 1
         self.onsets[phase][self.band(onset)] += 1
         delay = float(self.times[confirmed]-self.times[onset])
@@ -378,6 +382,7 @@ def wheel_histories(data, wheels, starts, stops, rate):
               & (dt >= 0) & (dt <= 2.5/rate))
     outside = linked & (pit[:-1] == 0) & (pit[1:] == 0)
     clock = np.r_[0., np.cumsum(np.where(outside, dt, 0.))]
+    passes = PassIndex(data, rate)
     for wheel, odo in wheels.items():
         good = valid & np.isfinite(odo) & (odo >= 0)
         continuous = linked & good[:-1] & good[1:]
@@ -399,7 +404,7 @@ def wheel_histories(data, wheels, starts, stops, rate):
             histories[lo][wheel] = dict(origin=origin, sample=first,
                                          distance_m=float(odo[lo]-odo[first]),
                                          outside_pit_s=float(clock[lo]-clock[first]))
-        _history_peaks(data, wheel, histories, rate)
+        _history_peaks(data, wheel, histories, rate, passes)
     return histories
 
 

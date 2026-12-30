@@ -19,12 +19,12 @@ from telemetry import IBT, TelemetryError
 
 
 def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4,
-             repeat_time=False, clock_reset=False, event_id=None, tire_offset=None, tread_offsets=None, cooling=False):
+             repeat_time=False, clock_reset=False, event_id=None, tire_offset=None, tread_offsets=None, cooling=False, driver_probe=False):
     names = [('SessionTime', 5), ('Lap', 2), ('LapDistPct', 4), ('Speed', 4),
              ('Throttle', 4), ('Brake', 4), ('SteeringWheelAngle', 4), ('FuelLevel', 4),
              ('PlayerTrackSurface', 2), ('PlayerCarMyIncidentCount', 2), ('OnPitRoad', 1),
              ('TrackTemp', 4), ('AirTemp', 4), ('WindVel', 4), ('TrackWetness', 2)]
-    units = {'LapDistPct': b'%'}
+    units = {'LapDistPct': b'%', 'Throttle': b'%', 'Brake': b'%', 'Speed': b'm/s', 'SteeringWheelAngle': b'rad'}
     if pit and tire_offset is not None:
         names.extend([('PlayerCarInPitStall', 1), ('PitSvFlags', 3)])
         units['PitSvFlags'] = b'irsdk_PitSvFlags'
@@ -101,6 +101,14 @@ def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4
                             values[w+'pressure'] -= 15
                             for zone in 'LMR':
                                 values[w+'temp'+zone] -= 30
+            if driver_probe and 122 <= i < 236:
+                cycle, phase = divmod(i-126, 22)
+                values['Throttle'] = .4+.1*((i-122)//22)
+                values['Brake'] = .2-.05*((i-122)//22)
+                if cycle >= 0:
+                    for zone in 'LMR':
+                        values['RFtemp'+zone] = (60-cycle*min(phase, 4)/4 if phase < 11 else
+                                                 76+cycle*min(phase-11, 4)/4)
             row = bytearray(row_size)
             for name, kind in names:
                 struct.pack_into('<'+fmt[kind], row, offsets[name], values[name])

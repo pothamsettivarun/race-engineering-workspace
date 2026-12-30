@@ -204,6 +204,7 @@ def check_service(browser, url, root, baseline):
     assert 'Track positions · latest drop' in html and 'L1 · 62.5% · T2 &lt;img&gt;' in html
     assert 'L1 · 67.5% → L1 · 92.5%' in html
     assert 'Wheel history medians · paired differences' in html and 'Cooling delay (s) · 15 s hold' in html
+    assert 'Inputs vs previous lap' in html
     assert 'Estimated onset and recovery' in html
     assert 'L1 · 37.5% · #45' in html and 'L1 · 92.5% · #111' in html
     assert '18.00 s between confirmations · 112.4% of drop regained' in html
@@ -259,7 +260,7 @@ def check_service(browser, url, root, baseline):
         page.screenshot(path=f'test-results/sustained-{w}.png')
         location = detail.locator('.drop-location').filter(has_text='RF').last
         assert 'L1 · 62.5% · T2 <img>' in location.inner_text() and not location.locator('img').count()
-        location.locator('summary').click()
+        location.locator(':scope > summary').click()
         marker = location.locator('line').evaluate('''el=>{
             const rail=el.ownerSVGElement.getBoundingClientRect();
             return (el.getBoundingClientRect().left-rail.left)/rail.width;
@@ -268,6 +269,11 @@ def check_service(browser, url, root, baseline):
         assert location.locator('dl').first.locator('dd').all_inner_texts() == [
             'L1 · 11.7% → L1 · 36.7%', 'L1 · 37.5% → L1 · 62.5%', 'L1 · 67.5% → L1 · 92.5%']
         assert location.locator('dl').last.locator('dd').all_inner_texts() == ['60–70% × 1', '90–100% × 1']
+        unmatched = location.locator('.driver-study')
+        unmatched.locator('summary').click()
+        assert 'No comparable previous pass' in unmatched.inner_text()
+        assert 'no matching position × 1' in unmatched.inner_text()
+        unmatched.locator('summary').click()
         timing = location.locator('.thermal-timing')
         assert '18.00 s between confirmations · 112.4% of drop regained' in timing.inner_text()
         assert timing.locator('dd').all_inner_texts() == [
@@ -319,6 +325,7 @@ def check_service(browser, url, root, baseline):
         panel.locator('.export-experiment').click()
     omitted = event.value.path().read_text(encoding='utf8')
     assert 'Thermal history · retained laps' not in omitted
+    assert 'Inputs vs previous lap' not in omitted
     assert 'Estimated onset and recovery' not in omitted and 'L1 · 37.5% · #45' not in omitted
     assert 'Exposure by lap distance' not in omitted and '1 / 13.0 s' not in omitted
     assert 'Track positions · latest drop' not in omitted
@@ -336,6 +343,42 @@ def check_service(browser, url, root, baseline):
     assert 'Stop 1' not in past.inner_text()
     assert 'Log start' in past.inner_text()
     assert not history.locator('summary').count()
+    page.close()
+
+
+def check_driver(browser, url, root, baseline):
+    path = root / 'Driver inputs.ibt'
+    make_log(path, tire_offset=1, arb=3, event_id=104, driver_probe=True)
+    current = server.import_run(path)['id']
+    page = browser.new_page(viewport={'width': 1440, 'height': 900})
+    page.set_default_timeout(10000)
+    page.goto(url)
+    page.locator(f'.run-button[data-run="{current}"]').click()
+    page.wait_for_function('id => state.run?.id===id', arg=current)
+    page.click('[data-tab=compare]')
+    page.select_option('#baseline-select', baseline)
+    panel = page.locator('.matched-review')
+    panel.locator('.inspect-context').click()
+    # Lap 3 is the first review after the five lap 2 transitions.
+    panel.locator('.pair-choice').select_option(index=2)
+    panel.locator('.tire-panel select').select_option(label='Drops · 5 s hold')
+    location = panel.locator('.drop-location').filter(has_text='RF').last
+    location.locator('summary').first.click()
+    study = location.locator('.driver-study')
+    study.locator('summary').click()
+    assert 'Cooling · 5 of 5 paired' in study.inner_text(), study.inner_text()
+    cells = study.get_by_role('table').first.get_by_role('row').nth(1).locator('span').all_inner_texts()
+    assert cells == ['Throttle · pp', '-20.00', '5', '-1.00'], cells
+    for width in (1440, 390):
+        page.set_viewport_size({'width': width, 'height': 900 if width > 500 else 844})
+        study.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert study.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.screenshot(path=f'test-results/driver-{width}.png')
+    with page.expect_download() as event:
+        panel.locator('.export-experiment').click()
+    html = event.value.path().read_text(encoding='utf8')
+    assert '-20.00 / 5 / -1.00' in html and '214 vs 94' in html
     page.close()
 
 
@@ -368,6 +411,7 @@ def main():
                         check(browser, f'http://127.0.0.1:{http.server_port}',
                               baseline['id'], current['id'], hot['id'])
                         check_service(browser, f'http://127.0.0.1:{http.server_port}', root, baseline['id'])
+                        check_driver(browser, f'http://127.0.0.1:{http.server_port}', root, baseline['id'])
                     finally:
                         browser.close()
             finally:

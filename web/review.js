@@ -424,6 +424,39 @@ const Review=(()=>{
       '<p>Onset estimates · by lap distance</p><dl><dt>Drops</dt><dd>'+esc(positionCounts(report,'drops',true))+
       '</dd><dt>Reheats</dt><dd>'+esc(positionCounts(report,'rises',true))+'</dd></dl>';
   }
+  const driverChannels=[['Throttle','Throttle · pp'],['Brake','Brake · pp'],
+    ['SteeringWheelAngle','Steering |°|'],['Speed','Speed · km/h']];
+  const driverNote='Onset lap minus previous lap at the same position. Compare the 2 s before onset with the surface change over the next 2 s. Positive ρ means larger input differences tend to accompany more warming or less cooling. Rank correlation needs five pairs with variation. Inputs can change together, so this cannot establish cause.';
+  function driverCells(group,key){
+    const c=group?.channels[key];
+    return [signed(c?.median_delta??null,2),number(c?.n??0,0),signed(c?.rho??null,2)];
+  }
+  function missedPairs(group){
+    const reasons=[['no_previous_position','no matching position'],['incomplete_window','incomplete or overlapping windows'],
+      ['no_valid_inputs','no shared inputs']];
+    return reasons.filter(([k])=>group.skipped[k]).map(([k,label])=>label+' × '+group.skipped[k]).join(' · ');
+  }
+  function driverDetail(report){
+    if(!report.driver)return '';
+    const phases=['drops','rises'].map((phase,i)=>{
+      const group=report.driver[phase];
+      if(!report[phase])return '';
+      const title=i?'Reheat':'Cooling',pair=group.last_pair;
+      const skipped=missedPairs(group);
+      const heading='<h5>'+title+' · '+group.paired+' of '+report[phase]+' paired</h5>'+
+        (skipped?'<p>Skipped · '+esc(skipped)+'</p>':'');
+      if(!pair)return heading+'<p>No comparable previous pass with usable inputs.</p>';
+      const row=(values,header=false)=>'<div role="row">'+values.map((value,j)=>
+        '<span role="'+(header?'columnheader':j?'cell':'rowheader')+'">'+esc(value)+'</span>').join('')+'</div>';
+      return heading+'<p>Median difference in surface change · '+signed(group.median_change_delta_c,2)+' °C</p>'+
+        '<div role="table" aria-label="'+title+' input differences">'+
+        row(['Before onset','Median Δ','Pairs','ρ'],true)+
+        driverChannels.map(([key,label])=>row([label,...driverCells(group,key)])).join('')+
+        '</div><p>Last pair · '+esc(trackPoint(pair.event))+' vs '+esc(trackPoint(pair.previous))+'</p>';
+    }).join('');
+    return '<details class="driver-study"><summary>Inputs vs previous lap</summary>'+phases+
+      '<p>'+esc(driverNote)+' Pedals use percentage points (pp). Steering uses absolute wheel angle.</p></details>';
+  }
   function eventLocations(context,lap,field){
     const rows=wheels.map(w=>{
       const report=lap.wheel_history?.[w]?.[field],latest=report?.latest;
@@ -436,7 +469,7 @@ const Review=(()=>{
         (where==='—'?'Position unavailable':esc(where))+rail+'</summary><dl>'+
         ['High','Lowest','Reheat'].map((phase,i)=>'<dt>'+phase+'</dt><dd>'+esc(windows[i])+'</dd>').join('')+
         '</dl>'+timingDetail(report)+'<p>All confirmations · by lap distance</p><dl><dt>Drops</dt><dd>'+esc(positionCounts(report,'drops'))+
-        '</dd><dt>Reheats</dt><dd>'+esc(positionCounts(report,'rises'))+'</dd></dl></details>';
+        '</dd><dt>Reheats</dt><dd>'+esc(positionCounts(report,'rises'))+'</dd></dl>'+driverDetail(report)+'</details>';
     }).join('');
     return rows?'<div class="drop-positions"><p>Latest drop confirmed · lap position</p>'+rows+'</div>':'';
   }
@@ -698,6 +731,14 @@ const Review=(()=>{
         <h4>All confirmations · by lap distance</h4><p>Counts accumulate through each wheel history. Do not add overlapping histories. The timing line begins the first band.</p>
         ${table(['Run','Reviewed lap','Wheel','Drops','Reheats'],
           thermalRows(e=>[positionCounts(e,'drops'),positionCounts(e,'rises')],field))}
+        <h4>Inputs vs previous lap</h4><p>${esc(driverNote)} Pedals use percentage points. Steering uses absolute wheel angle. Each input cell shows median difference, pair count and ρ.</p>
+        ${['drops','rises'].map((phase,j)=>table(['Run','Lap','Wheel',j?'Reheat pairs':'Cooling pairs','Surface Δ °C',
+          ...driverChannels.map(c=>c[1]),'Last pair samples'],thermalRows(e=>{
+            const g=e?.driver?.[phase],p=g?.last_pair;
+            return [g?[g.paired+' / '+e[phase],missedPairs(g)].filter(Boolean).join(' · '):'—',number(g?.median_change_delta_c??null,2),
+              ...driverChannels.map(([key])=>g?.channels[key]?driverCells(g,key).join(' / '):'—'),
+              p?p.event.sample+' vs '+p.previous.sample:'—'];
+          },field))).join('')}
         <h4>Exposure by lap distance</h4><p>Rates per observed off-pit minute before lap start. Parentheses give count and seconds. Only observed bands appear. Short observations can exaggerate rates.</p>
         ${table(['Run','Reviewed lap','Wheel','Seconds','Drops/min','Reheats/min','Drops/min by band','Reheats/min by band'],
           thermalRows(e=>[number(e?.exposure?.seconds??null,1),number(e?.exposure?.drops_per_min??null,2),
