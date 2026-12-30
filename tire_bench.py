@@ -1,11 +1,13 @@
 """Local-only KIT tire bench experiment. Supply an original, separately obtained archive."""
 import argparse
+from dataclasses import asdict
 import json
 from pathlib import Path
 from statistics import median
 
 import numpy as np
 
+from brush_tire import fit_brush, forces
 from combined_slip import Axis, predict
 from kit_tydex import DOI, LICENSE, SHA256, read_archive
 
@@ -43,7 +45,12 @@ def evaluate(x, y, test, *, other=None):
         other_x, other_y = map(axis, other)
         mask &= ((abs(test.slip) <= other_x.coordinate[-1])
                  & (np.tan(np.deg2rad(test.angle)) <= other_y.coordinate[-1]))
-    valid, predictions = predict(axis(x), axis(y), abs(test.slip[mask]), test.angle[mask])
+    longitudinal, lateral = axis(x), axis(y)
+    valid, predictions = predict(longitudinal, lateral, abs(test.slip[mask]), test.angle[mask])
+    brush = fit_brush(longitudinal, lateral, x.direction)
+    response = forces(brush, test.slip[mask][valid], test.angle[mask][valid])
+    predictions['brush'] = response['force_n']
+    diagnostics = dict(parameters=asdict(brush), **{k: v.tolist() for k, v in response.items()})
     observed = np.column_stack((test.fx, test.fy))[mask][valid]
     errors = {}
     if len(observed):
@@ -55,13 +62,13 @@ def evaluate(x, y, test, *, other=None):
     return dict(run=test.run, fit=[x.run, y.run], load_n=test.load_n, nominal_angle_deg=test.angle_deg,
                 direction='braking' if test.direction < 0 else 'traction', used=len(observed),
                 opposite=opposite, outside_support=len(mask)-opposite-len(observed),
-                source_rows=np.flatnonzero(mask)[valid].tolist(), errors=errors)
+                source_rows=np.flatnonzero(mask)[valid].tolist(), errors=errors, brush=diagnostics)
 
 
 def summarize(rows):
     scored = [r for r in rows if r['errors']]
     result = {}
-    for name in ('independent', 'ellipse', 'smooth'):
+    for name in ('independent', 'ellipse', 'smooth', 'brush'):
         values = [r['errors'][name]['vector_rmse_over_load'] for r in scored]
         result[name] = dict(median=median(values) if values else None,
                             beats_independent=sum(v < r['errors']['independent']['vector_rmse_over_load']
@@ -86,8 +93,10 @@ def report(sweeps):
         for test in tests:
             xs, ys = groups[test.load_n, test.direction], groups[test.load_n, 0]
             rows.append(evaluate(xs[i], ys[i], test, other=(xs[1-i], ys[1-i])))
-        folds.append(dict(repeats=repeats, combined=rows, summary=summarize(rows)))
-    return dict(version='kit-h-1', source=DOI, sha256=SHA256, license=LICENSE,
+        by_load = {str(load): summarize([row for row in rows if row['load_n'] == load])
+                   for load in sorted({row['load_n'] for row in rows})}
+        folds.append(dict(repeats=repeats, combined=rows, summary=summarize(rows), by_load=by_load))
+    return dict(version='kit-h-2', source=DOI, sha256=SHA256, license=LICENSE,
                 attribution='Philipp Bühler (2025), Karlsruhe Institute of Technology, dry asphalt tire tests.',
                 scope='Derived local research metrics. Static summer tire curves only. No iRacing calibration.',
                 exclusions=dict(camber_runs=[s.run for s in sweeps if s.camber_deg],

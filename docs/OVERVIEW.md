@@ -1720,7 +1720,7 @@ Each uninterrupted stretch in a 5 m/s band must last at least 0.25 s. Stint comp
 
 #### Combined tire force benchmark
 
-Stint has an optional [offline bench experiment](GUIDE.md#run-the-tire-bench-study) for processed dry-asphalt curves published by Karlsruhe Institute of Technology. It compares independent pure forces, an ellipse cap and smooth weighting against withheld combinations of cornering with braking and traction. It checks repeat sensitivity and excludes inputs beyond the common measured range. The [research notes](TIRE_RESEARCH.md) explain coordinate checks, data access, force calculations and what is missing for iRacing validation. The benchmark runs independently of the app and contains no preloaded tire data.
+Stint has an optional [offline bench experiment](GUIDE.md#run-the-tire-bench-study) for processed dry-asphalt curves published by Karlsruhe Institute of Technology. It compares independent pure forces, an ellipse cap, smooth weighting and a [contact-patch brush model](TIRE_RESEARCH.md#contact-patch-brush-model) against withheld combinations of cornering with braking and traction. It checks repeat sensitivity and excludes inputs beyond the common measured range. The [research notes](TIRE_RESEARCH.md) explain coordinate checks, data access, force calculations and what is missing for iRacing validation. The benchmark runs independently of the app and contains no preloaded tire data.
 
 #### Predicted wheel speeds and brake modulation
 
