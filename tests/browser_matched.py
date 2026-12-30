@@ -203,6 +203,10 @@ def check_service(browser, url, root, baseline):
     assert 'Sustained surface events · 15 s' in html and 'Sustained surface events · 5 s' in html
     assert 'Track positions · latest drop' in html and 'L1 · 62.5% · T2 &lt;img&gt;' in html
     assert 'L1 · 67.5% → L1 · 92.5%' in html
+    assert 'Wheel history medians · paired differences' in html and 'Cooling delay (s) · 15 s hold' in html
+    assert 'Estimated onset and recovery' in html
+    assert 'L1 · 37.5% · #45' in html and 'L1 · 92.5% · #111' in html
+    assert '18.00 s between confirmations · 112.4% of drop regained' in html
     assert 'Exposure by lap distance' in html and '60–70% 4.62 (1 / 13.0 s)' in html
     assert '<td>60–70% × 1</td><td>90–100% × 1</td>' in html
     assert '<td>14–44</td><td>75</td><td>45–75</td><td>81–111</td>' in html
@@ -264,9 +268,25 @@ def check_service(browser, url, root, baseline):
         assert location.locator('dl').first.locator('dd').all_inner_texts() == [
             'L1 · 11.7% → L1 · 36.7%', 'L1 · 37.5% → L1 · 62.5%', 'L1 · 67.5% → L1 · 92.5%']
         assert location.locator('dl').last.locator('dd').all_inner_texts() == ['60–70% × 1', '90–100% × 1']
+        timing = location.locator('.thermal-timing')
+        assert '18.00 s between confirmations · 112.4% of drop regained' in timing.inner_text()
+        assert timing.locator('dd').all_inner_texts() == [
+            'Cooling', 'Reheat', 'L1 · 37.5%', 'L1 · 67.5%', 'L1 · 37.5%', 'L1 · 67.5%',
+            'L1 · 62.5%', 'L1 · 92.5%', '0.00 s', '0.00 s', '15.00 s', '15.00 s']
+        assert location.locator('dl').nth(2).locator('dd').all_inner_texts() == ['30–40% × 1', '60–70% × 1']
+        assert timing.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        timing.evaluate("el=>el.scrollIntoView({block:'center'})")
+        page.screenshot(path=f'test-results/onset-{w}.png')
         location.evaluate("el=>el.scrollIntoView({block:'center'})")
         assert tires.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
         page.screenshot(path=f'test-results/track-thermal-{w}.png')
+        for name, expected in [('Cooling delay (s)', '15.00'), ('Reheat delay (s)', '15.00'),
+                               ('Confirmation gap (s)', '18.00'), ('Drop regained (%)', '112.43')]:
+            metric.select_option(label=name+' · 15 s hold')
+            row = tires.locator('.tire-result tbody tr').nth(1)
+            cells = row.locator('td').all_inner_texts()
+            assert cells[:3] == ['—', expected, '—'], (name, cells)
+            assert tires.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
         metric.select_option(label='Drops/min · 15 s hold')
         rates = tires.locator('.thermal-exposure')
         rates.get_by_role('button', name='RF', exact=True).click()
@@ -299,6 +319,7 @@ def check_service(browser, url, root, baseline):
         panel.locator('.export-experiment').click()
     omitted = event.value.path().read_text(encoding='utf8')
     assert 'Thermal history · retained laps' not in omitted
+    assert 'Estimated onset and recovery' not in omitted and 'L1 · 37.5% · #45' not in omitted
     assert 'Exposure by lap distance' not in omitted and '1 / 13.0 s' not in omitted
     assert 'Track positions · latest drop' not in omitted
     assert 'Sustained surface events' not in omitted and '81–111' not in omitted

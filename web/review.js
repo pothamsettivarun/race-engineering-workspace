@@ -346,9 +346,13 @@ const Review=(()=>{
       const duration=context.sustained_rule?.[field]??'—';
       const suffix=' · '+duration+' s hold';
       return [['drops',null,'Drops'+suffix,field],['rises',null,'Reheats'+suffix,field],
-        ['drops_per_min',null,'Drops/min'+suffix,field],['rises_per_min',null,'Reheats/min'+suffix,field]];
+        ['drops_per_min',null,'Drops/min'+suffix,field],['rises_per_min',null,'Reheats/min'+suffix,field],
+        ...[['drop_delay_s','Cooling delay (s)'],['reheat_delay_s','Reheat delay (s)'],
+          ['confirmation_gap_s','Confirmation gap (s)'],['restored_pct','Drop regained (%)']]
+          .map(([k,label])=>[k,null,label+suffix,field,'median'])];
     });
   }
+  const onsetNote='Onset is the final 2 °C departure that leads to a confirmed hold. Delay runs from onset to confirmation. Recovery uses completed reheats only and can exceed 100%.';
   const exposureNote='Rates use all observed off-pit time before the lap. Each band shows confirmations per minute, with count and seconds below. Short observations can exaggerate rates. A dash means no usable exposure or insufficient history.';
   const bandLabel=i=>i===10?'Unknown':i*10+'–'+(i+1)*10+'%';
   const exposureSeconds=s=>s>0&&s<.05?'<0.05':number(s,1);
@@ -386,18 +390,39 @@ const Review=(()=>{
       ' °C apart. Counts cover this wheel’s history. Temperatures show the latest drop and any recovery. Pit entry ends a sequence. Surface events cannot establish heat cycles.';
   }
   const positionNote='Positions mark observations. A drop may develop over several segments.';
+  const trackPoint=p=>p?'L'+p.lap+' · '+p.pct.toFixed(1)+'%':'—';
   function eventPositions(context,event){
     const track=event?.track;
-    const point=p=>p?'L'+p.lap+' · '+p.pct.toFixed(1)+'%':'—';
-    const span=key=>track?.[key]?.map(point).join(' → ')??'—';
+    const span=key=>track?.[key]?.map(trackPoint).join(' → ')??'—';
     const p=track?.confirmed;
     const segment=p&&context.corners?.segments?.find(s=>s.ranges.some(([a,b])=>a<=p.pct%100&&p.pct%100<b));
-    return [point(p)+(segment?' · '+segment.label:''),span('high'),span('low'),span('rise')];
+    return [trackPoint(p)+(segment?' · '+segment.label:''),span('high'),span('low'),span('rise')];
   }
-  function positionCounts(report,phase){
-    const bins=report?.by_position?.[phase];
+  function positionCounts(report,phase,onset=false){
+    const bins=(onset?report?.timing?.onset_by_position:report?.by_position)?.[phase];
     if(!bins)return report?.[phase]===0?'None':'—';
     return bins.flatMap((n,i)=>n?[bandLabel(i)+' × '+n]:[]).join(' · ')||'None';
+  }
+  function recoveryLabel(t){
+    if(!t)return '—';
+    if(t.status==='interrupted')return 'Interrupted before reheat';
+    if(t.status==='open')return 'Reheat unconfirmed at lap start';
+    return number(t.confirmation_gap_s,2)+' s between confirmations · '+number(t.restored_pct,1)+'% of drop regained';
+  }
+  function timingDetail(report){
+    const t=report.timing;
+    if(!t)return '';
+    const row=(label,format)=>'<dt>'+esc(label)+'</dt>'+[t.drop,t.reheat].map(
+      phase=>'<dd>'+esc(phase?format(phase):'—')+'</dd>').join('');
+    return '<div class="thermal-timing"><dl><dt>Latest event</dt><dd>Cooling</dd><dd>Reheat</dd>'+
+      row('Onset · '+t.departure_c+' °C',p=>trackPoint(p.onset_position))+
+      row('Hold starts',p=>trackPoint(p.threshold_position))+
+      row('Confirmed',p=>trackPoint(p.confirmed_position))+
+      row('Onset to hold',p=>number(p.onset_to_threshold_s,2)+' s')+
+      row('Total delay',p=>number(p.onset_to_confirm_s,2)+' s')+
+      '</dl><p>'+esc(recoveryLabel(t))+'</p></div>'+
+      '<p>Onset estimates · by lap distance</p><dl><dt>Drops</dt><dd>'+esc(positionCounts(report,'drops',true))+
+      '</dd><dt>Reheats</dt><dd>'+esc(positionCounts(report,'rises',true))+'</dd></dl>';
   }
   function eventLocations(context,lap,field){
     const rows=wheels.map(w=>{
@@ -410,7 +435,7 @@ const Review=(()=>{
       return '<details class="drop-location"><summary><strong>'+w+'</strong> · '+
         (where==='—'?'Position unavailable':esc(where))+rail+'</summary><dl>'+
         ['High','Lowest','Reheat'].map((phase,i)=>'<dt>'+phase+'</dt><dd>'+esc(windows[i])+'</dd>').join('')+
-        '</dl><p>All confirmations · by lap distance</p><dl><dt>Drops</dt><dd>'+esc(positionCounts(report,'drops'))+
+        '</dl>'+timingDetail(report)+'<p>All confirmations · by lap distance</p><dl><dt>Drops</dt><dd>'+esc(positionCounts(report,'drops'))+
         '</dd><dt>Reheats</dt><dd>'+esc(positionCounts(report,'rises'))+'</dd></dl></details>';
     }).join('');
     return rows?'<div class="drop-positions"><p>Latest drop confirmed · lap position</p>'+rows+'</div>':'';
@@ -423,6 +448,7 @@ const Review=(()=>{
       const lap=context[side].laps[p[side]];
       const source=metric[3]?lap.wheel_history?.[w]?.[metric[3]]:
         thermalMetrics.includes(metric)?lap.wheel_history?.[w]?.thermal:lap.tire_readings?.[w];
+      if(metric[4]==='median')return source?.timing?.medians?.[key]??null;
       const value=key.endsWith('_per_min')?source?.exposure?.[key]:source?.[key];
       return (index===null?value:value?.[index])??null;
     };
@@ -517,7 +543,8 @@ const Review=(()=>{
       <select aria-label="Tire measurement"><optgroup label="Lap readings">${options(tireMetrics)}</optgroup>
       <optgroup label="Across the tread · lap mean">${options(treadMetrics)}</optgroup>
       <optgroup label="Thermal history · before lap">${options(thermalMetrics)}</optgroup>
-      <optgroup label="Sustained surface changes">${options(events)}</optgroup></select></div>
+      <optgroup label="Sustained surface changes">${options(events.filter(m=>!m[4]))}</optgroup>
+      <optgroup label="Onset and recovery · wheel medians">${options(events.filter(m=>m[4]))}</optgroup></select></div>
       <div class="tire-result"></div>
       <div class="tread-profile"></div>
       <div class="thermal-exposure" hidden>
@@ -529,14 +556,14 @@ const Review=(()=>{
     const select=host.querySelector('select'),exposure=host.querySelector('.thermal-exposure');
     let wheel=wheels[0];
     function render(i,indices){
-      const metric=metrics[select.selectedIndex],profile=treadMetrics.includes(metric);
+      const metric=metrics[Number(select.value)],profile=treadMetrics.includes(metric);
       const points=(w,side)=>treadMetrics.slice(0,3).map(m=>number(tireValues(context,pairs[i],w,m)[side])).join(' / ');
       host.querySelector('.tread-profile').innerHTML=profile?`
         <table><caption>Lap mean · Left / Middle / Right · °C</caption>
         <thead><tr><th>Wheel</th><th>Baseline</th><th>Current</th></tr></thead>
         <tbody>${wheels.map(w=>`<tr><th scope="row">${w}</th><td>${points(w,0)}</td><td>${points(w,1)}</td></tr>`).join('')}</tbody></table>`:'';
       const event=metric[3],thermal=thermalMetrics.includes(metric)||event;
-      const rate=metric[0].endsWith('_per_min'),digits=rate?2:event?0:1;
+      const rate=metric[0].endsWith('_per_min'),median=metric[4]==='median',digits=rate||median?2:event?0:1;
       exposure.hidden=!rate;
       if(rate){
         const buttons=exposure.querySelectorAll('button');
@@ -564,18 +591,18 @@ const Review=(()=>{
         return historyTable(run+' · prior surface °C',
           ['Wheel','Mean','Peak','Drop','Reheat'],readings);
       }).join(''):'';
-      host.querySelector('.tire-hint').textContent=(event?eventNote(context,event)+' '+positionNote:thermal?thermalNote:profile?treadNote:
+      host.querySelector('.tire-hint').textContent=(event?eventNote(context,event)+' '+positionNote+' '+onsetNote:thermal?thermalNote:profile?treadNote:
         'Surface uses the mean across the tread. Prior 30 s covers continuous running before the lap.')+
         (event?' A dash means insufficient history or no confirmed level.':thermal?' A dash means insufficient readings or no later observation.':' A dash means the reading was missing, fixed or incomplete.');
       const rows=wheels.map(w=>{
         const [b,a,d]=tireValues(context,pairs[i],w,metric);
         const diffs=indices.map(j=>tireValues(context,pairs[j],w,metric)[2]).filter(v=>v!=null);
         return `<tr><th scope="row">${w}</th><td>${number(b,digits)}</td><td>${number(a,digits)}</td><td>${signed(d,digits)}</td>
-          <td>${signed(pairedMedian(diffs),rate?2:1)}${diffs.length!==indices.length?' ('+diffs.length+')':''}</td></tr>`;
+          <td>${signed(pairedMedian(diffs),rate||median?2:1)}${diffs.length!==indices.length?' ('+diffs.length+')':''}</td></tr>`;
       });
       host.querySelector('.tire-result').innerHTML=`<table><thead><tr><th>Wheel</th><th>Baseline</th><th>Current</th>
         <th>Δ pair</th><th>Median Δ</th></tr></thead><tbody>${rows.join('')}</tbody></table>
-        <p>${indices.includes(i)?'Selected pair':'Selected pair excluded'} · Median across ${indices.length} retained pair${indices.length===1?'':'s'}. Counts in parentheses show partial coverage.</p>`;
+        <p>${median?'Wheel history medians · ':''}${indices.includes(i)?'Selected pair':'Selected pair excluded'} · Median across ${indices.length} retained pair${indices.length===1?'':'s'}. Counts in parentheses show partial coverage.</p>`;
       select.onchange=()=>render(i,indices);
     }
     return render;
@@ -587,7 +614,7 @@ const Review=(()=>{
       <tbody>${rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v??'—')+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`;
     const tireTable=metrics=>table(['Wheel',...metrics.map(m=>m[2])],wheels.map(w=>[w,...metrics.map(m=>{
       const ds=indices.map(j=>tireValues(context,pairs[j],w,m)[2]).filter(v=>v!=null);
-      return signed(pairedMedian(ds),m[0].endsWith('_per_min')?2:1)+' ('+ds.length+')';
+      return signed(pairedMedian(ds),m[4]||m[0].endsWith('_per_min')?2:1)+' ('+ds.length+')';
     })]));
     const fields=values=>values.length?table(['Group','Field','Baseline','Current'],values.map(c=>[c.group,c.setting,c.baseline,c.current])):'No recorded differences.';
     const deltas=indices.map(i=>pairs[i].delta_s),med=pairedMedian(deltas);
@@ -646,7 +673,9 @@ const Review=(()=>{
           thermalRows(t=>[number(t?.drop_c??null),t?.drop_start,t?.drop_end,number(t?.trough_c??null),number(t?.reheat_c??null),t?.reheat_sample]))}`:''}
       ${indices.length?eventFields.map(field=>`<h3>Sustained surface events · ${esc(context.sustained_rule?.[field]??'—')} s</h3>
         <p>${esc(eventNote(context,field))}</p>
-        ${tireTable(eventMetrics(context).filter(m=>m[3]===field))}
+        ${tireTable(eventMetrics(context).filter(m=>m[3]===field&&!m[4]))}
+        <h4>Wheel history medians · paired differences</h4><p>${esc(onsetNote)}</p>
+        ${tireTable(eventMetrics(context).filter(m=>m[3]===field&&m[4]))}
         <p>Counts accumulate before each lap. Repeated laps can share events. Sample ranges include both endpoints.</p>
         ${table(['Run','Lap','Wheel','Drops','Rises','Latest high °C','Low °C','Rise to °C'],
           thermalRows(e=>[e?.drops,e?.rises,...['high_c','low_c','rise_c'].map(k=>number(e?.latest?.[k]??null))],field))}
@@ -656,6 +685,16 @@ const Review=(()=>{
         <h4>Track positions · latest drop</h4><p>${esc(positionNote)}</p>
         ${table(['Run','Reviewed lap','Wheel','Drop confirmed','High window','Lowest window','Reheat window'],
           thermalRows(e=>eventPositions(context,e?.latest),field))}
+        <h4>Estimated onset and recovery</h4>
+        <p>Onset marks the final 2 °C departure leading into a confirmed hold. Positions include sample numbers. Recovery compares the sustained rise with the full high-to-low drop.</p>
+        ${['drop','reheat'].map(phase=>table(['Run','Reviewed lap','Wheel',phase==='drop'?'Cooling onset':'Reheat onset','Hold starts','Confirmed','Onset to hold (s)','Onset to confirmation (s)'],
+          thermalRows(e=>{
+            const t=e?.timing?.[phase];
+            return ['onset','threshold','confirmed'].map(k=>t?trackPoint(t[k+'_position'])+' · #'+t[k]:'—')
+              .concat([number(t?.onset_to_threshold_s??null,2),number(t?.onset_to_confirm_s??null,2)]);
+          },field))).join('')}
+        ${table(['Run','Reviewed lap','Wheel','Recovery','Drop onsets','Reheat onsets'],
+          thermalRows(e=>[recoveryLabel(e?.timing),positionCounts(e,'drops',true),positionCounts(e,'rises',true)],field))}
         <h4>All confirmations · by lap distance</h4><p>Counts accumulate through each wheel history. Do not add overlapping histories. The timing line begins the first band.</p>
         ${table(['Run','Reviewed lap','Wheel','Drops','Reheats'],
           thermalRows(e=>[positionCounts(e,'drops'),positionCounts(e,'rises')],field))}

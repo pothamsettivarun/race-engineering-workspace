@@ -227,9 +227,9 @@ def _history_peaks(data, wheel, histories, rate):
             low, high = np.full(3, np.inf), np.full(3, -np.inf)
             trace = _ThermalTrace()
             exposure = ThermalExposure(data, origin, rate)
-            short, long = TrackCounts(data), TrackCounts(data)
-            events = Sustained(rate, on_confirmation=short.add)
-            extended = Sustained(rate, hold_s=LONG_HOLD_S, on_confirmation=long.add)
+            short, long = TrackCounts(data, keys), TrackCounts(data, keys)
+            events = Sustained(rate, on_transition=short.transition)
+            extended = Sustained(rate, hold_s=LONG_HOLD_S, on_transition=long.transition)
         indices = np.flatnonzero(data['OnPitRoad'][cursor:lo] == 0)+cursor
         cursor = lo
         if indices.size:
@@ -249,6 +249,7 @@ def _history_peaks(data, wheel, histories, rate):
                 report = detector.snapshot()
                 if report and report['latest']:
                     counts.locate(report['latest'])
+                    report['timing'] = counts.timing(detector.low is None or bool(data['OnPitRoad'][lo-1]))
                     report['by_position'] = {k: v.copy() for k, v in counts.bins.items()}
                 if report:
                     report['exposure'] = exposure.snapshot(counts.bins)
@@ -294,7 +295,15 @@ class ThermalExposure:
 class TrackCounts:
     """Count confirmation samples once, even with multiple events between snapshots."""
 
-    def __init__(self, data):
+    # Retrospective departure marker. It never triggers an event by itself.
+    departure_c = 2.
+
+    def __init__(self, data, keys):
+        self.times = data['SessionTime']
+        self.temperatures = [data[k] for k in keys]
+        self.latest = {}
+        self.onsets = {'drops': [0]*11, 'rises': [0]*11}
+        self.series = dict(drop_delay_s=[], reheat_delay_s=[], confirmation_gap_s=[], restored_pct=[])
         self.laps = data.get('Lap')
         self.fraction = data.get('LapDistPct')
         # Ten equal lap-distance bins followed by unlocated events.
@@ -308,10 +317,45 @@ class TrackCounts:
             return dict(lap=int(lap), pct=100*f)
         return None
 
-    def add(self, phase, sample):
+    def band(self, sample):
         point = self.point(sample)
-        index = int((point['pct'] % 100)//10) if point else 10
-        self.bins[phase][index] += 1
+        return int((point['pct'] % 100)//10) if point else 10
+
+    def transition(self, phase, source, target):
+        """Backtrack only within the sequence that produced this confirmation."""
+        direction = -1 if phase == 'drops' else 1
+        reference, _, start = source
+        _, threshold, confirmed = target
+        # Start at the last sample still short of the departure margin.
+        # The source endpoint is guaranteed to be on the original side.
+        tread = np.array([t[start:threshold] for t in self.temperatures], dtype=float)
+        prior = np.flatnonzero(direction*(tread.mean(axis=0)-reference) < self.departure_c)
+        onset = start+int(prior[-1])+1
+        self.bins[phase][self.band(confirmed)] += 1
+        self.onsets[phase][self.band(onset)] += 1
+        delay = float(self.times[confirmed]-self.times[onset])
+        if phase == 'drops':
+            self.latest = {}
+            self.high_c = reference
+            self.series['drop_delay_s'].append(delay)
+        else:
+            self.series['reheat_delay_s'].append(delay)
+            self.series['confirmation_gap_s'].append(float(self.times[confirmed]-self.times[self.latest['drops']['confirmed']]))
+            self.series['restored_pct'].append(100*(target[0]-reference)/(self.high_c-reference))
+        self.latest[phase] = dict(onset=onset, threshold=threshold, confirmed=confirmed,
+                                  onset_position=self.point(onset), threshold_position=self.point(threshold),
+                                  confirmed_position=self.point(confirmed),
+                                  onset_to_threshold_s=float(self.times[threshold]-self.times[onset]),
+                                  onset_to_confirm_s=delay)
+
+    def timing(self, interrupted):
+        drop, rise = self.latest['drops'], self.latest.get('rises')
+        return dict(departure_c=self.departure_c, drop=drop, reheat=rise,
+                    status='reheated' if rise else 'interrupted' if interrupted else 'open',
+                    confirmation_gap_s=self.series['confirmation_gap_s'][-1] if rise else None,
+                    restored_pct=self.series['restored_pct'][-1] if rise else None,
+                    medians={key: float(np.median(values)) if values else None for key, values in self.series.items()},
+                    onset_by_position={k: v.copy() for k, v in self.onsets.items()})
 
     def locate(self, event):
         positions = {'confirmed': self.point(event['confirmed_at'])}

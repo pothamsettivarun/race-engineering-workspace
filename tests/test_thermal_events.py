@@ -149,6 +149,75 @@ class EventTests(unittest.TestCase):
         self.assertEqual(event(30), trace(values, 30)[30]['LF']['sustained'])
         self.assertEqual(event(24), trace(values[:24]+[-400]*7, 24)[24]['LF']['sustained'])
 
+    def test_final_departure_before_hold_and_recovery_use_original_samples(self):
+        # A brief departure at 6 returns inside the margin. The later low moves
+        # the recovery baseline without moving the original onset or threshold.
+        values = ([80]*6+[77, 79, 78, 76, 72]+[70]*6+[65]*6+
+                  [67, 66, 67, 72]+[77]*6+[0])
+        x = trace(values, 11, 17, 23, 32, 33)
+        def event(i):
+            return x[i]['LF']['sustained']
+        self.assertNotIn('timing', event(11))
+        early, late = event(17)['timing'], event(33)['timing']
+        drop = early['drop']
+        self.assertEqual((drop['onset'], drop['threshold'], drop['confirmed']), (8, 11, 16))
+        self.assertEqual((drop['onset_to_threshold_s'], drop['onset_to_confirm_s']), (3, 8))
+        self.assertEqual(drop, late['drop'])
+        self.assertEqual(event(23)['latest']['low_samples'], [17, 22])
+        self.assertIsNone(drop['onset_position'])
+        self.assertEqual(early['status'], 'open')
+        self.assertIsNone(event(32)['timing']['reheat'])
+        self.assertIsNone(early['restored_pct'])
+        rise = late['reheat']
+        self.assertEqual((rise['onset'], rise['threshold'], rise['confirmed']), (25, 27, 32))
+        self.assertEqual(late['status'], 'reheated')
+        self.assertEqual(late['restored_pct'], 80.)
+        self.assertEqual(late['confirmation_gap_s'], 16.)
+        self.assertEqual(event(33), trace(values, 33)[33]['LF']['sustained'])
+        self.assertEqual(event(17), trace(values[:17]+[120]*17, 17)[17]['LF']['sustained'])
+
+    def test_medians_count_each_confirmation_once_and_exclude_open_recoveries(self):
+        v = [80]*6+[70]*6+[82]*6+[68]*6+[68]*3+[78]*6+[64]*6+[75]
+        early, late = (trace(v, 12, 18, 24, 33, 39)[i]['LF']['sustained']['timing'] for i in (12,39))
+        self.assertIsNone(early['medians']['restored_pct'])
+        self.assertIsNone(late['restored_pct'])
+        self.assertEqual(late['status'], 'open')
+        self.assertEqual(late['medians']['drop_delay_s'], 5.)
+        self.assertEqual(late['medians']['reheat_delay_s'], 5.)
+        self.assertEqual(late['medians']['confirmation_gap_s'], 7.5)
+        self.assertAlmostEqual(late['medians']['restored_pct'], (120+100*10/14)/2)
+        self.assertEqual(late, trace(v, 39)[39]['LF']['sustained']['timing'])
+
+    def test_unfinished_recovery_is_censored_at_pit_or_gap(self):
+        v = [80]*6+[68]*6+[88]*10
+        t = np.arange(len(v), dtype=float)
+        for kwargs in (dict(pit=(12, 13)), dict(times=t+np.where(t>=12, .6, 0.))):
+            result = trace(v, 12, 13, 21, **kwargs)
+            for i, status in ((12, 'open'), (13, 'interrupted'), (21, 'interrupted')):
+                row = result[i]['LF']['sustained']['timing']
+                self.assertEqual(row['status'], status)
+                self.assertIsNone(row['confirmation_gap_s'])
+                self.assertIsNone(row['reheat'])
+        complete = trace(v, 21)[21]['LF']['sustained']['timing']
+        self.assertGreater(complete['restored_pct'], 100.)
+        self.assertEqual(complete['drop']['onset'], 6)
+
+    def test_onset_counts_capture_multiple_events_and_a_timing_line_crossing(self):
+        v = np.repeat([80., 68., 80., 68., 80.], 6)
+        ticks = np.arange(len(v))
+        data = dict(SessionTime=ticks, SessionNum=ticks*0, OnPitRoad=ticks*0,
+                    LFtempL=v-1, LFtempM=v, LFtempR=v+1,
+                    Lap=ticks//10+1, LapDistPct=(ticks%10)/10)
+        result = wheel_histories(data, {'LF': ticks}, [12, 24], [], 1)
+        early = result[12]['LF']['sustained']['timing']
+        late = result[24]['LF']['sustained']['timing']
+        self.assertEqual(early['drop']['onset_position'], dict(lap=1, pct=60.))
+        self.assertEqual(early['drop']['confirmed_position'], dict(lap=2, pct=10.))
+        self.assertEqual(sum(early['onset_by_position']['drops']), 1)
+        self.assertEqual(late['onset_by_position']['drops'], [0,0,0,0,0,0,1,0,1,0,0])
+        self.assertEqual(late['onset_by_position']['rises'][2], 1)
+        self.assertIsNone(late['reheat'])
+
     def test_no_pair_across_a_stop_gap_or_tire_change(self):
         v = [90]*6+[65]*7+[80]*12+[0]
         for kwargs in [dict(pit=(6,)), dict(times=np.arange(26)+np.r_[np.zeros(6),np.full(20,.7)])]:
