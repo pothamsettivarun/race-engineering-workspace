@@ -15,7 +15,12 @@ RANK_TOL = 1e-6
 
 
 def _predict(bank, model, run, steps=None):
+    locked = run.get('fit_steps')
+    if steps is None and locked is not None:
+        steps = locked
     trace, _ = replay(bank, model, run, refinement=2 if steps is None else 1, minimum_steps=steps)
+    if locked is not None and not np.array_equal(trace['substeps'], locked):
+        raise ValueError('Fixed fit grid is insufficient for a candidate.')
     # Timing studies can split intervals at observation instants. Integrate
     # the entire lead-in and score only those designated interval ends.
     force = trace['force_n']
@@ -34,12 +39,12 @@ def _observed(run):
     return force
 
 
-def _jacobian(bank, model, run, steps):
+def _jacobian(bank, model, run, steps, probe=PROBE):
     # Use the same finer RK grid on either side of the central difference.
     # A finite-difference column is d(Fx,Fy) / d(log parameter).
     values = np.array(list(asdict(model).values()), float)
     columns = []
-    for delta in np.eye(len(values))*PROBE:
+    for delta in np.eye(len(values))*probe:
         sides = []
         for direction in (-1, 1):
             perturbed = Carcass(*(values*np.exp(direction*delta)))
@@ -47,7 +52,7 @@ def _jacobian(bank, model, run, steps):
             if not np.array_equal(used, steps):
                 raise ValueError('Inconsistent integrator grids in sensitivity probe.')
             sides.append(force)
-        columns.append(((sides[1]-sides[0])/(2*PROBE)).ravel())
+        columns.append(((sides[1]-sides[0])/(2*probe)).ravel())
     return np.column_stack(columns)
 
 
@@ -61,13 +66,13 @@ def _diagnostics(jac):
                 weakest_log_direction=dict(zip(NAMES, vt[-1].tolist())))
 
 
-def _linearize(bank, model, runs, observations, *, pooled=False):
+def _linearize(bank, model, runs, observations, *, pooled=False, probe=PROBE):
     errors, blocks = [], []
     for run, observed in zip(runs, observations):
         force, steps = _predict(bank, model, run)
         scale = math.sqrt(sum(map(len, observations)) if pooled else len(force)*len(runs))
         errors.append((force-observed).ravel()/scale)
-        blocks.append(_jacobian(bank, model, run, steps)/scale)
+        blocks.append(_jacobian(bank, model, run, steps, probe)/scale)
     return np.concatenate(errors), np.vstack(blocks), blocks
 
 
@@ -78,10 +83,12 @@ def _unique(runs):
                 raise ValueError('Repeated command trace. Use independent maneuvers.')
 
 
-def identify(bank, training, initial, *, factor=2., iterations=20, pooled=False):
+def identify(bank, training, initial, *, factor=2., iterations=20, pooled=False, probe=PROBE, trace=None):
     """Bounded damped least squares in log ratios, equal run weights unless pooled."""
     if (not training or not 1 < factor < math.inf or type(iterations) is not int or iterations < 1):
         raise ValueError('Supply training runs, a bound factor above one and a positive iteration limit.')
+    if not 0 < probe < 1:
+        raise ValueError('Supply a finite positive log sensitivity step below one.')
     _unique(training)
     observations = [_observed(run) for run in training]
     weights = np.asarray([len(x) if pooled else 1 for x in observations], float)
@@ -95,7 +102,7 @@ def identify(bank, training, initial, *, factor=2., iterations=20, pooled=False)
     stop = 'iteration_limit'
     rejected = 0
     for iteration in range(iterations+1):
-        r, jac, blocks = _linearize(bank, model, training, observations, pooled=pooled)
+        r, jac, blocks = _linearize(bank, model, training, observations, pooled=pooled, probe=probe)
         diag = _diagnostics(jac)
         error = float(np.linalg.norm(r))
         history.append(error)
@@ -112,6 +119,10 @@ def identify(bank, training, initial, *, factor=2., iterations=20, pooled=False)
             design = np.vstack((jac, np.diag(scale*math.sqrt(damping))))
             step = np.linalg.lstsq(design, np.r_[-r, np.zeros(len(base))], rcond=None)[0]
             trial = np.clip(z+step, -bound, bound)
+            if trace is not None:
+                trace.append(dict(iteration=iteration, rmse_n=error, damping=float(damping),
+                                  step=float(np.max(np.abs(trial-z))),
+                                  scaled_gradient=float(np.max(np.abs(jac.T@r)/scale))))
             if np.max(np.abs(trial-z)) < 1e-7:
                 stop = 'stationary' if damping <= 1 else 'stalled'
                 break
@@ -123,6 +134,8 @@ def identify(bank, training, initial, *, factor=2., iterations=20, pooled=False)
                 # A trial may leave brush support. Never clip the commanded slips.
                 loss = math.inf
                 rejected += 1
+            if trace is not None:
+                trace[-1]['trial_rmse_n'] = math.sqrt(loss) if math.isfinite(loss) else None
             if loss < error**2:
                 z, model = trial, candidate
                 damping = max(damping/3, 1e-10)

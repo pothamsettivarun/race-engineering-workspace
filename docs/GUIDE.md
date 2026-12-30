@@ -798,6 +798,16 @@ python brush_coverage.py output/kit.tar --trials 96 --workers 6 --shared-clock-s
 
 Read `accepted` and `blocked` first. Within each scenario compare `force.independent` and `force.joint` at the same multiplier. Each reports pointwise hit fractions and Monte Carlo standard errors in Fx, Fy order. The same comparison under `parameters` follows `parameter_order`. Widths are frozen before resampling. See [V12 methods and limits](TRANSIENT_TIRE_RESEARCH.md#brush-v12-shared-clocks-and-coverage).
 
+### Check Brush V13 convergence
+
+Run the [V13 diagnostic study](TRANSIENT_TIRE_RESEARCH.md#brush-v13-convergence-and-nonlinear-uncertainty) with the same KIT archive. Use a new output file.
+
+```powershell
+python brush_convergence.py output/kit.tar --trials 96 --workers 6 --output output/convergence.json
+```
+
+Read `calibration.failures` and `evaluation.failures` for the seed child index, original trace and numerical retries. Compare the empirical and local limits under `comparison` on the same accepted evaluation trials. Both coverage and mean width matter. Bands are unavailable below 39 accepted calibration trials or two evaluation trials. The [thermal prototype](TIRE_HEAT.md) is a separate offline energy check.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

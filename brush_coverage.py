@@ -58,7 +58,7 @@ def freeze(bank, shared):
     return (bank, train, blind, starts, pair, rows), truth, budget
 
 
-def trial(seed, context, shared):
+def trial(seed, context, shared, *, diagnose=None):
     bank, clean, held, starts, pair, rows = context
     rng = np.random.default_rng(seed)
     common = rng.normal(size=2)*shared
@@ -73,8 +73,11 @@ def trial(seed, context, shared):
         *runs, evaluation = _aligned([*train, held], starts, channels, rows)
     except ValueError as exc:
         return dict(blocked=str(exc))
-    fit = identify(bank, runs, INITIAL, pooled=True)
+    trace = [] if diagnose else None
+    fit = identify(bank, runs, INITIAL, pooled=True, trace=trace)
     if not fit['interior_solution']:
+        if diagnose:
+            return dict(blocked=fit['stop'], diagnostic=diagnose(bank, runs, fit, trace, common))
         return dict(blocked=fit['stop'])
     predicted = _predict(bank, Carcass(**fit['parameters']), evaluation)[0]
     return dict(parameters=[fit['parameters'][k] for k in NAMES], force=predicted)

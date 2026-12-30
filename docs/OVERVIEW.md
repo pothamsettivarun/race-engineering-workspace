@@ -1740,6 +1740,8 @@ Stint has an optional [offline bench experiment](GUIDE.md#run-the-tire-bench-stu
 
 [Brush V12](GUIDE.md#check-brush-v12-coverage) moves both force clocks together for common reference errors. A repeated synthetic experiment compares independent and shared-clock uncertainty bands on the same fitted outputs, counts failed fits separately and reports sampling error across trials.
 
+[Brush V13](GUIDE.md#check-brush-v13-convergence) traces failed fits, retries on controlled numerical grids and compares local uncertainty with signed error bands on separate synthetic draws. The [physical tire heat prototype](TIRE_HEAT.md) integrates three surface and tread bands, carcass, cavity gas and rim, with an energy ledger. Both remain offline.
+
 #### Predicted wheel speeds and brake modulation
 
 The experiment follows the separation between wheel torque and vehicle motion in MathWorks’ [Longitudinal Wheel](https://www.mathworks.com/help/vdynblks/ref/longitudinalwheel.html) and [Vehicle Body](https://www.mathworks.com/help/vdynblks/ref/vehiclebody1doflongitudinal.html) references. The [tire-road interaction reference](https://www.mathworks.com/help/sdl/ref/tireroadinteractionmagicformula.html) describes the signed slip convention. The [ABS example](https://www.mathworks.com/help/simulink/slref/modeling-an-anti-lock-braking-system.html) illustrates feedback from predicted slip. The friction curve, controller rates and vehicle assumptions here are illustrative choices. No Corvette coefficients came from those examples.

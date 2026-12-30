@@ -199,3 +199,20 @@ Freeze one budget on a noise-free calibration and matched repeat 1. Generate ind
 Coverage is the fraction within 1.96 frozen standard deviations, averaged across samples within a trial and then across accepted trials. Three shared-clock fits stalled. Sampling standard errors for the last row were 1.9 and 1.5 percentage points, computed across trials. Parameter coverage in that row was 98.9% for half-patch length, 92.5% and 93.5% for stiffness and 91.4% for damping time. A wider band changes coverage without changing a single fitted value. It can also overstate uncertainty when the assumed common error is absent.
 
 Longitudinal coverage remains low in this stress case. Check the stalled trials, local curvature and sensitivity to timing before treating these widths as reliable. The experiment excludes static curve mismatch, field sensor data, new readout noise and systematic differences between tires.
+
+## Brush V13 convergence and nonlinear uncertainty
+
+V13 reproduces the shared-clock V12 trial sequence, then uses the next 96 independent noise draws on the same synthetic maneuvers and curve bank. The calibration and evaluation batches each accepted 93 of 96. For every blocked fit the report retains its seed child index and reason. Non-interior solves also carry iteration, damping, step, scaled gradient and trial error traces. Three diagnostics retry the training fit from the original start with a tenfold smaller finite-difference step, a fixed finer grid, or both. A common finer grid checks the resulting training errors. The retry code receives no evaluation maneuver and contributes no replacement predictions.
+
+All six stalled solves had full local rank, no active parameter bounds and no rejected out-of-support trials. A smaller probe reached stationarity for five, the fixed grid for three, and the combination for all six. The combined retry changed fine-grid training vector RMSE by less than 0.000001 N in every case. This suggests sensitivity to numerical resolution near convergence. It does not establish parameter uniqueness. The V12 solver and its acceptance rules remain the default.
+
+### Held-out noise draws
+
+Use signed errors (prediction minus synthetic truth) at each force sample and parameter. With n accepted calibration trials, choose rank floor((n+1)/40) from each tail. Subtract the upper error from a prediction for its lower limit and vice versa. The 93 accepted trials give rank two and a continuous exchangeable reference coverage of 90/94, about 95.7%. This interval reflects nonlinear responses of the complete simulation and refit chain. It is specific to this synthetic protocol. The local comparator uses the frozen V12 widths at 1.96 standard deviations.
+
+| Axis | Local coverage | Empirical coverage | Local mean width | Empirical mean width |
+| --- | ---: | ---: | ---: | ---: |
+| Fx | 97.4% | 99.6% | 23.11 N | 29.75 N |
+| Fy | 96.9% | 98.3% | 19.10 N | 20.95 N |
+
+Higher coverage came with wider intervals. Both estimates condition on the original fit being accepted. Sampling errors use whole evaluation trials with calibration limits held fixed. They omit uncertainty from estimating the tails. This tests noise transfer on a repeated maneuver. It provides no physical accuracy score or evidence of transfer between tires. Next, repeat across calibration seeds and maneuver families before selecting a default interval.
