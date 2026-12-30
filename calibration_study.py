@@ -1,4 +1,4 @@
-"""Brush V10. Calibrate two force sensors from markers and step captures."""
+"""Brush V10 and V11. Calibrate two force sensors from markers and step captures."""
 import argparse
 from copy import deepcopy
 from dataclasses import asdict
@@ -10,6 +10,7 @@ import numpy as np
 
 from brush_calibration import calibrate, study
 from brush_dynamic import Bank, COLUMNS
+from brush_uncertainty import propagate
 from brush_nonlinear import Carcass
 from identification_study import TRUTH
 from kit_tydex import DOI, LICENSE, SHA256, read_archive
@@ -57,12 +58,16 @@ def main():
     cli.add_argument('--marker-us', type=float, required=True)
     cli.add_argument('--step-fraction', type=float, required=True)
     cli.add_argument('--axis-n', type=float, required=True)
+    cli.add_argument('--bench-sd', nargs=2, type=float, metavar=('MARKER_US', 'STEP_FRACTION'),
+                     help='Enable V11 with independent per-reading standard uncertainties.')
     cli.add_argument('--output', type=Path, required=True)
     args = cli.parse_args()
     if any(bool(x) != bool(args.train) for x in (args.evaluate, args.starts_s, args.bench)):
         cli.error('Use --train with --evaluate, --bench and --starts-s together.')
     if not 0 < args.sigma_n < np.inf:
         cli.error('Supply positive finite force noise.')
+    if args.bench_sd and not all(0 <= x < np.inf for x in args.bench_sd):
+        cli.error('Supply finite nonnegative bench standard deviations.')
     initial = Carcass(*args.initial)
     records = bench_demo() if args.demo else json.loads(args.bench.read_text(encoding='utf8'))
     limits = dict(marker_limit_us=args.marker_us, step_limit=args.step_fraction)
@@ -84,6 +89,10 @@ def main():
     for repeat, (bank, runs) in enumerate(banks, 1):
         result = study(bank, training, evaluation, starts, calibration, initial, args.sigma_n,
                        args.axis_n, factor=args.factor)
+        if args.bench_sd:
+            result['uncertainty'] = propagate(bank, training, evaluation, starts, records, result,
+                                              initial, *args.bench_sd, factor=args.factor)
+            print('Uncertainty', result['uncertainty']['status'], result['uncertainty'].get('reason', ''))
         results.append(dict(repeat=repeat, pure_runs=runs, **result))
         print('Repeat', repeat, result['status'], result['flags'])
     payload = dict(version='brush-v10-1', source=DOI, license=LICENSE, sha256=SHA256,
@@ -92,6 +101,11 @@ def main():
                    initial=asdict(initial), bound_factor=args.factor, starts_s=starts, bench=records,
                    calibration=calibration, limits=dict(**limits, axis_limit_n=args.axis_n),
                    force_sigma_n=args.sigma_n, provenance=source, results=results)
+    if args.bench_sd:
+        payload.update(version='brush-v11-1', bench_sd=dict(marker_us=args.bench_sd[0],
+                                                           step_fraction=args.bench_sd[1]),
+                       scope='Local standard uncertainty in fitted parameters and predicted logged Fx, Fy. '
+                             'Excludes systematic model discrepancy and new readout noise.')
     encoded = json.dumps(payload, allow_nan=False, indent=2)
     with args.output.open('x', encoding='utf8', newline='\n') as f:
         f.write(encoded+'\n')

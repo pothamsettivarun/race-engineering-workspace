@@ -709,6 +709,16 @@ Inspect `bench` for a reusable JSON example. To supply independent observations 
 
 Use increasing times and sample on both sides of the expected filter time constant. Choose tolerances from your instrument specifications before analysis. Marker and step checks use peak absolute deviations. The force check uses per-axis RMSE in newtons. Inspect each repeat's top-level status and flags. A blocked calibration skips force fitting. Missing evaluation forces allow predictions only. The nested V9 candidate ranking is diagnostic. Even a passing result applies only to the tested signals.
 
+### Propagate Brush V11 uncertainty
+
+Add `--bench-sd 2 .002` to the V10 demo with a new output path. For external runs supply measured standard deviations for a single marker timestamp in microseconds and a normalized step sample in fractions of full scale. The peak tolerances still apply independently. Changing these uncertainty assumptions leaves the demo's generated signals fixed.
+
+```powershell
+python calibration_study.py output/kit.tar --demo --initial 0.10 240000 220000 0.014 --sigma-n 10 --marker-us 15 --step-fraction .01 --axis-n 20 --bench-sd 2 .002 --output output/brush-v11.json
+```
+
+Inspect each repeat's `uncertainty.status`, `parameter_sd`, `prediction_sd_n` and per-direction `effects`. Use `evaluation_rows` for prediction alignment. Parameter order follows V7 in native units. The combined standard deviation includes calibration and training-force noise. Look for large midpoint shifts, missing budgets and the original mismatch flags before interpreting any apparent precision. See [the assumptions and experiment](TRANSIENT_TIRE_RESEARCH.md#brush-v11-calibration-uncertainty).
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

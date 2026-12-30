@@ -148,6 +148,29 @@ Use the V9 synthetic force experiment and freeze the independently fitted instru
 
 Both raw and clock-only controls reached the iteration limit. Both calibrated fits converged. The half-patch estimates were 79.00 and 64.50 mm against 80 mm synthetic truth. A mismatch can reflect the tire curves, dynamics, operating conditions or instrumentation. The residual alone does not distinguish them. Conditional uncertainty still excludes bench error. Physical calibration needs independently captured markers, step responses and force measurements on a matched specimen.
 
+## Brush V11 calibration uncertainty
+
+V11 propagates bench measurement uncertainty into the fitted tire and predicted logged forces. It follows the [NIST first-order propagation rule](https://physics.nist.gov/cuu/Uncertainty/combination.html), including covariance. Supply standard deviations per reading, separately from the V10 peak acceptance limits. The model assumes exact reference times, independent equal-variance marker errors, independent normalized step errors and independent post-filter training force noise. A shared sensor timebase or systematic offset needs a different covariance model.
+
+Each force channel supplies three independent directions. Regress clock offset against centered reference time. The mean offset has standard deviation σ/√n. The slope has standard deviation σ divided by the root sum of squared centered epochs. Perturbing that slope also changes the zero-time offset by minus the mean epoch times the slope change. This preserves the delay and drift covariance. The one-pole filter time uncertainty is the step amplitude standard deviation divided by the norm of the response derivative at the fitted time constant.
+
+Refit all four tire parameters on both sides of each one-standard-deviation direction, preserving nominal observation rows, original initial values and bounds. The half-difference between predictions includes both the instrument change and the refitted tire response. Sum the outer products of parameter shifts and the squared shifts per force sample. Retain midpoint shifts as a nonlinearity diagnostic. Propagate the V10 conditional log-parameter covariance through the evaluation Jacobian separately, then add the independent variance components. A lost observation row or unresolved fit withholds the budget. Evaluation measurements never enter the refits.
+
+### Synthetic results
+
+Use V10's 2 µs marker jitter and 0.002 normalized step noise. Both curve banks completed all 12 perturbation fits. The table gives local standard uncertainties for the matched bank.
+
+| Output | Calibration | Training force noise | Combined |
+| --- | ---: | ---: | ---: |
+| Half-patch length, mm | 0.191 | 1.172 | 1.188 |
+| Longitudinal stiffness, kN/m | 0.170 | 1.588 | 1.597 |
+| Lateral stiffness, kN/m | 0.097 | 1.033 | 1.038 |
+| Damping time, ms | 0.0063 | 0.0908 | 0.0911 |
+| Fx, RMS of sample standard deviations, N | 0.503 | 4.934 | 4.959 |
+| Fy, RMS of sample standard deviations, N | 0.503 | 4.360 | 4.389 |
+
+Filter response contributed more than either timing direction on this trace. The largest force midpoint shift was below 0.002 N. The alternate bank's combined RMS uncertainties were 4.38 N longitudinally and 4.27 N laterally, while its actual axis errors were 97.84 N and 43.60 N. Calibration uncertainty under these assumptions cannot explain that discrepancy. Both V10 mismatch flags remain. The estimates exclude model discrepancy, new readout noise, clock resets and changes of specimen. They provide no guarantee of interval coverage or physical tire accuracy.
+
 ## Acquisition and acceptance plan
 
 1. **Match the tire first.** Record construction, size, rim, surface, direction, pressure, temperature, camber, conditioning and wear. Repeat steady sweeps on that specimen. Check sign, units, zero offsets and force scale against settled portions before fitting timing.
