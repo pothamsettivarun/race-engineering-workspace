@@ -126,6 +126,28 @@ Four synthetic pure probes begin 0, 1, 20 and 21 seconds after synchronization. 
 
 On matched curves, adding drift moved the estimated half-patch from 123.09 to 78.92 mm against 80 mm truth. The first three candidates reached parameter bounds. On the second repeat, the filter-only fit reached its iteration limit. The complete instrument won training on both repeats, yet its held-out error on the second exceeded the filter-only result. Independent clock measurements and matched tire curves remain essential. These scores apply to predicted logged forces.
 
+## Brush V10 sensor calibration and mismatch
+
+V9 included the generating instrument among its candidates. V10 estimates the two clocks and filters from separate bench signals before looking at tire force. [LSL's synchronization guidance](https://labstreaminglayer.readthedocs.io/info/time_synchronization.html) motivates fitting a straight line to offsets against reference time. [NIST's model validation guidance](https://www.itl.nist.gov/div898/handbook/pmd/section4/pmd44.htm) motivates retaining the residual sequence to inspect model adequacy.
+
+Fit the clock offset slope and intercept on synchronized, unfiltered marker timestamps. Use markers that traverse the same timestamp path as the force samples. Pure clock markers cannot identify latency elsewhere in the signal path. Fit a normalized response `1 − exp(−t/τ)` independently to an aligned bench step, minimizing squared error in measured amplitude. The supplied step times are physical times after the edge, with transport delay already removed. A second step and separate in-span markers check the fitted responses. A flat step cannot resolve the time constant. The method assumes a single pole, affine clocks and a relaxed starting state.
+
+In the synthetic demo the marker jitter standard deviation is 2 µs and the normalized step noise standard deviation is 0.002 (seed 312). Five fit and four check markers span a 32 s experiment. A peak deviation above 15 µs or 0.01 of full scale blocks the demo calibration. These are engineering choices for this experiment. The injected 200 µs marker error produced a 204 µs peak check residual. Replacing the lateral check response with two cascaded poles produced a 0.362 peak error. Neither check changed the fitted coefficients.
+
+| Channel | Delay estimate, ms | Drift estimate, ppm | Filter estimate, ms | Peak check error, µs |
+| --- | ---: | ---: | ---: | ---: |
+| Fx | 1.00091 | 39.9599 | 1.49458 | 3.99 |
+| Fy | 2.00035 | 19.9904 | 3.00513 | 1.53 |
+
+Use the V9 synthetic force experiment and freeze the independently fitted instrument. Raw and clock-only controls refit the tire on identical samples. The calibrated result retains predicted minus observed logged forces per held-out sample, signed bias and peak absolute error. Its review flag uses a predeclared 20 N RMSE limit per axis. Neither evaluation forces nor the best diagnostic training score may change the instrument.
+
+| Curve bank | Raw vector RMSE | Clock only | Calibrated | Fx / Fy calibrated RMSE | Review |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Matched | 151.21 N | 400.99 N | 3.61 N | 2.40 / 2.71 N | Within limits |
+| Second repeat | 143.56 N | 217.07 N | 107.12 N | 97.84 / 43.60 N | Both axes exceed limits |
+
+Both raw and clock-only controls reached the iteration limit. Both calibrated fits converged. The half-patch estimates were 79.00 and 64.50 mm against 80 mm synthetic truth. A mismatch can reflect the tire curves, dynamics, operating conditions or instrumentation. The residual alone does not distinguish them. Conditional uncertainty still excludes bench error. Physical calibration needs independently captured markers, step responses and force measurements on a matched specimen.
+
 ## Acquisition and acceptance plan
 
 1. **Match the tire first.** Record construction, size, rim, surface, direction, pressure, temperature, camber, conditioning and wear. Repeat steady sweeps on that specimen. Check sign, units, zero offsets and force scale against settled portions before fitting timing.

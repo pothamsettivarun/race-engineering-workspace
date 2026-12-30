@@ -1734,6 +1734,8 @@ Stint has an optional [offline bench experiment](GUIDE.md#run-the-tire-bench-stu
 
 [Brush V9](GUIDE.md#compare-brush-v9-sensors) compares proposed sensor responses against a raw control. Each force axis can have its own clock drift, delay and digital filter. Each hypothesis refits tire parameters using identical original rows, then predicts an independent maneuver. Reports separate axis errors, unresolved fits and near ties. The ranking depends on the proposed instruments and the underlying static tire curves.
 
+[Brush V10](GUIDE.md#calibrate-brush-v10-sensors) fits sensor timing from independent markers and filter response from bench steps. Separate checks gate the frozen instrument before tire fitting. The study reports held-out force residuals by axis, compares raw and clock-only controls, and distinguishes failed calibration, missing evaluation data and force mismatch. Demo results are synthetic.
+
 #### Predicted wheel speeds and brake modulation
 
 The experiment follows the separation between wheel torque and vehicle motion in MathWorks’ [Longitudinal Wheel](https://www.mathworks.com/help/vdynblks/ref/longitudinalwheel.html) and [Vehicle Body](https://www.mathworks.com/help/vdynblks/ref/vehiclebody1doflongitudinal.html) references. The [tire-road interaction reference](https://www.mathworks.com/help/sdl/ref/tireroadinteractionmagicformula.html) describes the signed slip convention. The [ABS example](https://www.mathworks.com/help/simulink/slref/modeling-an-anti-lock-braking-system.html) illustrates feedback from predicted slip. The friction curve, controller rates and vehicle assumptions here are illustrative choices. No Corvette coefficients came from those examples.

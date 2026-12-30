@@ -678,6 +678,25 @@ Each JSON entry is a named pair of longitudinal then lateral channel settings. O
 
 Compare training and evaluation errors separately. V9 withholds selection for a near tie or unresolved winning fit. Standard errors assume the declared instrument is correct. The evaluation force columns are optional and never used to select a candidate.
 
+### Calibrate Brush V10 sensors
+
+Read [the method and mismatch experiment](TRANSIENT_TIRE_RESEARCH.md#brush-v10-sensor-calibration-and-mismatch). The following command uses synthetic observations with the same local KIT archive as V9.
+
+```powershell
+python calibration_study.py output/kit.tar --demo --initial 0.10 240000 220000 0.014 --sigma-n 10 --marker-us 15 --step-fraction .01 --axis-n 20 --output output/brush-calibration.json
+```
+
+Inspect `bench` for a reusable JSON example. To supply independent observations replace `--demo` with `--train braking.csv cornering.csv --evaluate reversal.csv --starts-s 0 20 30 --bench bench.json`. Follow V9's CSV, epoch and noise conventions. The bench file must contain `fx` and `fy` objects with four arrays of pairs each.
+
+| Array | Units and requirements |
+| --- | --- |
+| clock_fit | At least three [reference seconds, sensor seconds] markers spanning every maneuver |
+| clock_check | At least two other markers inside that span |
+| step_fit | At least four [elapsed physical milliseconds, normalized output] points after a known unit step |
+| step_check | At least three points from an independent step capture |
+
+Use increasing times and sample on both sides of the expected filter time constant. Choose tolerances from your instrument specifications before analysis. Marker and step checks use peak absolute deviations. The force check uses per-axis RMSE in newtons. Inspect each repeat's top-level status and flags. A blocked calibration skips force fitting. Missing evaluation forces allow predictions only. The nested V9 candidate ranking is diagnostic. Even a passing result applies only to the tested signals.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.
