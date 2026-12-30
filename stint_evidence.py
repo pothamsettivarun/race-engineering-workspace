@@ -14,6 +14,9 @@ import tire_history
 import thermal_inputs
 from thermal_events import CHANGE_C, HOLD_S, LONG_HOLD_S
 from thermal_validation import pair_check
+from experiment import recording_id
+from setup_evidence import snapshot
+from tire_service import attach, setup_relation
 from tire_history import WHEELS
 
 CONTROLS = ('dcBrakeBias', 'dcABS', 'dcTractionControl')
@@ -211,6 +214,12 @@ def inspect_pairs(data, current, baseline, report):
         events.append(int(event) if event.isdecimal() and int(event) > 0 else None)
         ids = {p[side] for p in report['pairs']}
         result[side] = native_context(log, [l for l in report[side]['laps'] if l['id'] in ids], segments)
+        sha = recording_id(run)
+        try:
+            attach(result[side], sha, data / 'tire-service')
+        except (ValueError, OSError) as exc:
+            result[side]['service_log'] = dict(error=str(exc))
+    result['thermal_setup'] = setup_relation(snapshot(baseline), snapshot(current))
     relation = 'unknown' if None in events else 'same' if events[0] == events[1] else 'different'
     for field in ('build', 'car_id'):
         value = current['metadata'].get(field)
@@ -220,5 +229,10 @@ def inspect_pairs(data, current, baseline, report):
         pair_check(result['baseline']['laps'][str(p['baseline'])]['wheel_history'],
                    result['current']['laps'][str(p['current'])]['wheel_history'], relation)
         for p in report['pairs']]
+    for p, check in zip(report['pairs'], result['thermal_sessions']):
+        for row in check['rows']:
+            states = [result[k]['laps'][str(p[k])].get('documented_tires', {}).get(row['wheel'], {}).get('state')
+                      for k in ('baseline', 'current')]
+            row['service'] = 'unknown' if None in states else states[0] if states[0] == states[1] else 'different'
     result['checks'] = screened_pairs(report['pairs'], result['current'], result['baseline'])
     return result

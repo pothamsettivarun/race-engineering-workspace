@@ -522,18 +522,66 @@ const Review=(()=>{
           table('State matched',m)+end;
       }).join('')+'</details>';
   }
+  function setupNote(context){
+    const s=context.thermal_setup;
+    if(s?.status==='same')return 'Recorded setup settings match. Fuel load and readouts are excluded.';
+    if(s?.status==='different')return s.changed.length+' recorded setup value'+(s.changed.length===1?' differs':'s differ')+
+      '. Excluded from same-setup validation.';
+    return 'Setup evidence incomplete. Excluded from same-setup validation.';
+  }
+  function serviceState(entry){
+    if(!entry)return 'Unknown';
+    return (entry.state==='reused'?'Reused':'New')+' · '+entry.tire;
+  }
+  function logView(context,p,interactive){
+    const sides=['baseline','current'],names=['Baseline','Current'];
+    const records=sides.map(k=>context[k].laps[p[k]].documented_tires||{});
+    const all=records.flatMap(x=>Object.values(x));
+    const count=all.filter(x=>x.state==='reused').length;
+    const note=all.length?count+' reused · '+all.length+' of 8 documented':'No confirmed tire history at lap start';
+    const detail=sides.map((k,i)=>{
+      const log=context[k].service_log;
+      const items=(context[k].laps[p[k]].service_records||[]).map(x=>'<p>'+esc(x.wheel)+' · '+
+        (x.sample?'Stall sample '+x.sample:'Log start')+' · '+esc(x.state)+' · '+esc(x.tire)+
+        ' · '+esc(x.source)+(x.prior_use?' · Prior use '+esc(x.prior_use):'')+'</p>').join('');
+      if(log?.error)return '<p>'+names[i]+' · Service sheet unavailable. '+esc(log.error)+'</p>';
+      const button=interactive&&log&&!log.entries?'<button type="button" data-sheet="'+k+'">'+names[i]+' template</button>':'';
+      return (items?'<strong>'+names[i]+'</strong>'+items:'')+button;
+    }).join('');
+    return '<details class="service-ledger"'+(interactive?'':' open')+'><summary>Tire service log · '+note+'</summary>'+
+      historyTable('Documented at installation',['Wheel',...names],wheels.map(w=>[w,...records.map(r=>serviceState(r[w]))]))+
+      '<p>Reuse requires a service record and a prior-use reference. Distance resets alone leave identity unknown.</p>'+
+      detail+(interactive?'<p>Keep only documented rows. Enter a tire ID, source and state (new, reused or retained). For reused tires, fill in prior_use. Save the JSON in data/tire-service/ with its original filename, then reopen the comparison.</p>':'')+'</details>';
+  }
+  function serviceSheet(run){
+    const entries=[];
+    const add=(sample,wheel)=>entries.push({sample,wheel,tire:'',state:'',source:'',prior_use:''});
+    wheels.forEach(w=>add(0,w));
+    for(const stop of run.service_stops)for(const w of wheels)add(stop.sample_start,w);
+    const sha=run.service_log.recording_sha256;
+    const body=JSON.stringify({version:1,recording_sha256:sha,entries},null,2);
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob([body],{type:'application/json'}));
+    link.download=sha+'.json';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  }
   function sessionDetail(context,i,field){
     const check=context.thermal_sessions?.[i];
     if(!check)return '';
     const message={same:'Both recordings share a session.',unknown:'A confirmed session ID is missing.',
       incompatible:'Car or build evidence is missing or differs.',different:'Distinct session IDs.'}[check.relation];
     const rows=check.rows.filter(r=>r.hold===field);
+    const strict=rows.filter(r=>context.thermal_setup?.status==='same'&&['new','reused'].includes(r.service)).length;
     const note='Compare the two-second surface change difference for state-matched passes. Each run needs '+
       check.min_laps+' matched laps on the same wheel and corner. This pair is exploratory.';
-    return '<details class="session-thermal"><summary>Session check · '+esc(message)+'</summary><p>'+esc(note)+'</p>'+
-      (rows.length?historyTable('State-matched differences · °C',['Turn','Wheel','Base','Current','Δ'],rows.map(r=>[
+    return '<details class="session-thermal"><summary>Session check · '+esc(message)+'</summary><p><strong>'+esc(setupNote(context))+'</strong></p>'+
+      (context.thermal_setup?.differences?.length?'<details class="setup-contrast"><summary>Changed setup values</summary>'+
+        historyTable('Setup values',['Setting','Baseline','Current'],context.thermal_setup.differences)+'</details>':'')+
+      '<p>'+strict+' of '+rows.length+' comparisons match setup and documented tire use. '+esc(note)+'</p>'+
+      (rows.length?historyTable('State-matched differences · °C',['Turn','Wheel','Tires','Base','Current','Δ'],rows.map(r=>[
         (context.corners.segments.find(s=>s.id===r.corner)?.label||'—')+' · '+(r.phase==='drops'?'Cooling':'Reheat'),
-        r.wheel,...[r.baseline_c,r.current_c,r.error_c].map(v=>signed(v,2))])):
+        r.wheel,r.service||'unknown',...[r.baseline_c,r.current_c,r.error_c].map(v=>signed(v,2))])):
         '<p>No qualifying cross-session comparison.</p>')+'</details>';
   }
   function windowDetail(study,map,source){
@@ -626,7 +674,7 @@ const Review=(()=>{
         [w,'Unknown','—','—','—'];
     });
   }
-  const installationNote='Stop numbers belong to each recording. A match compares observed changes, compound and distance. Tire identity and earlier use remain unknown.';
+  const installationNote='Stop numbers belong to each recording. A match compares observed changes, compound and distance. Check the service log for documented identity and prior use.';
   function installationRows(lap){
     const set=lap.tire_installation;
     if(!set)return ['Unavailable','No fitting evidence'];
@@ -906,6 +954,8 @@ const Review=(()=>{
         ${table(['Run','Reviewed lap','Wheel','Seconds','Drops/min','Reheats/min','Drops/min by band','Reheats/min by band'],
           thermalRows(e=>[number(e?.exposure?.seconds??null,1),number(e?.exposure?.drops_per_min??null,2),
             number(e?.exposure?.rises_per_min??null,2),exposureSummary(e,'drops'),exposureSummary(e,'rises')],field))}`).join(''):''}
+      ${indices.length?'<h2>Recorded setup and tire use</h2><p>'+esc(setupNote(context))+'</p>'+
+        indices.map(i=>'<h3>Pair '+(i+1)+'</h3>'+logView(context,pairs[i],false)).join(''):''}
       ${earlierStops(context,indices.map(i=>pairs[i])).map((s,i)=>`
         ${i===0?'<h2>Earlier pit stops</h2><p>Complete stops before retained laps. '+serviceNote+'</p>':''}
         <h3>${esc(s.label)} · sample ${s.sample}</h3>${table(serviceHeaders,s.rows)}
@@ -1013,6 +1063,7 @@ const Review=(()=>{
       <label>Inspect pair <select class="pair-choice"></select></label>
       <div class="sector-panel"></div>
       <div class="tire-panel"></div>
+      <div class="service-documents"></div>
       <div class="installation-view"></div>
       <div class="service-history"></div>
       <div class="wheel-history"></div>
@@ -1041,6 +1092,9 @@ const Review=(()=>{
       const row=(title,value)=>`<span>${title}</span><span>${value(b)}</span><span>${value(a)}</span>`;
       renderCorners(i,indices);
       renderTires(i,indices);
+      const ledger=host.querySelector('.service-documents');
+      ledger.innerHTML=logView(context,p,true);
+      ledger.querySelectorAll('[data-sheet]').forEach(btn=>btn.onclick=()=>serviceSheet(context[btn.dataset.sheet]));
       serviceHistory(host.querySelector('.service-history'),earlierStops(context,[p]));
       installationView(host.querySelector('.installation-view'),b,a,installationResult(context,i,b,a));
       wheelHistory(host.querySelector('.wheel-history'),b,a);

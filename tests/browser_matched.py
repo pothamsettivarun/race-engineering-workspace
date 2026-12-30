@@ -1,6 +1,8 @@
 """Inspect paired evidence at workstation and phone widths using temporary IBTs."""
 from pathlib import Path
 import sys
+import json
+from hashlib import sha256
 import tempfile
 import threading
 
@@ -167,6 +169,13 @@ def check(browser, url, baseline, current, hot):
 def check_service(browser, url, root, baseline):
     path = root / 'Left service.ibt'
     make_log(path, pit=True, tire_offset=1, arb=3, event_id=103, cooling=True)
+    sha = sha256(path.read_bytes()).hexdigest()
+    directory = server.DATA / 'tire-service'
+    directory.mkdir(exist_ok=True)
+    sheet = dict(version=1, recording_sha256=sha, entries=[
+        dict(sample=0, wheel='LF', tire='T-10', state='reused', prior_use='Practice 1', source='Crew <A>'),
+        dict(sample=0, wheel='RF', tire='T-12', state='new', source='Crew <A>')])
+    (directory/(sha+'.json')).write_text(json.dumps(sheet), encoding='utf8')
     current = server.import_run(path)['id']
     page = browser.new_page(viewport={'width': 1440, 'height': 900})
     page.set_default_timeout(10000)
@@ -181,10 +190,21 @@ def check_service(browser, url, root, baseline):
     choice.wait_for()
     changes = panel.locator('.installation-view')
     assert 'No tire change observed in either run' in changes.inner_text()
+    ledger = panel.locator('.service-ledger')
+    ledger.locator('summary').click()
+    assert '1 reused' in ledger.inner_text() and 'Reused · T-10' in ledger.inner_text()
+    assert 'Prior use Practice 1' in ledger.inner_text()
+    assert 'Crew <A>' in ledger.inner_text()
+    for w,h in [(390,844),(1440,900)]:
+        page.set_viewport_size({'width':w,'height':h})
+        ledger.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert ledger.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     history = panel.locator('.service-history')
     assert not history.locator('summary').count()
     choice.select_option(index=1)
     assert 'Partial change' in changes.inner_text()
+    assert 'No confirmed tire history' in ledger.inner_text()
     assert 'Stop 1 · LF + LR / Log start · RF + RR' in changes.inner_text()
     assert 'Tire change observed in only one run' in changes.inner_text()
     assert 'Largest gap LF + LR' in changes.inner_text()
@@ -199,6 +219,7 @@ def check_service(browser, url, root, baseline):
         panel.locator('.export-experiment').click()
     html = event.value.path().read_text(encoding='utf8')
     assert 'Stop 1 · 3.0 s · sample 132' in html
+    assert 'Crew &lt;A&gt;' in html and 'Prior use Practice 1' in html and 'Crew <A>' not in html
     assert 'Thermal history · retained laps' in html and 'Reheat sample' in html
     assert 'Sustained surface events · 15 s' in html and 'Sustained surface events · 5 s' in html
     assert 'Track positions · latest drop' in html and 'L1 · 62.5% · T2 &lt;img&gt;' in html
@@ -402,6 +423,7 @@ def check_driver(browser, url, root, baseline):
     html = event.value.path().read_text(encoding='utf8')
     assert 'Time windows and non-event passes' in html and '148 vs 28' in html
     assert 'State matched' in html and 'Session checks' in html
+    assert 'Recorded setup and tire use' in html and 'comparisons match setup' in html
     assert 'Distinct session IDs' in panel.locator('.session-thermal').inner_text()
     first.locator('summary').click()
     state = windows.locator('.state-review')

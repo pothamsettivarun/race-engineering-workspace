@@ -459,6 +459,41 @@ The validator excludes unknown session IDs, rejects reused recordings or session
 
 For each test session, compare `mae_c` with `zero_mae_c` on the same overlapping groups. The first gives the mean absolute error from carrying forward the development contrasts. The second assumes no event versus control difference. Lower is better. No overlap yields null errors. A retrospective split can expose poor transfer even when data have already informed development. Reserve fresh sessions before choosing thresholds for a prospective test.
 
+### Document tire service and reuse
+
+In **Compare Stints**, inspect the matched pairs and open **Tire service log** below **Tire condition**. The table describes the wheels at the selected lap start. **New** and **Reused** describe the tire when fitted. The number reused counts wheel positions across both runs, so it can include the same physical tire twice. Expand **Earlier pit stops** for telemetry evidence.
+
+1. Download the baseline or current template. Its filename and `recording_sha256` identify the original recording. It includes the start and every complete stall visit. Remove all rows without documentation.
+2. Keep the supplied sample and wheel. Sample zero describes the tires already fitted at recording start. A positive sample identifies entry to the stall. Use a unique physical tire ID for each wheel, a source reference and one of the states below.
+3. Save the UTF-8 JSON with the original filename in `data/tire-service/` under Stint's workspace. Create the directory if needed. Reopen the comparison. Keep this file private. Experiment exports include the retained pairs' tire IDs and source references.
+
+Example entry inside the template's `entries` list
+
+```json
+{"sample":0,"wheel":"RF","tire":"RF-018","state":"reused","source":"Crew log 4","prior_use":"Practice 2, stint 1"}
+```
+
+- **new** records a first fit. The same ID cannot be new twice on one sheet.
+- **reused** records a previously run tire. A prior-use reference is required. Stint relies on the supplied record and cannot authenticate the referenced log or establish total heat cycles.
+- **retained** records the same documented tire remaining on the wheel at a stop with no distance reset. The original installation state carries forward.
+
+For later installations Stint requires a distance drop during the recorded stop. It can only attach the installation to a matching continuous wheel history. A gap, an intervening undocumented stop or another reset can leave identity unknown. A conflicting sheet is rejected as a whole. The original telemetry evidence stays available.
+
+### Check setup and service comparability
+
+**Session check → Changed setup values** shows both recorded values for each differing candidate field. Stint uses the recorded setup snapshot, excluding the fields already classified as fuel load or readouts. Some candidate values can depend on the car's condition. A difference does not prove a deliberate garage edit. A matching snapshot cannot prove that settings stayed unchanged throughout a run.
+
+The session table keeps exploratory rows visible. **Tires** gives the common installation state, *different* for mixed states or *unknown* for missing evidence. The count above the table requires matching setup candidates and the same documented installation state. A match does not require the same physical tire ID across sessions.
+
+Add `--match-setup` to the [session validation](#validate-thermal-sessions) commands to compare only identical nonempty candidate sets and values. Add `--service-dir data/tire-service` to require documented installation states. Both options work independently. Use the same options for development and evaluation, retaining the original service sheets with the inventories.
+
+```powershell
+python thermal_validation.py output/dev.json --match-setup --service-dir data/tire-service --output output/strict.json
+python thermal_validation.py output/new.json --match-setup --service-dir data/tire-service --reference output/strict.json --output output/strict-test.json
+```
+
+These checks split groups before aggregation. Fewer shared groups or no score can be the correct result. Keep the exploratory baseline separate.
+
 ### Review tire changes
 
 Check **Tire changes at lap start** for each run. A stop label groups the wheels still on the car that likely changed together. **Four together** means all four trace to one visit. **Split changes** means all four trace to multiple visits. **Partial change** leaves some wheels with only log-start evidence. **Unresolved** marks at least one wheel with a gap, an unexplained reset or missing history. The largest gap compares wheel odometers at lap start, in kilometers.
