@@ -14,14 +14,31 @@ def channels(headers):
             if headers.get(k, {}).get('unit') == unit and headers[k]['count'] == 1]
 
 
-def _surface(data, wheel, span):
+def _tread(data, wheel, span):
     keys = [wheel+'temp'+side for side in 'LMR']
     if any(k not in data for k in keys):
         return None
     tread = np.array([data[k][span] for k in keys], dtype=float)
     if not np.isfinite(tread).all() or (tread <= -273.15).any() or (np.ptp(tread, axis=1) == 0).any():
         return None
-    return tread.mean(axis=0)
+    return tread
+
+
+def _surface(data, wheel, span):
+    tread = _tread(data, wheel, span)
+    return None if tread is None else tread.mean(axis=0)
+
+
+def _profile(tread, times, rate):
+    """Average over elapsed time from first to last in-lap reading only."""
+    dt = np.diff(times.astype(float))
+    if not np.all((dt >= 0) & (dt <= 2.5/rate)) or dt.sum() <= 0:
+        return {}
+    def mean(signal):
+        return float(np.sum(.5*(signal[1:]+signal[:-1])*dt)/dt.sum())
+    left, middle, right = map(mean, tread)
+    return dict(tread_c=[left, middle, right], edge_delta_c=left-right,
+                center_delta_c=middle-.5*(left+right), spread_c=mean(np.ptp(tread, axis=0)))
 
 
 def _selection(data, wheel, start):
@@ -178,8 +195,10 @@ def lap_readings(data, lo, hi, rate, continuous):
             p = pressure[lo:hi]
             if np.isfinite(p).all() and (p > 0).all() and np.ptp(p) > 0:
                 row['pressure_kpa'] = [float(p[0]), float(p[-1])]
-        surface = _surface(data, w, slice(lo, hi))
-        if surface is not None:
+        tread = _tread(data, w, slice(lo, hi))
+        if tread is not None:
+            surface = tread.mean(axis=0)
+            row.update(_profile(tread, data['SessionTime'][lo:hi], rate))
             row['surface_c'] = [float(surface[0]), float(surface[-1])]
             row['peak_c'] = float(surface.max())
             row['prior_c'] = _prior(data, w, lo, rate)

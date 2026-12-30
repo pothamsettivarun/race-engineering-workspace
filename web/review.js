@@ -330,6 +330,12 @@ const Review=(()=>{
     ['surface_c',0,'Start surface · °C'],['surface_c',1,'End surface · °C'],
     ['peak_c',null,'Peak surface · °C'],['prior_c',null,'Prior 30 s · °C']
   ];
+  const treadMetrics=[
+    ['tread_c',0,'Left · °C'],['tread_c',1,'Middle · °C'],['tread_c',2,'Right · °C'],
+    ['edge_delta_c',null,'Left − right · °C'],['center_delta_c',null,'Middle − shoulders · °C'],
+    ['spread_c',null,'Tread spread · °C']
+  ];
+  const treadNote='Lap averages use elapsed time. Spread tracks the hottest minus coolest point at each instant. Shoulders use the mean of left and right.';
   function tireValues(context,p,w,metric){
     const [key,index]=metric;
     const get=side=>{
@@ -377,14 +383,25 @@ const Review=(()=>{
       <p class="quiet">${exitNote}</p><p class="quiet">${serviceNote}</p></details>`:'';
   }
   function tireInspector(host,pairs,context){
+    const metrics=[...tireMetrics,...treadMetrics];
+    const options=list=>list.map(m=>`<option value="${metrics.indexOf(m)}">${m[2]}</option>`).join('');
     host.innerHTML=`<div class="tire-heading"><h4>Tire condition</h4>
-      <select aria-label="Tire measurement">${tireMetrics.map((m,i)=>`<option value="${i}">${m[2]}</option>`).join('')}</select></div>
+      <select aria-label="Tire measurement"><optgroup label="Lap readings">${options(tireMetrics)}</optgroup>
+      <optgroup label="Across the tread · lap mean">${options(treadMetrics)}</optgroup></select></div>
       <div class="tire-result"></div>
-      <p class="quiet">Surface uses the mean across the tread. Prior 30 s covers continuous running before the lap.
-      A dash means the reading was missing, fixed or incomplete.</p>`;
+      <div class="tread-profile"></div>
+      <p class="quiet tire-hint"></p>`;
     const select=host.querySelector('select');
     function render(i,indices){
-      const metric=tireMetrics[select.selectedIndex];
+      const metric=metrics[select.selectedIndex],profile=treadMetrics.includes(metric);
+      const points=(w,side)=>treadMetrics.slice(0,3).map(m=>number(tireValues(context,pairs[i],w,m)[side])).join(' / ');
+      host.querySelector('.tread-profile').innerHTML=profile?`
+        <table><caption>Lap mean · Left / Middle / Right · °C</caption>
+        <thead><tr><th>Wheel</th><th>Baseline</th><th>Current</th></tr></thead>
+        <tbody>${wheels.map(w=>`<tr><th scope="row">${w}</th><td>${points(w,0)}</td><td>${points(w,1)}</td></tr>`).join('')}</tbody></table>`:'';
+      host.querySelector('.tire-hint').textContent=(profile?treadNote:
+        'Surface uses the mean across the tread. Prior 30 s covers continuous running before the lap.')+
+        ' A dash means the reading was missing, fixed or incomplete.';
       const rows=wheels.map(w=>{
         const [b,a,d]=tireValues(context,pairs[i],w,metric);
         const diffs=indices.map(j=>tireValues(context,pairs[j],w,metric)[2]).filter(v=>v!=null);
@@ -404,6 +421,10 @@ const Review=(()=>{
     const {baseline:b,current:a,pairs,changes,rules}=report,map=context.corners;
     const table=(headers,rows)=>`<div class="sheet"><table><thead><tr>${headers.map(h=>'<th>'+esc(h)+'</th>').join('')}</tr></thead>
       <tbody>${rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v??'—')+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`;
+    const tireTable=metrics=>table(['Wheel',...metrics.map(m=>m[2])],wheels.map(w=>[w,...metrics.map(m=>{
+      const ds=indices.map(j=>tireValues(context,pairs[j],w,m)[2]).filter(v=>v!=null);
+      return signed(pairedMedian(ds),1)+' ('+ds.length+')';
+    })]));
     const fields=values=>values.length?table(['Group','Field','Baseline','Current'],values.map(c=>[c.group,c.setting,c.baseline,c.current])):'No recorded differences.';
     const deltas=indices.map(i=>pairs[i].delta_s),med=pairedMedian(deltas);
     const segmentRows=indices.map(i=>map.pairs?.[i]).filter(p=>p&&!p.error);
@@ -442,10 +463,9 @@ const Review=(()=>{
       }))}`}
       <h2>Tire condition</h2>
       <p>Median current minus baseline across retained pairs. Each cell includes its paired count. Surface is the mean of three tread readings. Prior 30 s requires continuous history. Missing or fixed readings are omitted.</p>
-      ${table(['Wheel',...tireMetrics.map(m=>m[2])],wheels.map(w=>[w,...tireMetrics.map(m=>{
-        const ds=indices.map(j=>tireValues(context,pairs[j],w,m)[2]).filter(v=>v!=null);
-        return signed(pairedMedian(ds),1)+' ('+ds.length+')';
-      })]))}
+      ${tireTable(tireMetrics)}
+      <h3>Across the tread · median differences</h3><p>${treadNote}</p>
+      ${tireTable(treadMetrics)}
       ${earlierStops(context,indices.map(i=>pairs[i])).map((s,i)=>`
         ${i===0?'<h2>Earlier pit stops</h2><p>Complete stops before retained laps. '+serviceNote+'</p>':''}
         <h3>${esc(s.label)} · sample ${s.sample}</h3>${table(serviceHeaders,s.rows)}

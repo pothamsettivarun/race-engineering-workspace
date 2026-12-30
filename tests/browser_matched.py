@@ -108,6 +108,7 @@ def check(browser, url, baseline, current, hot):
     assert 'Across events' in exported and 'Advantage can reverse' in exported
     tires = panel.locator('.tire-panel')
     assert 'Tire condition' in exported and 'Start pressure' in exported
+    assert 'Across the tread' in exported and 'Middle − shoulders' in exported
     assert tires.locator('tbody tr').count() == 4
     assert tires.locator('tbody tr').first.locator('td').nth(2).inner_text() == '+2.0'
     tires.locator('select').select_option(label='Peak surface · °C')
@@ -136,6 +137,20 @@ def check(browser, url, baseline, current, hot):
         assert tires.locator('tbody tr').first.evaluate(
             'el=>new Set(Array.from(el.children,c=>c.getBoundingClientRect().top)).size===1')
         page.screenshot(path=f'test-results/tire-condition-{width}.png')
+        tires.locator('select').select_option(label='Tread spread · °C')
+        profile = tires.locator('.tread-profile')
+        assert profile.locator('tbody tr').count() == 4
+        assert profile.locator('tbody tr').first.locator('td').last.inner_text() == '78.5 / 83.5 / 88.5'
+        assert tires.locator('.tire-result tbody tr').first.locator('td').nth(2).inner_text() == '+2.0'
+        assert tires.locator('.tire-result tbody tr').nth(1).locator('td').last.inner_text() == '-4.0'
+        assert tires.locator('.tire-result tbody tr').first.locator('td').first.inner_text() == '8.0'
+        tires.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert tires.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        page.screenshot(path=f'test-results/tread-{width}.png')
+        tires.locator('select').select_option(label='Middle − shoulders · °C')
+        assert tires.locator('.tire-result tbody tr').first.locator('td').first.inner_text() == '0.0'
+        tires.locator('select').select_option(label='Start pressure · kPa')
+        assert not profile.locator('table').count()
         panel.evaluate("el => el.scrollIntoView({block:'center'})")
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         assert panel.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
@@ -210,7 +225,7 @@ def main():
         server.AI_PROVIDER = 'api'
         recording(root / 'Baseline.ibt', slower=True, event_id=101, tire_offset=0)
         make_log(root / 'Hot track.ibt', track_temp=40)
-        make_log(root / 'Front bar.ibt', arb=3, event_id=101, tire_offset=2)
+        make_log(root / 'Front bar.ibt', arb=3, event_id=101, tire_offset=2, tread_offsets=(1, -2, .5, -1))
         baseline, hot, current = [server.import_run(p) for p in
                                   (root / 'Baseline.ibt', root / 'Hot track.ibt', root / 'Front bar.ibt')]
         current['notes'].update(excluded_laps=[1], setup_label='Front bar · B')

@@ -19,7 +19,7 @@ from telemetry import IBT, TelemetryError
 
 
 def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4,
-             repeat_time=False, clock_reset=False, event_id=None, tire_offset=None):
+             repeat_time=False, clock_reset=False, event_id=None, tire_offset=None, tread_offsets=None):
     names = [('SessionTime', 5), ('Lap', 2), ('LapDistPct', 4), ('Speed', 4),
              ('Throttle', 4), ('Brake', 4), ('SteeringWheelAngle', 4), ('FuelLevel', 4),
              ('PlayerTrackSurface', 2), ('PlayerCarMyIncidentCount', 2), ('OnPitRoad', 1),
@@ -86,6 +86,8 @@ def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4
                     values[w+'odometer'] = 5000+i*25
                     for side, zone in enumerate('LMR'):
                         values[w+'temp'+zone] = 70+2*j+side*4+i/40+tire_offset
+                        if tread_offsets is not None:
+                            values[w+'temp'+zone] += tread_offsets[j]*(side-1)
                 if pit:
                     values['PlayerCarInPitStall'] = 132 <= i < 138
                     values['PitSvFlags'] = 21 if i < 134 else 0

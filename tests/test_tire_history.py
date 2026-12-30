@@ -131,6 +131,28 @@ class TireHistoryTests(unittest.TestCase):
         self.assertIsNone(lap_readings(series(), 59, 90, 2, True)['LF']['prior_c'])
         self.assertEqual(lap_readings(series(), 70, 80, 2, False), {})
 
+    def test_tread_exposure_preserves_changing_hot_side(self):
+        a = series()
+        a['SessionTime'][:3] = [0., .25, 1.]
+        a['LFtempL'][:3] = [80., 60., 80.]
+        a['LFtempM'][:3] = [65., 71., 67.]
+        a['LFtempR'][:3] = [60., 80., 60.]
+        row = lap_readings(a, 0, 3, 2, True)['LF']
+        self.assertEqual(row['tread_c'], [70., 68.75, 70.])
+        self.assertEqual(row['edge_delta_c'], 0.)
+        self.assertEqual(row['center_delta_c'], -1.25)
+        self.assertEqual(row['spread_c'], 20.)
+        a['LFtempR'][3:] = np.nan
+        self.assertEqual(lap_readings(a, 0, 3, 2, True)['LF'], row)
+
+    def test_tread_profile_requires_clock_support(self):
+        for t in ([0., 0., 0.], [0., .5, 2.], [0., .5, .25], [0., np.nan, 1.]):
+            a = series()
+            a['SessionTime'][:3] = t
+            row = lap_readings(a, 0, 3, 2, True)['LF']
+            self.assertNotIn('tread_c', row)
+            self.assertIn('surface_c', row)
+
     def test_channel_units_fixed_and_invalid_readings(self):
         self.assertEqual(channels({'LFtempL': dict(unit='F', count=1),
                                    'LFpressure': dict(unit='kPa', count=1),
