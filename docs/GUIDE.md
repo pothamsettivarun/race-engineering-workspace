@@ -623,6 +623,18 @@ The demo generates pure excitation and a separate combined reversal with the fir
 
 Each parameter can range from its initial guess divided by `--factor` to that guess multiplied by it. The default factor is two. Check both repeats, training error history, rank, sensitivity, bound hits and the separate evaluation scores. A failed or constrained search still reports its candidate for diagnosis. Do not interpret it as a recovered physical parameter. Use a new output path each time.
 
+### Profile Brush V8 timing
+
+Use the same separately obtained KIT archive and four V7 starting parameters. V8 tests a shared offset between the command and force clocks. Positive milliseconds mean the force values were logged late. The [timing study](TRANSIENT_TIRE_RESEARCH.md#brush-v8-timing-and-uncertainty) explains the assumptions and the synthetic challenge.
+
+```powershell
+python timing_study.py output/kit.tar --demo --initial 0.10 240000 220000 0.014 --sigma-n 10 --offsets-ms -1 0 1 1.5 2 2.5 3 4 --output output/brush-timing.json
+```
+
+For matched external measurements replace `--demo` with `--train braking.csv cornering.csv --evaluate reversal.csv`. Follow the V7 CSV rules. Supply the expected standard deviation in newtons for one force axis and at least three increasing offsets including zero. Use independent measurements to set the noise and search range. All files must share the same time offset. In demo mode the requested noise also controls the generated training noise.
+
+Inspect both static repeats. The training rows stay fixed across the search. Compare `candidate_ms`, `selected_ms`, the fit flags, near offsets and the per-offset standard errors and correlations. A candidate on an edge, a near tie or an unresolved fit leaves the selection empty. Refine the grid near the best candidate before interpreting any apparent precision. Compare the candidate against a separately refitted zero-offset control on the held-out maneuver. Its forces are optional and have no role in offset selection.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

@@ -16,14 +16,16 @@ RANK_TOL = 1e-6
 
 def _predict(bank, model, run, steps=None):
     trace, _ = replay(bank, model, run, refinement=2 if steps is None else 1, minimum_steps=steps)
-    return trace['force_n'], trace['substeps']
+    # Timing studies can split intervals at observation instants. Integrate
+    # the entire lead-in and score only those designated interval ends.
+    return trace['force_n'][run.get('sample_rows', slice(None))], trace['substeps']
 
 
 def _observed(run):
     if not all(k in run for k in FORCES):
         raise ValueError('Training requires both measured force columns.')
     force = np.column_stack([run[k] for k in FORCES])
-    if (force.shape != (len(run['dt_s']), 2) or len(force) < 3
+    if (force.shape != (len(run.get('sample_rows', run['dt_s'])), 2) or len(force) < 3
             or not np.isfinite(force).all() or not np.any(np.ptp(force, axis=0))):
         raise ValueError('Need at least three intervals with finite varying forces.')
     return force
@@ -56,11 +58,11 @@ def _diagnostics(jac):
                 weakest_log_direction=dict(zip(NAMES, vt[-1].tolist())))
 
 
-def _linearize(bank, model, runs, observations):
+def _linearize(bank, model, runs, observations, *, pooled=False):
     errors, blocks = [], []
     for run, observed in zip(runs, observations):
         force, steps = _predict(bank, model, run)
-        scale = math.sqrt(len(force)*len(runs))
+        scale = math.sqrt(sum(map(len, observations)) if pooled else len(force)*len(runs))
         errors.append((force-observed).ravel()/scale)
         blocks.append(_jacobian(bank, model, run, steps)/scale)
     return np.concatenate(errors), np.vstack(blocks), blocks
@@ -73,12 +75,14 @@ def _unique(runs):
                 raise ValueError('Repeated command trace. Use independent maneuvers.')
 
 
-def identify(bank, training, initial, *, factor=2., iterations=20):
-    """Bounded damped least squares in log ratios, with equal weight per run."""
+def identify(bank, training, initial, *, factor=2., iterations=20, pooled=False):
+    """Bounded damped least squares in log ratios, equal run weights unless pooled."""
     if (not training or not 1 < factor < math.inf or type(iterations) is not int or iterations < 1):
         raise ValueError('Supply training runs, a bound factor above one and a positive iteration limit.')
     _unique(training)
     observations = [_observed(run) for run in training]
+    weights = np.asarray([len(x) if pooled else 1 for x in observations], float)
+    weights /= weights.sum()
     base = np.array(list(asdict(initial).values()), float)
     bound = math.log(factor)
     z = np.zeros(len(base))
@@ -88,7 +92,7 @@ def identify(bank, training, initial, *, factor=2., iterations=20):
     stop = 'iteration_limit'
     rejected = 0
     for iteration in range(iterations+1):
-        r, jac, blocks = _linearize(bank, model, training, observations)
+        r, jac, blocks = _linearize(bank, model, training, observations, pooled=pooled)
         diag = _diagnostics(jac)
         error = float(np.linalg.norm(r))
         history.append(error)
@@ -110,8 +114,8 @@ def identify(bank, training, initial, *, factor=2., iterations=20):
                 break
             candidate = Carcass(*(base*np.exp(trial)))
             try:
-                loss = np.mean([np.mean(np.sum((_predict(bank, candidate, run)[0]-truth)**2, axis=1))
-                                for run, truth in zip(training, observations)])
+                loss = sum(w*np.mean(np.sum((_predict(bank, candidate, run)[0]-truth)**2, axis=1))
+                           for w, run, truth in zip(weights, training, observations))
             except ValueError:
                 # A trial may leave brush support. Never clip the commanded slips.
                 loss = math.inf
@@ -129,7 +133,7 @@ def identify(bank, training, initial, *, factor=2., iterations=20):
     return dict(parameters=asdict(model), stop=stop, at_bounds=boundaries,
                 interior_solution=stop in ('stationary', 'residual') and not boundaries,
                 invalid_trials=rejected, training_vector_rmse_n=history,
-                sensitivity=diag, per_run=[_diagnostics(block*math.sqrt(len(training))) for block in blocks])
+                sensitivity=diag, per_run=[_diagnostics(block/math.sqrt(w)) for block, w in zip(blocks, weights)])
 
 
 def study(bank, training, evaluation, initial, **options):

@@ -1,4 +1,4 @@
-# Transient tire tests and Brush V5–V7
+# Transient tire tests and Brush V5–V8
 
 **The missing experiment is a synchronized force history for the same tire as the static curves.** We can test the algorithm and the direction of load effects today. We cannot say how quickly an iRacing tire builds force. The [KIT archive](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) supplies steady characteristics. A simulated slalom cannot serve as independent measured truth.
 
@@ -85,6 +85,26 @@ The demo generated forces with a half-patch of 0.08 m, stiffnesses of 300 and 18
 | Training forces delayed one 2 ms sample | 212.83 N | Half-patch hits the 200 mm bound and search reaches the iteration limit |
 
 The two extra challenges use the matched bank and example initial guess. For noise, use NumPy default RNG seed 310 and draw independent normal samples for Fx then Fy in training order for each trial. For delay, shift both force columns one row later with an initial zero. Two additional clean starts converged to the same local solution. These are synthetic tests of the estimator. The near-perfect clean result says nothing about absolute tire accuracy. Obtain independently synchronized traces and challenge the model at new speeds and loads before interpreting fitted parameters physically.
+
+## Brush V8 timing and uncertainty
+
+[Run the study](GUIDE.md#profile-brush-v8-timing) · [Clock and uncertainty code](../brush_timing.py) · [Verification](../tests/test_brush_timing.py)
+
+V7's delay challenge showed why synchronization matters. V8 fits a single constant clock offset across training maneuvers. At offset d a force observed at t is compared to the model at t − d. The command trace starts relaxed and retains its full lead-in. For fractional delays the solver splits held-command intervals at the required instants. At a boundary it uses the interval just completed. It never interpolates force measurements or extrapolates beyond the command trace.
+
+Each offset uses exactly the same original force rows, restricted to the common time support of the grid. Changing the extremes can therefore change the data in the fit. For a fixed grid, V8 refits the four V6 parameters at each candidate. Under the supplied equal force noise it weights each sample equally. V7's standalone command retains equal weight per maneuver. Evaluation uses the same proposed offset and a separately fitted zero-offset control. Evaluation forces cannot pick the delay.
+
+### Reading uncertainty
+
+For independent Gaussian force errors with supplied standard deviation σ in newtons, the score difference is the excess sum of squared component errors divided by σ². The study lists all tested offsets within one score unit of the minimum and the parameter range across these candidates. This is a diagnostic grid rule. It gives no coverage guarantee. An unresolved optimum, edge minimum or multiple near offsets blocks automatic selection. Inspect failed neighboring trials and refine the grid before relying on a minimum.
+
+At each full-rank interior solution the local log-parameter covariance is approximated by σ² times the inverse of JᵀJ using singular values of the unweighted force Jacobian. The output provides log correlations and first-order standard errors in physical units. As in the [nonlinear fitting guidance on covariance](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.curve_fit.html), the estimate depends on local linearity. These errors condition on a single delay, fixed static curves and the noise assumption. They exclude clock drift, sensor filtering, correlated errors and model mismatch. Verify actual clock offsets independently.
+
+### Synthetic timing challenge
+
+The demo shifts V7 training forces by 2 ms and adds independent 10 N standard deviation noise with seed 310. A separate changing-load reversal has the same delay and clean forces. The guide's coarse grid with matched curves reduced held-out vector RMSE from 113.84 N at zero offset to 8.53 N at 2 ms. The zero-offset fit hit a parameter bound, so this comparison includes constrained fitting error.
+
+Repeat with `--offsets-ms -1 0 1.95 2 2.05 2.1 2.2 2.3 2.4 2.5 4` and a new output file. The best matched candidate stayed at 2 ms, but 2.05, 2.1 and 2.2 ms were within one score unit. The half-patch estimates across those four fits spanned 72.2–81.6 mm, compared with a conditional standard error of 1.32 mm at 2 ms. The second static repeat preferred a constrained 2.5 ms candidate and did worse on evaluation than its zero-offset control. The fine search withheld selection on both repeats. A single coarse minimum would conceal this uncertainty.
 
 ## Acquisition and acceptance plan
 
