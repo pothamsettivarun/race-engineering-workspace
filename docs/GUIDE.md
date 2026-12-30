@@ -372,6 +372,10 @@ Open **Earlier pit stops** below the wheel readings when Stint finds a complete 
 
 Readings stop at the selected lap start. A dash can indicate that the checkpoint hasn't happened yet, the recording was interrupted, another stop began or a wheel reading was unreliable. The printed experiment lists each earlier stop once per recording side across retained pairs, through the latest relevant lap start. A missing stop section can mean the log started too late. No result proves which tires were fitted.
 
+Check **Tire changes at lap start** for each run. A stop label groups the wheels still on the car that likely changed together. **Four together** means all four trace to one visit. **Split changes** means all four trace to multiple visits. **Partial change** leaves some wheels with only log-start evidence. **Unresolved** marks at least one wheel with a gap, an unexplained reset or missing history. The largest gap compares wheel odometers at lap start, in kilometers.
+
+Select **Matching observed changes + compound and distance** to require at least one observed change in each run, the same wheel groups in the same order, a stable matching compound and a distance gap no greater than 1 km at every wheel. For example, a left-side change at Stop 1 can match one at Stop 3 if both right sides trace continuously to recording start. Two recordings with only log-start evidence fail this check. Leave it off to inspect those laps. A match cannot confirm identical physical tires, total age or heat cycles.
+
 Open **Wheel history at lap start** for both laps in the selected pair. Each row shows the distance observed since the start of that wheel’s continuous history, the minutes outside pit road and the highest mean tread temperature before lap start. Use the **Since** column to interpret the figures.
 
 - **Log start** means the tire was already present at the first sample. Earlier use is unknown.

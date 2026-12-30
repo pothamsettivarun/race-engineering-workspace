@@ -1,4 +1,5 @@
 """Readable companion to the local development inventory."""
+from collections import Counter
 from html import escape
 
 
@@ -73,6 +74,11 @@ def markdown(report):
                 lines.append(f"  - {safe(c['setting'])} · {safe(c['baseline'])} → {safe(c['current'])}")
         periods = context['running_periods']
         lines.append(f"- Observed running periods · {len(periods) if periods is not None else 'unknown'}")
+        patterns = Counter(lap['tire_installation']['status'] for lap in context.get('laps', {}).values()
+                           if 'tire_installation' in lap)
+        if patterns:
+            lines.append('- Tire changes at lap start · ' + ', '.join(
+                f'{safe(status)} ({count})' for status, count in sorted(patterns.items())))
         for stop in context.get('service_stops', []):
             lines.append(f"- Stall at sample {stop['sample_start']} · {stop['duration_s']:.1f} s")
             for wheel, row in stop['wheels'].items():
@@ -134,6 +140,10 @@ def markdown(report):
                                ('traffic', 'Complete traffic coverage without a nearby car')]:
                 kept = [pair for pair, reasons in zip(c['pairs'], c['checks']) if key not in reasons]
                 details.append(f"- {label} · {len(kept)} of {len(c['pairs'])}")
+            if all('tire_installation' in records[key]['context'].get('laps', {}).get(str(pair[side]), {})
+                   for key, side in [(a, 'current'), (b, 'baseline')] for pair in c['pairs']):
+                count = sum('installation' not in checks for checks in c['checks'])
+                details.append(f"- Matching observed tire changes, distances and compound · {count} of {len(c['pairs'])}")
             for pair, reasons in zip(c['pairs'], c['checks']):
                 if reasons:
                     details.append(f"- {lap_label(laps[b][pair['baseline']])} → {lap_label(laps[a][pair['current']])}"

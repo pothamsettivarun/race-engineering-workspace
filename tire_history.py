@@ -217,6 +217,51 @@ def wheel_histories(data, wheels, starts, stops, rate):
     return histories
 
 
+def installation(history):
+    """Group the current wheels by their last observed service in this recording.
+
+    Groups retain their local stop numbers in chronological order. Wheels
+    present at recording start have no known fitting event.
+    """
+    origins = [history.get(w, {}).get('origin', 'Unknown') for w in WHEELS]
+    unknown = [w for w, origin in zip(WHEELS, origins)
+               if origin != 'Log start' and not origin.startswith('Stop ')]
+    stops = sorted({int(o[5:]) for o in origins if o.startswith('Stop ')})
+    groups = []
+    for n in stops:
+        groups.append(dict(stop=n, wheels=[w for w, o in zip(WHEELS, origins) if o == f'Stop {n}']))
+    initial = [w for w, o in zip(WHEELS, origins) if o == 'Log start']
+    if unknown:
+        status = 'Unresolved'
+    elif not groups:
+        status = 'Log start only'
+    elif initial:
+        status = 'Partial change'
+    elif len(groups) == 1:
+        status = 'Four together'
+    else:
+        status = 'Split changes'
+    return dict(status=status, groups=groups, initial=initial, unresolved=unknown)
+
+
+def installation_check(a, b, tire_issue):
+    """Compare service patterns across runs without equating local stop numbers."""
+    sets = a['tire_installation'], b['tire_installation']
+    if any(s['unresolved'] for s in sets):
+        return 'Missing or interrupted wheel history'
+    if not any(s['groups'] for s in sets):
+        return 'No tire change observed in either run'
+    if not all(s['groups'] for s in sets):
+        return 'Tire change observed in only one run'
+    def pattern(s):
+        return [g['wheels'] for g in s['groups']]
+    if pattern(sets[0]) != pattern(sets[1]):
+        return 'Different wheels or change order'
+    if tire_issue:
+        return 'Compound or wheel distance check failed'
+    return None
+
+
 def _prior(data, wheel, lo, rate):
     """Time-weight the half-open history, clipping its first interval to the exact horizon."""
     if not all(k in data for k in ('OnPitRoad', 'SessionNum', wheel+'odometer')):

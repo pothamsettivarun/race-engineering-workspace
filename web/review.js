@@ -381,6 +381,32 @@ const Review=(()=>{
         [w,'Unknown','—','—','—'];
     });
   }
+  const installationNote='Stop numbers belong to each recording. A match compares observed changes, compound and distance. Tire identity and earlier use remain unknown.';
+  function installationRows(lap){
+    const set=lap.tire_installation;
+    if(!set)return ['Unavailable','No fitting evidence'];
+    const parts=set.groups.map(g=>'Stop '+g.stop+' · '+g.wheels.join(' + '));
+    if(set.initial.length)parts.push('Log start · '+set.initial.join(' + '));
+    if(set.unresolved.length)parts.push('Unresolved · '+set.unresolved.join(' + '));
+    return [set.status,parts.join(' / ')];
+  }
+  function installationResult(context,i,b,a){
+    if(!b.tire_installation||!a.tire_installation)return 'Tire change evidence unavailable';
+    const reason=context.checks[i].installation||'Matching tire changes, compound and distance';
+    const gaps=wheels.map(w=>Math.abs(a.odometer_m[w]-b.odometer_m[w]));
+    if(!gaps.every(Number.isFinite))return reason+' · Incomplete wheel distances';
+    const gap=Math.max(...gaps);
+    if(!gap)return reason+' · Equal wheel distances';
+    const names=wheels.filter((w,j)=>gaps[j]===gap).join(' + ');
+    return reason+' · Largest gap '+names+' '+number(gap/1000,2)+' km';
+  }
+  function installationView(host,b,a,result){
+    host.innerHTML='<h4>Tire changes at lap start</h4>'+
+      [['Baseline',b],['Current',a]].map(([name,lap])=>{
+        const [status,origins]=installationRows(lap);
+        return '<div><b>'+name+'</b><span>'+esc(status)+'</span><span>'+esc(origins)+'</span></div>';
+      }).join('')+'<p>'+esc(result)+'</p><p class="quiet">'+installationNote+'</p>';
+  }
   function wheelHistory(host,baseline,current){
     const open=host.querySelector('details')?.open;
     host.innerHTML=`<details ${open?'open':''}><summary>Wheel history at lap start</summary>
@@ -428,7 +454,6 @@ const Review=(()=>{
       host.querySelector('.tire-result').innerHTML=`<table><thead><tr><th>Wheel</th><th>Baseline</th><th>Current</th>
         <th>Δ pair</th><th>Median Δ</th></tr></thead><tbody>${rows.join('')}</tbody></table>
         <p>${indices.includes(i)?'Selected pair':'Selected pair excluded'} · Median across ${indices.length} retained pair${indices.length===1?'':'s'}. Counts in parentheses show partial coverage.</p>`;
-      serviceHistory(host.nextElementSibling,earlierStops(context,[pairs[i]]));
       select.onchange=()=>render(i,indices);
     }
     return render;
@@ -488,6 +513,13 @@ const Review=(()=>{
         <h3>${esc(s.label)} · sample ${s.sample}</h3>${table(serviceHeaders,s.rows)}
         <h4>Tread after pit exit · °C</h4>${table(exitHeaders,s.exitRows)}
         <p>Requests at stall entry. Readings through the last retained lap start for this stop.</p>`).join('')}
+      ${indices.length?`<h2>Tire changes at lap start</h2><p>${installationNote}</p>
+        ${table(['Pair','Run','Lap','Pattern','Wheel origins','Change check'],indices.flatMap(i=>
+          [['Baseline',b,'baseline'],['Current',a,'current']].map(([name,run,key])=>{
+            const id=pairs[i][key];
+            return [i+1,name,label(lap(run,id)),...installationRows(context[key].laps[id]),
+              installationResult(context,i,context.baseline.laps[pairs[i].baseline],context.current.laps[pairs[i].current])];
+          })))}`:''}
       ${indices.length?`<h2>Wheel history at lap start</h2><p>${wheelHistoryNote}</p>
         ${table(['Run','Lap',...wheelHistoryHeaders,'First sample'],indices.flatMap(i=>
           [['Baseline',b,'baseline'],['Current',a,'current']].flatMap(([name,run,key])=>{
@@ -574,6 +606,7 @@ const Review=(()=>{
       <p>Check the same pairs without changing the original match or saved decision.</p>
       <div class="pair-filters">
         <label><input type="checkbox" value="tires"> Same compound · each wheel within ${limits.odometer_m/1000} km</label>
+        <label><input type="checkbox" value="installation"> Matching observed changes + compound and distance</label>
         <label><input type="checkbox" value="controls"> Stable matching controls</label>
         <label><input type="checkbox" value="traffic"> Traffic ≥ ${limits.traffic_m} m throughout</label>
       </div>
@@ -582,6 +615,7 @@ const Review=(()=>{
       <label>Inspect pair <select class="pair-choice"></select></label>
       <div class="sector-panel"></div>
       <div class="tire-panel"></div>
+      <div class="installation-view"></div>
       <div class="service-history"></div>
       <div class="wheel-history"></div>
       <div class="pair-readings"></div>
@@ -609,9 +643,11 @@ const Review=(()=>{
       const row=(title,value)=>`<span>${title}</span><span>${value(b)}</span><span>${value(a)}</span>`;
       renderCorners(i,indices);
       renderTires(i,indices);
+      serviceHistory(host.querySelector('.service-history'),earlierStops(context,[p]));
+      installationView(host.querySelector('.installation-view'),b,a,installationResult(context,i,b,a));
       wheelHistory(host.querySelector('.wheel-history'),b,a);
-      const issues=Object.values(context.checks[i]);
-      host.querySelector('.pair-readings').innerHTML=`<p>${delta(p.delta_s)} · ${issues.length?issues.map(esc).join(' · '):'All three checks passed'}</p>
+      const issues=Object.entries(context.checks[i]).filter(([key])=>key!=='installation').map(([,reason])=>reason);
+      host.querySelector('.pair-readings').innerHTML=`<p>${delta(p.delta_s)} · ${issues.length?issues.map(esc).join(' · '):'Distance, compound, controls and traffic checks passed'}</p>
         <div class="pair-grid"><b>Recorded</b><b>Baseline</b><b>Current</b>
         ${row('Running period',r=>r.stint??'—')}${row('LF / RF · km',r=>wheel(r,['LF','RF']))}
         ${row('LR / RR · km',r=>wheel(r,['LR','RR']))}
@@ -625,7 +661,8 @@ const Review=(()=>{
       const kept=[];
       indices=[];
       choice.innerHTML=labels.map((label,i)=>{
-        const keep=active.every(k=>!context.checks[i][k]);
+        const keep=active.every(k=>!context.checks[i][k]&&(k!=='installation'||
+          (context.baseline.laps[pairs[i].baseline].tire_installation&&context.current.laps[pairs[i].current].tire_installation)));
         if(keep){kept.push(pairs[i].delta_s);indices.push(i);}
         return `<option>${label}${keep?'':' · excluded'}</option>`;
       }).join('');

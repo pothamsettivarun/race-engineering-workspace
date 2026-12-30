@@ -179,9 +179,15 @@ def check_service(browser, url, root, baseline):
     panel.locator('.inspect-context').click()
     choice = panel.locator('.pair-choice')
     choice.wait_for()
+    changes = panel.locator('.installation-view')
+    assert 'No tire change observed in either run' in changes.inner_text()
     history = panel.locator('.service-history')
     assert not history.locator('summary').count()
     choice.select_option(index=1)
+    assert 'Partial change' in changes.inner_text()
+    assert 'Stop 1 · LF + LR / Log start · RF + RR' in changes.inner_text()
+    assert 'Tire change observed in only one run' in changes.inner_text()
+    assert 'Largest gap LF + LR' in changes.inner_text()
     history.locator('summary').click()
     assert history.locator('table').first.locator('tbody td:nth-child(2)').all_inner_texts() == [
         'Likely change', 'No reset', 'Likely change', 'No reset']
@@ -193,6 +199,7 @@ def check_service(browser, url, root, baseline):
         panel.locator('.export-experiment').click()
     html = event.value.path().read_text(encoding='utf8')
     assert 'Stop 1 · 3.0 s · sample 132' in html
+    assert 'Tire changes at lap start' in html and 'Stop 1 · LF + LR / Log start · RF + RR' in html
     assert '<td>LF</td><td>Yes</td><td>48.5</td><td>50.0</td><td>—</td>' in html
     assert '<td>LF</td><td>Stop 1</td><td>2.55</td><td>0.8</td><td>51.0</td><td>135</td>' in html
     past = panel.locator('.wheel-history')
@@ -214,6 +221,18 @@ def check_service(browser, url, root, baseline):
         assert past.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         page.screenshot(path=f'test-results/history-{w}.png')
+        changes.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert changes.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        page.screenshot(path=f'test-results/installation-{w}.png')
+    install_filter = panel.locator('input[value=installation]')
+    install_filter.check()
+    assert 'No pairs pass' in panel.locator('.pair-result').inner_text()
+    with page.expect_download() as event:
+        panel.locator('.export-experiment').click()
+    omitted = event.value.path().read_text(encoding='utf8')
+    assert 'Tire changes at lap start' not in omitted and 'Stop 1 · LF + LR' not in omitted
+    install_filter.uncheck()
+    assert '2 of 2 pairs' in panel.locator('.pair-result').inner_text()
     panel.locator('input[value=traffic]').check()
     with page.expect_download() as event:
         panel.locator('.export-experiment').click()

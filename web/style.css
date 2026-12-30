@@ -331,6 +331,14 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
 .sector-grid>b:nth-child(4n){color:var(--blue)}
 .sector-grid>button{white-space:normal;overflow-wrap:anywhere}
 .tire-panel{max-width:790px;padding:5px 0 8px;border-bottom:1px solid var(--line)}
+.installation-view{max-width:790px;padding:8px 0;border-bottom:1px solid var(--line)}
+.installation-view div{display:grid;grid-template-columns:82px 125px 1fr;gap:2px 8px;margin-top:6px}
+.installation-view b{color:var(--blue);font-weight:400}
+.installation-view p{margin:7px 0 0;line-height:1.4}
+@media(max-width:640px){
+ .installation-view div{grid-template-columns:70px 1fr}
+ .installation-view div span:last-child{grid-column:2}
+}
 .tire-heading{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;margin-bottom:6px}
 .tire-heading select{max-width:100%}
 :is(.service-history,.wheel-history){max-width:790px}

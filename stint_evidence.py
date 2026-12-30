@@ -102,6 +102,7 @@ def summarize(data, laps, rate):
                                              stops, rate)
     for row in rows.values():
         row['wheel_history'] = histories[row['sample_start']]
+        row['tire_installation'] = tire_history.installation(row['wheel_history'])
     return {'laps': rows, 'service_stops': stops, 'resets': sorted(resets, key=lambda event: event['sample']),
             'running_periods': None if starts is None else [int(i) for i in starts]}
 
@@ -133,8 +134,15 @@ def screen(a, b):
 
 
 def screened_pairs(pairs, current, baseline):
-    return [screen(current['laps'][str(p['current'])], baseline['laps'][str(p['baseline'])])
-            for p in pairs]
+    checks = []
+    for p in pairs:
+        a, b = current['laps'][str(p['current'])], baseline['laps'][str(p['baseline'])]
+        reasons = screen(a, b)
+        issue = tire_history.installation_check(a, b, reasons.get('tires'))
+        if issue:
+            reasons['installation'] = issue
+        checks.append(reasons)
+    return checks
 
 
 def matched_segments(data, current, baseline, pairs):
