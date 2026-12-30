@@ -38,7 +38,7 @@ def _setting(signal):
             'changed': bool(first is not None and np.any(np.isfinite(signal) & (signal != first)))}
 
 
-def native_context(log, laps):
+def native_context(log, laps, segments=()):
     meters = [wheel + 'odometer' for wheel in WHEELS] + list(TRAFFIC)
     channels = ['SessionTime', 'SessionNum', 'Lap', 'LapDistPct', 'OnPitRoad', 'PlayerCarInPitStall',
                 'PlayerTireCompound', *CONTROLS, *meters, *thermal_inputs.UNITS, *tire_history.channels(log.headers)]
@@ -46,10 +46,10 @@ def native_context(log, laps):
                              and (k != 'LapDistPct' or log.headers[k]['unit'] == '%')
                              and (k not in thermal_inputs.UNITS or log.headers[k]['unit'] == thermal_inputs.UNITS[k])
                              and (k not in meters or log.headers[k]['unit'] == 'm')])
-    return summarize(data, laps, log.tick_rate)
+    return summarize(data, laps, log.tick_rate, segments)
 
 
-def summarize(data, laps, rate):
+def summarize(data, laps, rate, segments=()):
     times = data['SessionTime']
     session = data.get('SessionNum')
     pit = data.get('OnPitRoad')
@@ -103,7 +103,7 @@ def summarize(data, laps, rate):
             'traffic': {k: _traffic(data[k][segment]) for k in TRAFFIC if k in data},
             'settings': {k: _setting(data[k][segment]) for k in (*CONTROLS, 'PlayerTireCompound') if k in data}}
     histories = tire_history.wheel_histories(data, wheels, (r['sample_start'] for r in rows.values()),
-                                             stops, rate)
+                                             stops, rate, segments)
     for row in rows.values():
         row['wheel_history'] = histories[row['sample_start']]
         row['tire_installation'] = tire_history.installation(row['wheel_history'])
@@ -198,13 +198,14 @@ def inspect_pairs(data, current, baseline, report):
         raise ValueError('No matched laps to inspect.')
     result = {'limits': LIMITS, 'sustained_rule': {'change_c': CHANGE_C, 'sustained': HOLD_S,
                                                        'extended': LONG_HOLD_S}}
-    for side, run in [('current', current), ('baseline', baseline)]:
-        log = open_recording(data, run)
-        ids = {p[side] for p in report['pairs']}
-        result[side] = native_context(log, [l for l in report[side]['laps'] if l['id'] in ids])
-    result['checks'] = screened_pairs(report['pairs'], result['current'], result['baseline'])
     try:
         result['corners'] = matched_segments(data, current, baseline, report['pairs'])
     except (ValueError, OSError, KeyError, TypeError) as exc:
         result['corners'] = {'error': str(exc)}
+    segments = result['corners'].get('segments', ())
+    for side, run in [('current', current), ('baseline', baseline)]:
+        log = open_recording(data, run)
+        ids = {p[side] for p in report['pairs']}
+        result[side] = native_context(log, [l for l in report[side]['laps'] if l['id'] in ids], segments)
+    result['checks'] = screened_pairs(report['pairs'], result['current'], result['baseline'])
     return result

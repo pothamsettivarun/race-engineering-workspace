@@ -9,6 +9,8 @@ from pathlib import Path
 import numpy as np
 
 from analysis import analyze
+from corner_map import check_profile, load_profile
+from lap_comparison import confirmed_corners, partition
 from experiment import fingerprint
 from recordings import digest
 from repeatability import repeated_settings
@@ -40,7 +42,7 @@ def control_events(samples, times):
     return events
 
 
-def inventory(paths, car_id=None, track_id=None):
+def inventory(paths, car_id=None, track_id=None, *, corners=False):
     runs, records, comparisons, seen = {}, [], [], set()
     duplicates = 0
     for path in paths:
@@ -59,7 +61,16 @@ def inventory(paths, car_id=None, track_id=None):
         controls = log.read_samples(['SessionTime', *(n for n in CONTROLS if n in log.headers)])
         times = controls.pop('SessionTime')
         row = source(run)
-        context = native_context(log, row['laps'])
+        segments = []
+        if corners:
+            profile = load_profile('.', run, builtin=True)
+            mapping = check_profile(profile, run, log)
+            if mapping['status'] == 'validated':
+                segments = partition(confirmed_corners(profile))
+        context = native_context(log, row['laps'], segments)
+        if corners:
+            context['corners'] = dict(status=mapping['status'], revision=(profile or {}).get('revision'),
+                                      segments=segments)
         if digest(path) != key:
             raise ValueError('Recording changed during analysis. Retry with a finished recording.')
         record = {**row, 'context': context, 'session_group': group, 'sample_count': log.count,
@@ -94,6 +105,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('files', type=Path, nargs='*')
     parser.add_argument('--retained', action='store_true', help='Use data/recordings/*.ibt')
+    parser.add_argument('--corners', action='store_true', help='Check built-in profiles and group thermal inputs by corner')
     parser.add_argument('--car-id')
     parser.add_argument('--track-id')
     parser.add_argument('--output', required=True, type=Path, help='New private JSON file')
@@ -106,7 +118,7 @@ def main():
     if bool(args.files) == args.retained:
         parser.error('Choose explicit files or --retained.')
     paths = sorted(Path('data/recordings').glob('*.ibt')) if args.retained else args.files
-    report = inventory(paths, args.car_id, args.track_id)
+    report = inventory(paths, args.car_id, args.track_id, corners=args.corners)
     rows = report['records']
     if not rows:
         parser.error('No matching recordings.')

@@ -1,5 +1,5 @@
 """Driver inputs around confirmed tire events, relative to the previous pass."""
-from collections import Counter
+from collections import Counter, defaultdict
 
 import numpy as np
 
@@ -25,7 +25,8 @@ def spearman(x, y):
 class PassIndex:
     """Lap spans are indexed once. Matching is clipped to the current wheel history."""
 
-    def __init__(self, data, rate):
+    def __init__(self, data, rate, segments=()):
+        self.corners = [s for s in segments if s['kind'] == 'corner']
         self.data = data
         self.max_dt = 1.5/rate
         self.ranges = {}
@@ -99,6 +100,50 @@ class PassIndex:
                     inputs=inputs, change_c=float(np.mean(changes)))
 
 
+def corner_groups(rows, corners):
+    """Use one observation per onset lap and channel within a confirmed corner."""
+    def locate(pct):
+        for c in corners:
+            if any(lo <= pct < hi or pct == hi == 100 for lo, hi in c['ranges']):
+                return c['id']
+        return None
+
+    groups = defaultdict(lambda: defaultdict(list))
+    outside = mismatch = 0
+    for row in rows:
+        key = locate(row['event']['pct'])
+        if key is None:
+            outside += 1
+        elif key != locate(row['previous']['pct']):
+            mismatch += 1
+        else:
+            groups[key][row['event']['lap']].append(row)
+
+    def median(values):
+        return round(float(np.median(values)), 6)
+
+    results = {}
+    for corner in corners:
+        key = corner['id']
+        if key not in groups:
+            continue
+        laps = list(groups[key].values())
+        channels = {}
+        for name in UNITS:
+            x, y = [], []
+            for lap in laps:
+                valid = [r for r in lap if name in r['delta']]
+                if valid:
+                    x.append(median([r['delta'][name] for r in valid]))
+                    y.append(median([r['change_delta_c'] for r in valid]))
+            if x:
+                channels[name] = dict(n=len(x), median_delta=median(x), rho=spearman(x, y))
+        results[key] = dict(paired=sum(map(len, laps)), laps=len(laps), channels=channels,
+                            median_change_delta_c=median([median([r['change_delta_c'] for r in lap])
+                                                          for lap in laps]))
+    return dict(groups=results, outside=outside, different_corner=mismatch)
+
+
 class Associations:
     """One phase of one hold on one wheel. Only confirmed events enter the summary."""
 
@@ -138,6 +183,9 @@ class Associations:
             if pairs:
                 x, y = zip(*pairs)
                 channels[key] = dict(n=len(pairs), median_delta=float(np.median(x)), rho=spearman(x, y))
-        return dict(paired=len(self.rows), skipped=dict(self.skipped), channels=channels,
+        extra = {}
+        if self.index.corners and self.rows:
+            extra['corners'] = corner_groups(self.rows, self.index.corners)
+        return dict(**extra, paired=len(self.rows), skipped=dict(self.skipped), channels=channels,
                     median_change_delta_c=float(np.median([r['change_delta_c'] for r in self.rows])) if self.rows else None,
                     last_pair=self.rows[-1] if self.rows else None)

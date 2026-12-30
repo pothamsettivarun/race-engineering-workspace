@@ -258,7 +258,7 @@ def check_service(browser, url, root, baseline):
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         tires.evaluate("el=>el.scrollIntoView({block:'center'})")
         page.screenshot(path=f'test-results/sustained-{w}.png')
-        location = detail.locator('.drop-location').filter(has_text='RF').last
+        location = detail.locator('.drop-location').filter(has=page.locator('summary > strong', has_text='RF')).last
         assert 'L1 · 62.5% · T2 <img>' in location.inner_text() and not location.locator('img').count()
         location.locator(':scope > summary').click()
         marker = location.locator('line').evaluate('''el=>{
@@ -362,16 +362,22 @@ def check_driver(browser, url, root, baseline):
     # Lap 3 is the first review after the five lap 2 transitions.
     panel.locator('.pair-choice').select_option(index=2)
     panel.locator('.tire-panel select').select_option(label='Drops · 5 s hold')
-    location = panel.locator('.drop-location').filter(has_text='RF').last
+    location = panel.locator('.drop-location').filter(has=page.locator('summary > strong', has_text='RF')).last
     location.locator('summary').first.click()
     study = location.locator('.driver-study')
-    study.locator('summary').click()
+    study.locator(':scope > summary').click()
     assert 'Cooling · 5 of 5 paired' in study.inner_text(), study.inner_text()
     cells = study.get_by_role('table').first.get_by_role('row').nth(1).locator('span').all_inner_texts()
     assert cells == ['Throttle · pp', '-20.00', '5', '-1.00'], cells
+    group = study.locator('.corner-inputs').first
+    assert 'By corner · Cooling · RF · Current' in group.inner_text()
+    assert 'T1 · 3 paired · 1 lap · 0.00–50.00%' in group.inner_text(), group.inner_text()
+    assert 'T2 <img> · 2 paired · 1 lap' in group.inner_text() and not group.locator('img').count()
+    group.locator('summary').first.click()
+    assert group.get_by_role('row').nth(1).locator('span').all_inner_texts() == ['Throttle · pp', '-30.00', '1', '—']
     for width in (1440, 390):
         page.set_viewport_size({'width': width, 'height': 900 if width > 500 else 844})
-        study.evaluate("el=>el.scrollIntoView({block:'center'})")
+        group.evaluate("el=>el.scrollIntoView({block:'center'})")
         assert study.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         page.screenshot(path=f'test-results/driver-{width}.png')
@@ -379,6 +385,7 @@ def check_driver(browser, url, root, baseline):
         panel.locator('.export-experiment').click()
     html = event.value.path().read_text(encoding='utf8')
     assert '-20.00 / 5 / -1.00' in html and '214 vs 94' in html
+    assert 'Inputs by corner' in html and '-30.00 / 1 / —' in html and 'T2 &lt;img&gt;' in html
     page.close()
 
 

@@ -370,7 +370,7 @@ class TrackCounts:
         event['track'] = positions
 
 
-def wheel_histories(data, wheels, starts, stops, rate):
+def wheel_histories(data, wheels, starts, stops, rate, segments=()):
     """Evidence available at lap start, without claiming a tire's identity or total age."""
     histories = {lo: {} for lo in starts}
     if not histories or not wheels or 'SessionNum' not in data or 'OnPitRoad' not in data:
@@ -382,7 +382,7 @@ def wheel_histories(data, wheels, starts, stops, rate):
               & (dt >= 0) & (dt <= 2.5/rate))
     outside = linked & (pit[:-1] == 0) & (pit[1:] == 0)
     clock = np.r_[0., np.cumsum(np.where(outside, dt, 0.))]
-    passes = PassIndex(data, rate)
+    passes = PassIndex(data, rate, segments)
     for wheel, odo in wheels.items():
         good = valid & np.isfinite(odo) & (odo >= 0)
         continuous = linked & good[:-1] & good[1:]

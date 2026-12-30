@@ -436,7 +436,28 @@ const Review=(()=>{
       ['no_valid_inputs','no shared inputs']];
     return reasons.filter(([k])=>group.skipped[k]).map(([k,label])=>label+' × '+group.skipped[k]).join(' · ');
   }
-  function driverDetail(report){
+  const cornerNote='Both passes must land in the same corner. Each lap contributes one median per channel. ρ needs five laps with variation. The two-second windows can extend beyond the corner.';
+  function cornerRows(map,group){
+    const zones=group?.corners?.groups;
+    return zones?(map?.segments||[]).filter(s=>zones[s.id]).map(s=>[s,zones[s.id]]):[];
+  }
+  const cornerBounds=s=>s.ranges.map(r=>r.map(v=>number(v,2)).join('–')+'%').join(' + ');
+  function cornerDetail(map,group,title,row,source){
+    if(!group.corners)return '<p>Corner breakdown needs a saved or confirmed comparison map.</p>';
+    const {outside,different_corner}=group.corners;
+    const summary=cornerRows(map,group).map(([s,c])=>
+      '<details class="corner-input"><summary>'+esc(s.label)+' · '+c.paired+' paired · '+c.laps+
+      (c.laps===1?' lap':' laps')+' · '+esc(cornerBounds(s))+'</summary><p>Median difference in surface change · '+
+      signed(c.median_change_delta_c,2)+' °C</p><div role="table" aria-label="'+esc(s.label)+' '+title+' inputs">'+
+      row(['Before onset','Median Δ','Laps','ρ'],true)+
+      driverChannels.map(([key,label])=>row([label,...driverCells(c,key)])).join('')+
+      '</div></details>').join('');
+    return '<div class="corner-inputs"><strong>By corner · '+title+' · '+esc(source)+'</strong>'+
+      (summary||'<p>No pairs inside the same corner.</p>')+
+      (outside||different_corner?'<p>Outside corners · '+outside+' &nbsp; Across a boundary · '+different_corner+'</p>':'')+
+      (summary?'<p>'+esc(cornerNote)+'</p>':'')+'</div>';
+  }
+  function driverDetail(report,map,source){
     if(!report.driver)return '';
     const phases=['drops','rises'].map((phase,i)=>{
       const group=report.driver[phase];
@@ -452,12 +473,12 @@ const Review=(()=>{
         '<div role="table" aria-label="'+title+' input differences">'+
         row(['Before onset','Median Δ','Pairs','ρ'],true)+
         driverChannels.map(([key,label])=>row([label,...driverCells(group,key)])).join('')+
-        '</div><p>Last pair · '+esc(trackPoint(pair.event))+' vs '+esc(trackPoint(pair.previous))+'</p>';
+        '</div><p>Last pair · '+esc(trackPoint(pair.event))+' vs '+esc(trackPoint(pair.previous))+'</p>'+cornerDetail(map,group,title,row,source);
     }).join('');
     return '<details class="driver-study"><summary>Inputs vs previous lap</summary>'+phases+
       '<p>'+esc(driverNote)+' Pedals use percentage points (pp). Steering uses absolute wheel angle.</p></details>';
   }
-  function eventLocations(context,lap,field){
+  function eventLocations(context,lap,field,run){
     const rows=wheels.map(w=>{
       const report=lap.wheel_history?.[w]?.[field],latest=report?.latest;
       if(!latest)return '';
@@ -469,7 +490,7 @@ const Review=(()=>{
         (where==='—'?'Position unavailable':esc(where))+rail+'</summary><dl>'+
         ['High','Lowest','Reheat'].map((phase,i)=>'<dt>'+phase+'</dt><dd>'+esc(windows[i])+'</dd>').join('')+
         '</dl>'+timingDetail(report)+'<p>All confirmations · by lap distance</p><dl><dt>Drops</dt><dd>'+esc(positionCounts(report,'drops'))+
-        '</dd><dt>Reheats</dt><dd>'+esc(positionCounts(report,'rises'))+'</dd></dl>'+driverDetail(report)+'</details>';
+        '</dd><dt>Reheats</dt><dd>'+esc(positionCounts(report,'rises'))+'</dd></dl>'+driverDetail(report,context.corners,w+' · '+run)+'</details>';
     }).join('');
     return rows?'<div class="drop-positions"><p>Latest drop confirmed · lap position</p>'+rows+'</div>':'';
   }
@@ -620,7 +641,7 @@ const Review=(()=>{
         });
         const run=side==='baseline'?'Baseline':'Current';
         if(event)return historyTable(run+' · latest sustained levels in °C',
-          ['Wheel','Drops','Rises','High','Low','Rise to'],readings)+eventLocations(context,lap,event);
+          ['Wheel','Drops','Rises','High','Low','Rise to'],readings)+eventLocations(context,lap,event,run);
         return historyTable(run+' · prior surface °C',
           ['Wheel','Mean','Peak','Drop','Reheat'],readings);
       }).join(''):'';
@@ -659,6 +680,23 @@ const Review=(()=>{
         const id=pairs[i][key],row=context[key].laps[id];
         return wheels.map(w=>[name,label(lap(run,id)),w,...values(row.wheel_history?.[w]?.[field])]);
       }));
+    const cornerInputs=field=>{
+      const rows=[];
+      for(const i of indices)for(const [name,run,key] of [['Baseline',b,'baseline'],['Current',a,'current']]){
+        const id=pairs[i][key],history=context[key].laps[id].wheel_history;
+        for(const w of wheels)for(const phase of ['drops','rises']){
+          const group=history?.[w]?.[field]?.driver?.[phase];
+          for(const [segment,c] of cornerRows(map,group)){
+            rows.push([name,label(lap(run,id)),w,phase==='drops'?'Cooling':'Reheat',segment.label+' · '+cornerBounds(segment),
+              c.paired,c.laps,signed(c.median_change_delta_c,2),
+              ...driverChannels.map(([k])=>c.channels[k]?driverCells(c,k).join(' / '):'—')]);
+          }
+        }
+      }
+      if(!rows.length)return '';
+      return '<h4>Inputs by corner</h4><p>'+esc(cornerNote)+' Cells show median difference / laps / ρ.</p>'+
+        table(['Run','Lap','Wheel','Phase','Corner','Pairs','Laps','Surface Δ °C',...driverChannels.map(c=>c[1])],rows);
+    };
     const summarizePair=(p,i)=>{
       const x=lap(b,p.baseline),y=lap(a,p.current);
       const span=l=>l.sample_start+'–'+l.sample_stop;
@@ -739,6 +777,7 @@ const Review=(()=>{
               ...driverChannels.map(([key])=>g?.channels[key]?driverCells(g,key).join(' / '):'—'),
               p?p.event.sample+' vs '+p.previous.sample:'—'];
           },field))).join('')}
+        ${cornerInputs(field)}
         <h4>Exposure by lap distance</h4><p>Rates per observed off-pit minute before lap start. Parentheses give count and seconds. Only observed bands appear. Short observations can exaggerate rates.</p>
         ${table(['Run','Reviewed lap','Wheel','Seconds','Drops/min','Reheats/min','Drops/min by band','Reheats/min by band'],
           thermalRows(e=>[number(e?.exposure?.seconds??null,1),number(e?.exposure?.drops_per_min??null,2),
@@ -805,7 +844,7 @@ const Review=(()=>{
         return `<span>${label}</span><span>${cell('baseline')}</span><span>${cell('current')}</span>
           <b>${signed(median(ds),digits)}${ds.length!==included.length?' ('+ds.length+')':''}</b>`;
       }).join('');
-      const bounds=segment.ranges.map(r=>r.map(v=>number(v,2)).join('–')+'%').join(' + ');
+      const bounds=cornerBounds(segment);
       const times=diffs(j,'elapsed_s');
       host.querySelector('.sector-detail').innerHTML=`<p>${bounds} · ${times.length?
         `<strong>${signed(median(times),3)} s</strong> · ${times.filter(t=>t<0).length} of ${times.length} quicker`:'No usable pairs'}

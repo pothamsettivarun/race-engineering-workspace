@@ -65,10 +65,14 @@ def outline(log, run):
 
 
 def map_for(data, run):
-    profile = load_profile(data, run)
+    return check_profile(load_profile(data, run), run, open_recording(data, run) if run.get('recording') else None)
+
+
+def check_profile(profile, run, log):
+    """Apply the same geometry checks to attached and standalone recordings."""
     result = {'profile':profile,'outline':None,'status':'unmapped','message':'No numbered profile for this configuration.'}
-    if run.get('recording'):
-        result['outline'] = outline(open_recording(data, run), run)
+    if log is not None:
+        result['outline'] = outline(log, run)
     if not profile:return result
     if not profile.get('validated'):
         result.update(status='unconfirmed',message='Confirm this corner profile before using numbered analysis.')
@@ -83,8 +87,7 @@ def map_for(data, run):
         if np.percentile(errors,95) > 65:
             result.update(status='mismatch',message='Recorded geometry differs from this numbered profile. Review the configuration/map.')
             return result
-    elif run.get('recording'):
-        log=open_recording(data,run)
+    elif log is not None:
         if {'Lat','Lon'}.issubset(log.headers):
             result.update(status='invalid_position',message='Position samples are invalid or discontinuous; numbered map needs review.')
             return result

@@ -405,6 +405,16 @@ In **Compare Stints**, inspect a matched pair. In **Tire condition**, choose a 5
 
 **Read ρ as an association.** A positive Spearman rank correlation means larger input differences tend to accompany more warming or less cooling. A negative value indicates the reverse. A dash means fewer than five usable pairs or no variation in at least one quantity. A channel can have fewer pairs than the wheel. Repeated corners and wheels share evidence. Speed and pedals can move together. This comparison cannot isolate a cause or estimate grip.
 
+### Compare thermal inputs by corner
+
+Under **Inputs vs previous lap**, expand a turn in **By corner · Cooling** or **By corner · Reheat**. Check the wheel, run, lap-distance range, pair count and number of distinct onset laps. Use **Lap Comparison** to save a map if the two runs have no common confirmed profile. Both runs use the same map revision.
+
+- Each pair belongs to the corner containing **both** the estimated onset and the previous-lap position. A window can extend beyond the corner. Onsets outside corners and matches across boundaries remain in the whole-wheel comparison. Confirmation can occur farther down the track.
+- Each onset lap contributes its median input difference and median surface change difference for that channel. Three events in a single lap count as three pairs and one lap. Each channel needs five usable laps with variation for a rank coefficient. A dash is inconclusive.
+- An increase in approach speed can coincide with less braking and more throttle. Check all four channels. A positive speed coefficient tells you how differences moved together among matched events. It cannot predict whether another event will occur.
+
+The printable experiment includes each retained lap's available corner summaries. Repeated snapshots share earlier events. For offline development, add `--corners` to the [original-recording report](#reproduce-comparisons-from-original-recordings) command. The JSON records the built-in map status, revision and segments under `context.corners`. Link a phase's `driver` corner groups to segments by ID. This optional inventory uses validated built-in profiles and ignores workspace edits.
+
 ### Review tire changes
 
 Check **Tire changes at lap start** for each run. A stop label groups the wheels still on the car that likely changed together. **Four together** means all four trace to one visit. **Split changes** means all four trace to multiple visits. **Partial change** leaves some wheels with only log-start evidence. **Unresolved** marks at least one wheel with a gap, an unexplained reset or missing history. The largest gap compares wheel odometers at lap start, in kilometers.
