@@ -7,6 +7,7 @@ from statistics import median
 
 import numpy as np
 
+from brush_load import Anchor, predict_load, transfer
 from brush_tire import fit_brush, fit_tail, forces
 from combined_slip import Axis, predict
 from kit_tydex import DOI, LICENSE, SHA256, read_archive
@@ -105,6 +106,73 @@ def summarize(rows):
                 opposite=sum(r['opposite'] for r in rows), vector_rmse_over_load=result)
 
 
+def load_scores(rows):
+    scored = [r for r in rows if r['errors']]
+    return dict(sweeps=len(scored), used=sum(r['used'] for r in rows),
+                excluded=sum(r['excluded'] for r in rows),
+                median_rmse_over_load={name: median(r['errors'][name]['rmse_over_load'] for r in scored)
+                                       for name in scored[0]['errors']} if scored else {})
+
+
+def _score_transfer(test, models, anchor, limit):
+    # Use commanded pure axes and score only the corresponding force component.
+    k = np.zeros_like(test.slip) if test.kind == 'SIDE' else test.slip
+    a = np.zeros_like(test.angle) if test.kind == 'LONG' else test.angle
+    tangent = np.tan(np.deg2rad(a))
+    mask = (test.direction*k >= 0) & (abs(k) <= limit[0]) & (tangent >= 0) & (tangent <= limit[1])
+    predictions = predict_load(models, anchor, k[mask], a[mask])
+    columns = {'SIDE': [1], 'LONG': [0], 'COMB': [0, 1]}[test.kind]
+    observed = np.column_stack((test.fx, test.fy))[mask][:, columns]
+    errors = {}
+    if len(observed):
+        for name, f in predictions.items():
+            mse = np.mean((f[:, columns]-observed)**2, axis=0)
+            errors[name] = dict(rmse_over_load=float(np.sqrt(mse.sum())/test.load_n),
+                                component_rmse_n=np.sqrt(mse).tolist())
+    return dict(run=test.run, kind=test.kind, direction=test.direction, angle_deg=test.angle_deg,
+                used=len(observed), excluded=len(mask)-len(observed), source_rows=np.flatnonzero(mask).tolist(),
+                components=[('Fx', 'Fy')[i] for i in columns], errors=errors,
+                force_n={name: f.tolist() for name, f in predictions.items()})
+
+
+def cross_load(groups, sweeps):
+    """Leave each load out entirely. Never consult a held-out force for fitting or support."""
+    loads = sorted({load for load, _ in groups})
+    if len(loads) < 3:
+        return []
+    if len(loads) != 3 or any((load, d) not in groups for load in loads for d in (-1, 0, 1)):
+        raise ValueError('This study requires three complete loads.')
+    results = []
+    for target in loads:
+        training = [load for load in loads if load != target]
+        tests = [s for s in sweeps if s.load_n == target and not s.camber_deg]
+        folds = []
+        for i in (0, 1):
+            fits, rows = {}, []
+            for d in (-1, 1):
+                branches = [(groups[load, d][j], groups[load, 0][j])
+                            for j in (0, 1) for load in training]
+                curves = [(axis(x), axis(y)) for x, y in branches]
+                limit = [float(min(pair[k].coordinate[-1] for pair in curves)) for k in (0, 1)]
+                anchors = [Anchor.fit(load, d, *pair)
+                           for load, pair in zip(training, curves[2*i:2*i+2])]
+                cases, near, powers = transfer(*anchors, target, extrapolate=True)
+                fits[str(d)] = dict(runs=[[x.run, y.run] for x, y in branches[2*i:2*i+2]],
+                                    anchors=[asdict(obj) for obj in anchors], nearest_n=near.load_n,
+                                    exponents=powers, slip_limit=limit[0], tangent_limit=limit[1],
+                                    models={name: asdict(model) for name, model in cases.items()})
+                # At zero kappa the choice of longitudinal branch cancels. Score SIDE once.
+                rows.extend(_score_transfer(s, cases, near, limit) for s in tests
+                            if s.direction == d or (s.kind == 'SIDE' and d == -1))
+            rows.sort(key=lambda row: row['run'])
+            folds.append(dict(fits=fits, rows=rows,
+                              combined=load_scores([r for r in rows if r['kind'] == 'COMB']),
+                              pure=load_scores([r for r in rows if r['kind'] != 'COMB'])))
+        results.append(dict(target_n=target, training_n=training, folds=folds,
+                            mode='interpolation' if target == loads[1] else 'extrapolation'))
+    return results
+
+
 def report(sweeps):
     groups = {}
     for s in sorted(sweeps, key=lambda r: r.run):
@@ -123,12 +191,12 @@ def report(sweeps):
         by_load = {str(load): summarize([row for row in rows if row['load_n'] == load])
                    for load in sorted({row['load_n'] for row in rows})}
         folds.append(dict(repeats=repeats, combined=rows, summary=summarize(rows), by_load=by_load))
-    return dict(version='kit-h-3', source=DOI, sha256=SHA256, license=LICENSE,
+    return dict(version='kit-h-4', source=DOI, sha256=SHA256, license=LICENSE,
                 attribution='Philipp Bühler (2025), Karlsruhe Institute of Technology, dry asphalt tire tests.',
                 scope='Derived local research metrics. Static summer tire curves only. No iRacing calibration.',
                 exclusions=dict(camber_runs=[s.run for s in sweeps if s.camber_deg],
                                 missing_combined_loads_n=sorted({s.load_n for s in sweeps}-{s.load_n for s in tests})),
-                folds=folds)
+                folds=folds, cross_load=cross_load(groups, sweeps))
 
 
 def main():
@@ -144,6 +212,9 @@ def main():
         f.write(payload+'\n')
     for i, fold in enumerate(result['folds'], 1):
         print('Pure repeat', i, fold['summary'])
+    for trial in result['cross_load']:
+        for i, fold in enumerate(trial['folds'], 1):
+            print(trial['target_n'], trial['mode'], i, fold['pure'], fold['combined'])
 
 
 if __name__ == '__main__':

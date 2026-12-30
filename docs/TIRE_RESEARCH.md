@@ -90,6 +90,23 @@ At zero slip both contributions vanish. The moment correction integrates the cha
 
 The [V2 checks](../tests/test_brush_v2.py) integrate local tractions independently and verify support, sparse tails, signs and the separation of fit from scoring. In both pure-repeat comparisons the complete model reduced vector error on every combined sweep relative to V1. Direction accounted for most of the improvement. The same curves informed development, so confirmation needs fresh tests. Check the high-angle traction cases first, then test transfer to unseen loads and competition tires.
 
+### Brush V3 and cross-load validation
+
+The [load study](../brush_load.py) asks whether V2 can predict a vertical load with **all** its calibration curves withheld. The distinction between peak friction and cornering stiffness is motivated by [Kasprzak, Lewis and Milliken](https://www.eng.buffalo.edu/Research/DOES/administrator/components/com_jresearch/files/publications/Kasprzak.SAE.JPC.Inflation.2006.pdf#page=2). The two-anchor power law and controls below are our experimental choices.
+
+For each braking or traction branch, fit a V2 brush at each of the two training loads. For each of the four positive parameters (two peak forces and two stiffnesses), estimate a separate exponent. A proportional baseline uses exponent one throughout. The two intermediate hypotheses vary only the peak exponents or only the stiffness exponents. V3 varies all four.
+
+```text
+p = log(parameter_high / parameter_low) / log(load_high / load_low)
+parameter_target = parameter_near × (target / load_near)^p
+```
+
+The nearest anchor minimizes absolute load difference, preferring the lower load in a tie. All cases reuse that anchor’s V2 tail fits to isolate the four parameters. Neither force values nor peak locations at the held-out load can affect a fit. The scorer intersects the slip and tangent ranges of both anchors and both training repeats. Each repeat predicts the same rows. The pure tests score Fx for braking and traction, Fy for positive cornering. The combined tests score both components. Report the median normalized RMS across sweeps separately by target, input type and repeat. The two repeat scores are dependent.
+
+Only the 4 kN target lies within the training interval. The 1.25 and 6 kN endpoints require explicit diagnostic extrapolation. The low endpoint lacks combined measurements. Scores from the original V2 study use different rows and same-load fitting, so compare V3 with the proportional control on its own rows. At 4 kN the stiffness-only case had the lowest combined median in both fits. Full V3 improved pure response there but lost to the proportional control in combined slip. Additional loads and new tires are required before selecting a general law.
+
+[Tests](../tests/test_brush_load.py) recover synthetic power laws, change every held-out force, check shared support across repeats and withhold unsupported scores.
+
 ## Bridge to Stint
 
 1. **Separate thermal layers.** [Thermo Racing Tyre, University of Naples](https://www.iris.unina.it/handle/11588/562754) describes separate surface, bulk and inner-liner states. The three iRacing surface channels are positions across the tread. They do not measure three depths. Preserve that distinction and the update cadence of carcass snapshots.
