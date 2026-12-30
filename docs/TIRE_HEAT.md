@@ -40,3 +40,17 @@ The V13 brush reports net forces. Instantaneous vehicle force times commanded sl
 ## Verification
 
 Run `python -B -m unittest discover -s tests -p test_tire_heat.py`. Synthetic tests check uniform equilibrium, isolated energy conservation, temperature bounds, slip energy partition, signed environmental exchange, pressure direction, invalid inputs and convergence toward an analytic one-node solution. The test constants are numerical fixtures only.
+
+## T2 cooling identification
+
+The offline [cooling study](../tire_cooling.py) estimates three positive dimensionless multipliers for internal, air and road conductance. Heat capacities, starting temperatures at all nine nodes and relative conductances are independent inputs. No slip, deformation or hub heating is permitted. Constant boundary temperatures and conductances are required over each capture. The [NASCAR thermal management study](https://www.tandfonline.com/doi/full/10.1080/00423114.2024.2342534) provides a useful comparison for thermal paths. T2 omits radiation and changing airflow. Its fitted multipliers are effective values within the supplied conditions.
+
+For capacity matrix C and conductance matrix G including boundary losses, diagonalize the symmetric matrix C^(-1/2) G C^(-1/2). The reciprocal positive eigenvalues give nine time constants in seconds. These modes span the network and can combine several nodes. Solve around the equilibrium set by air and road boundaries. The exact solution at irregular sample times avoids integration-step bias when fitting. A test compares it against refined T1 integration.
+
+Fit the three skin bands by damped steps in log scale with equal weight per training trace. Reject rank-deficient sensitivity, unresolved bounds, duplicated traces, shared training and evaluation groups and disconnected nodes. Report the sensitivity condition and held-out error against the unscaled network. A measured input should identify the test group and any reused tire. A label alone cannot prove independence.
+
+### Synthetic experiment
+
+One free cooling trace and one contact trace, each with 65 samples and independent 0.15 K surface noise, recovered internal, air and road multipliers of 1.2006, 0.8509 and 1.3916. The generator used 1.20, 0.85 and 1.40. The held-out trace changed the starting temperatures and boundary conductances. Skin RMSE was 0.135, 0.164 and 0.163 K versus 1.667, 1.702 and 1.668 K before fitting. The nine time constants ranged from 2.56 to 841.52 seconds for this fixture only.
+
+The generator shares the network equations with the fit. This tests parameter recovery. It does not identify iRacing properties. Live laps are powered, and their hidden initial temperatures and heat capacities are unknown. Next, estimate sensitivity to hidden initial states and validate against separate controlled cool-down measurements before fitting on-track heating.

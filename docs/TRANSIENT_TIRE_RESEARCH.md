@@ -216,3 +216,24 @@ Use signed errors (prediction minus synthetic truth) at each force sample and pa
 | Fy | 96.9% | 98.3% | 19.10 N | 20.95 N |
 
 Higher coverage came with wider intervals. Both estimates condition on the original fit being accepted. Sampling errors use whole evaluation trials with calibration limits held fixed. They omit uncertainty from estimating the tails. This tests noise transfer on a repeated maneuver. It provides no physical accuracy score or evidence of transfer between tires. Next, repeat across calibration seeds and maneuver families before selecting a default interval.
+
+## Brush V14 maneuver transfer and discrepancy
+
+The model is fitted only on repeat 1 pure-axis probes. Calibration draws use the V12 shared-clock assumptions and the changing-load reversal. For each axis take the maximum absolute error over its twelve logged points per accepted trial. Freeze the ascending order statistic at rank ceil(0.95 × (n + 1)). This is a whole-trace limit per axis. V13 measured pointwise coverage. The two percentages answer different questions.
+
+Use fresh noise draws for evaluation. Apply one fitted tire per draw to the reversal and three new combined-slip commands at the same 30 s instrument epoch. The new commands approximate trail braking, a slalom and corner exit with twelve fixed 12 ms intervals. They are prescribed inputs, without vehicle dynamics or a driver. No command or evaluation force changes the training fit or the limits. Compare those same predictions with two reference simulations, each using the known synthetic carcass parameters, identical instruments and a finer integration grid. Only the reference static curve repeat changes.
+
+### Reproduction and results
+
+With seed 14001 and 96 trials per batch, one calibration fit and five evaluation fits stalled. The 95 accepted calibration fits gave rank 92 and limits of 42.55 N longitudinally and 24.31 N laterally. The table gives axis RMSE over the same 91 accepted evaluation trials. Values in the last column count alternate-reference traces within the peak limits, separately for each axis.
+
+| Command | Matched Fx / Fy (N) | Alternate Fx / Fy (N) | Alternate passes Fx / Fy |
+| --- | ---: | ---: | ---: |
+| Reversal | 9.32 / 6.04 | 95.79 / 22.94 | 0 / 0 |
+| Trail braking | 2.54 / 1.74 | 38.96 / 5.83 | 0 / 91 |
+| Slalom | 1.57 / 3.45 | 136.01 / 5.54 | 0 / 91 |
+| Corner exit | 2.11 / 1.85 | 201.61 / 21.40 | 0 / 0 |
+
+The matched reversal passed 90 and 89 times respectively. All new matched traces passed both limits. A threshold derived on a harder reversal can be insensitive on another maneuver. There is no nominal coverage guarantee across changed inputs or tire curves.
+
+At each sample subtract the reference from the prediction. Compute the RMS of the trial mean residual and the RMS scatter about that mean. Their squares sum to the squared total RMSE. The corner-exit alternate Fx residual had 201.60 N systematic RMS and 1.96 N scatter. This identifies sensitivity to the curve choice in this simulation. It cannot distinguish physical specimen variability, static test artifacts or model form error in a real tire. Next isolate longitudinal anchor selection, load interpolation and sign transitions, then repeat with independent force measurements.

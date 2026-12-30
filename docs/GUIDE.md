@@ -836,6 +836,17 @@ python brush_convergence.py output/kit.tar --trials 96 --workers 6 --output outp
 
 Read `calibration.failures` and `evaluation.failures` for the seed child index, original trace and numerical retries. Compare the empirical and local limits under `comparison` on the same accepted evaluation trials. Both coverage and mean width matter. Bands are unavailable below 39 accepted calibration trials or two evaluation trials. The [thermal prototype](TIRE_HEAT.md) is a separate offline energy check.
 
+### Check Brush V14 transfer and T2 cooling
+
+```powershell
+python brush_transfer.py output/kit.tar --workers 6 --trials 96 --output output/transfer.json
+python tire_cooling.py --demo --output output/cooling.json
+```
+
+Use new output paths. [Brush V14](TRANSIENT_TIRE_RESEARCH.md#brush-v14-maneuver-transfer-and-discrepancy) freezes peak error limits before testing three unseen commands. Check blocked counts first. Read `scores` for each axis's whole-trace coverage, RMSE and residual decomposition under both static references.
+
+[T2](TIRE_HEAT.md#t2-cooling-identification) reports the fitted scales and nine time constants per evaluation capture. For measured tests copy just the demo output's `inputs` object into a new JSON file and replace all fixtures with independently measured values. Use `--input captures.json` instead of `--demo`. Follow `nodes` and `edges` order. Supply elapsed seconds, absolute temperatures in K, capacities in J/K, conductances in W/K and three skin temperatures per time. Only mark `unpowered` true when the experiment satisfies the cooling assumptions. Supply disjoint training and evaluation group IDs.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

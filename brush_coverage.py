@@ -58,7 +58,7 @@ def freeze(bank, shared):
     return (bank, train, blind, starts, pair, rows), truth, budget
 
 
-def trial(seed, context, shared, *, diagnose=None):
+def trial(seed, context, shared, *, diagnose=None, predict=None):
     bank, clean, held, starts, pair, rows = context
     rng = np.random.default_rng(seed)
     common = rng.normal(size=2)*shared
@@ -79,6 +79,8 @@ def trial(seed, context, shared, *, diagnose=None):
         if diagnose:
             return dict(blocked=fit['stop'], diagnostic=diagnose(bank, runs, fit, trace, common))
         return dict(blocked=fit['stop'])
+    if predict is not None:
+        return predict(bank, Carcass(**fit['parameters']), channels, evaluation)
     predicted = _predict(bank, Carcass(**fit['parameters']), evaluation)[0]
     return dict(parameters=[fit['parameters'][k] for k in NAMES], force=predicted)
 
