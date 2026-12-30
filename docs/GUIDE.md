@@ -539,6 +539,19 @@ python rolling_study.py output/indy.json --fit 2 --evaluate 1 3 4 5 6 7 8 --outp
 
 [Wheel-speed calculation and limitations](OVERVIEW.md#rolling-speed-evidence)
 
+### Run the tire bench study
+
+This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.
+
+```powershell
+python tire_bench.py output/kit.tar --output output/kit-study.json
+```
+
+- The reader checks the exact original archive size and SHA-256 before reading the nested ZIP in memory. An unpacked or repackaged copy will fail the check. No download or installation runs in the background.
+- The two `folds` swap pure test repeats. Check `repeats` for pure force errors and `combined` for braking and traction with cornering. The combined data is used for scoring only. Both folds score the same zero-based `source_rows`.
+- Check `outside_support` and `opposite` for omitted points. No missing low-load case is filled from another coordinate frame. Compare `fx_rmse_n`, `fy_rmse_n` and `vector_rmse_over_load` for each sweep. Lower errors indicate closer force predictions.
+- The report uses a new output path and contains the source, license, inputs and error metrics. These measurements do not set a tire coefficient for any car in Stint.
+
 ## AI and your engineering library
 
 Choose **Whole run**, numbered corners or the selected chart region. The selected region uses the eligible primary lap and optional eligible reference lap from Telemetry. A named turn such as T3 limits sample requests to that turn even under Whole run. Check **Include baseline** to send a compatible comparison as well. Submitting saves the brief. Save condition notes separately before asking.

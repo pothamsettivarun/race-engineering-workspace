@@ -1,0 +1,46 @@
+# Tire testing and the limits of the evidence
+
+**What Stint can test today.** Given a measured straight-line braking or traction curve and a separate cornering curve, how well can we predict both forces when the tire must do both jobs? The [local bench experiment](GUIDE.md#run-the-tire-bench-study) tests that question without fitting to the combined forces. No test-tire coefficients enter a user’s telemetry analysis, Tire Use, Perfect Lap or the forward wheel solver.
+
+## What we found
+
+| Source | What is available | How it can help Stint | Limit |
+| --- | --- | --- | --- |
+| Philipp Bühler, [KIT dry-asphalt tire measurements](https://doi.org/10.35097/p0rr2jc5wmf0drf8), 2025 | Processed inner-drum characteristic curves in TYDEX coordinates. The test report identifies a 205/55 R17 summer tire. | Test force signs, scaling, load dependence and joint braking or traction with cornering. The H export is the source for this study. | One tire and nominal pressure, dry asphalt. The separate slalom CSV comes from simulation. |
+| [Formula SAE Tire Test Consortium](https://www.millikenresearch.com/fsaettc.html) | A test program covering competition tires, force and moment sweeps, normal load, inclination, pressure and selected transients. | Plan the variables to control in later validation. | Access and reuse follow the consortium’s member terms. Stint contains no TTC files or coefficients. Public mirrors do not establish permission. |
+| [Calspan motorsports testing](https://calspan.com/automotive/tire-performance-testing/motorsports-tire-testing) | A description of controlled thermal measurements, infrared sensing and replaying race maneuvers on the rig. | Define the missing measurements and the sequence from bench characterization to repeatable track maneuvers. | The service description supplies no public target-car force measurements. |
+| [Pressure and temperature monitoring dataset](https://github.com/kerzeyc/tire-monitoring-dataset) | The repository describes in-cavity readings and speed at 15-second intervals on road tires, including deflation cases. | A possible future check on pressure anomaly detection after verifying provenance and reuse terms. | Gas temperature cannot replace tread temperature. Sampling is too slow for corner or ABS response. No data from this source was imported. |
+
+## Why the KIT importer is selective
+
+The [KIT archive](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) includes a test report. See pages 4–6 for the tire, matrix and processing, pages 7–12 for curves, and pages 13–16 for file conventions. The plot files contain processed points, including smoothing, coordinate conversion and scaling to nominal vertical load. Neither the row count nor the spacing measures elapsed time.
+
+- **Choose one frame.** In the supplied W lateral export, the force near zero indicated slip angle is large and the zero crossing is displaced relative to the report’s lateral plot. The corresponding H curves cross near zero. Use H for *all* force channels and compare like with like. Do not shift W data to match the chart, mix H and W measurements or count them as independent runs.
+- **Check the channels.** Read the declared units and multipliers for longitudinal slip, angle and all three force components. Convert percent slip to a fraction. Use the measured angle for the calculation and retain the nominal angle for grouping. The longitudinal and combined trajectory-speed magnitudes are inconsistent with the lateral files and with the rolling-speed check. The cause is unresolved. No automatic unit conversion or speed inference enters the study.
+- **Respect missing tests.** H includes pure curves at 1,250, 4,000 and 6,000 N, but combined curves only at the two higher loads. The W-only low-load combined cases stay excluded. The nominal nonzero-camber sweeps also stay out. Use the test design for camber selection. No continuous camber dependence is inferred.
+- **Avoid extrapolation.** Only the intended sign of each longitudinal sweep is used. Both sets of pure curves must cover each combined point. No extra grip is assumed beyond the last measured slip.
+
+Archive source and attribution follow Philipp Bühler, *Tire’s force transmission characteristic on dry asphalt measured at the inner drum test bench of KIT* (2025), [DOI 10.35097/p0rr2jc5wmf0drf8](https://doi.org/10.35097/p0rr2jc5wmf0drf8), published by Matthias Vollat and Miriam Ruf. The archive lists [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The repository contains an independent reader, model code and synthetic tests. Obtain the original separately and review the terms before using or sharing derived material.
+
+## How predictions are tested
+
+Build a piecewise linear curve for each load and braking or traction direction from the first pure repeat. Build the corresponding lateral curve at that load from its first nominal zero-camber repeat. Score the other pure repeat to examine repeatability. Predict the separate combined sweeps, then swap which pure repeats supply the curves. The same combined tests appear twice. This checks dependence on the chosen pure measurement and does not double the evidence.
+
+Let `x` be absolute longitudinal slip as a fraction and `y` the tangent of the positive slip angle. The signed pure forces `X(x)` and `Y(y)` remain in newtons. The peak magnitudes `Px` and `Py` are the largest absolute forces actually observed on the selected branches. A branch ending before its true peak can underestimate capacity.
+
+| Hypothesis | Calculation | What to check |
+| --- | --- | --- |
+| Independent | Return both pure forces. | Shows the error from ignoring interaction. |
+| Friction ellipse | Divide both forces by the larger of 1 and `hypot(X/Px, Y/Py)`. | Caps the normalized vector. It leaves the direction unchanged and cannot redistribute force inside the boundary. |
+| Smooth weighting | Scale each coordinate by its pure small-slip secant slope divided by peak force, giving `u` and `v`. Multiply X by `sqrt((1+u²)/(1+u²+v²))` and Y by `sqrt((1+v²)/(1+u²+v²))`. | A Stint hypothesis using 2% longitudinal slip and 1° lateral angle as fixed probes. It has no hard boundary. |
+
+The smooth model is an experimental approximation. A further comparison could use the adhesion and sliding formulation described by [Svendenius and Gäfvert at Lund University](https://www.lunduniversity.lu.se/publication/b68e445a-57d5-419c-946e-c129fec53ec4). Their work motivates estimating combined behavior from pure response curves. The formula above is separate from that method.
+
+For each combined sweep calculate longitudinal and lateral RMS errors in newtons, then the RMS length of the error vector divided by nominal normal load. The headline statistic is the median over sweeps. Give each sweep equal weight. A value of 0.2 means the RMS vector error equals one fifth of normal load. It is not a percentage of accuracy, available grip or lap performance. Inspect individual loads, slip angles, braking and traction before preferring one model. Our two repeats favored different approaches by load. The same tests have now been examined during development. Reserve new data for confirmation.
+
+## Bridge to Stint
+
+1. **Separate thermal layers.** [Thermo Racing Tyre, University of Naples](https://www.iris.unina.it/handle/11588/562754) describes separate surface, bulk and inner-liner states. The three iRacing surface channels are positions across the tread. They do not measure three depths. Preserve that distinction and the update cadence of carcass snapshots.
+2. **Separate measurement and inference.** [MegaRide’s bench and vehicle comparison](https://www.megaride.eu/press/tire-data/) describes checking reconstructed loads against wheel force transducers and considering contact area, pressure and material properties. Stint lacks independent force measurements in its iRacing files. Treat force estimates as model outputs with uncertainty.
+3. **Close the control gaps.** Repeat coasts in overlapping gears, isolated braking, constant-radius runs and progressive brake release into controlled turns. Log setup, fuel, conditions, tire history, pressure, temperatures, driver inputs and wheel channels. Vary one factor at a time and keep a separate event for evaluation.
+4. **Require a stronger test.** Before using a model for Tire Use, check direction, load response, entry and recovery timing, wheel speeds and vehicle motion. Obtain independent evidence at other loads, pressures, speeds and temperatures. A steady-state road-tire result cannot establish a racing tire’s transient limit, wear law or optimal setup.

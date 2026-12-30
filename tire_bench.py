@@ -1,0 +1,114 @@
+"""Local-only KIT tire bench experiment. Supply an original, separately obtained archive."""
+import argparse
+import json
+from pathlib import Path
+from statistics import median
+
+import numpy as np
+
+from combined_slip import Axis, predict
+from kit_tydex import DOI, LICENSE, SHA256, read_archive
+
+
+def axis(s):
+    if s.camber_deg != 0 or s.kind not in ('LONG', 'SIDE'):
+        raise ValueError('Only nominal zero-camber pure sweeps may set a curve.')
+    if s.kind == 'SIDE':
+        x, force = np.tan(np.deg2rad(s.angle)), s.fy
+    else:
+        x, force = s.direction*s.slip, s.fx
+    use = x >= 0
+    order = np.argsort(x[use])
+    return Axis(x[use][order], force[use][order])
+
+
+def compare_repeat(fit, check):
+    first, second = axis(fit), axis(check)
+    prediction = first.sample(second.coordinate)
+    valid = np.isfinite(prediction)
+    error = prediction[valid]-second.force[valid]
+    return dict(fit=fit.run, check=check.run, load_n=fit.load_n, kind=fit.kind, direction=fit.direction,
+                used=int(valid.sum()), excluded=int((~valid).sum()),
+                rmse_n=float(np.sqrt(np.mean(error**2))) if len(error) else None)
+
+
+def evaluate(x, y, test, *, other=None):
+    if (test.kind != 'COMB' or x.kind != 'LONG' or y.kind != 'SIDE' or test.camber_deg
+            or x.load_n != test.load_n or y.load_n != test.load_n or test.direction != x.direction):
+        raise ValueError('Mismatched test type, load, direction or camber.')
+    # Omit the short opposite-direction portion before the zero crossing.
+    mask = test.direction*test.slip >= 0
+    if other is not None:
+        # Hold both training repeats to identical test rows, using their input ranges only.
+        other_x, other_y = map(axis, other)
+        mask &= ((abs(test.slip) <= other_x.coordinate[-1])
+                 & (np.tan(np.deg2rad(test.angle)) <= other_y.coordinate[-1]))
+    valid, predictions = predict(axis(x), axis(y), abs(test.slip[mask]), test.angle[mask])
+    observed = np.column_stack((test.fx, test.fy))[mask][valid]
+    errors = {}
+    if len(observed):
+        for name, prediction in predictions.items():
+            mse = np.mean((prediction-observed)**2, axis=0)
+            errors[name] = dict(fx_rmse_n=float(np.sqrt(mse[0])), fy_rmse_n=float(np.sqrt(mse[1])),
+                                vector_rmse_over_load=float(np.sqrt(mse.sum())/test.load_n))
+    opposite = int((test.direction*test.slip < 0).sum())
+    return dict(run=test.run, fit=[x.run, y.run], load_n=test.load_n, nominal_angle_deg=test.angle_deg,
+                direction='braking' if test.direction < 0 else 'traction', used=len(observed),
+                opposite=opposite, outside_support=len(mask)-opposite-len(observed),
+                source_rows=np.flatnonzero(mask)[valid].tolist(), errors=errors)
+
+
+def summarize(rows):
+    scored = [r for r in rows if r['errors']]
+    result = {}
+    for name in ('independent', 'ellipse', 'smooth'):
+        values = [r['errors'][name]['vector_rmse_over_load'] for r in scored]
+        result[name] = dict(median=median(values) if values else None,
+                            beats_independent=sum(v < r['errors']['independent']['vector_rmse_over_load']
+                                                  for v, r in zip(values, scored)))
+    return dict(scored_sweeps=len(scored), used=sum(r['used'] for r in rows),
+                outside_support=sum(r['outside_support'] for r in rows),
+                opposite=sum(r['opposite'] for r in rows), vector_rmse_over_load=result)
+
+
+def report(sweeps):
+    groups = {}
+    for s in sorted(sweeps, key=lambda r: r.run):
+        if s.kind in ('LONG', 'SIDE') and s.camber_deg == 0:
+            groups.setdefault((s.load_n, s.direction), []).append(s)
+    if not groups or any(len(group) != 2 for group in groups.values()):
+        raise ValueError('Expected paired pure sweeps for each condition.')
+    tests = [s for s in sweeps if s.kind == 'COMB']
+    folds = []
+    for i in (0, 1):
+        repeats = [compare_repeat(group[i], group[1-i]) for group in groups.values()]
+        rows = []
+        for test in tests:
+            xs, ys = groups[test.load_n, test.direction], groups[test.load_n, 0]
+            rows.append(evaluate(xs[i], ys[i], test, other=(xs[1-i], ys[1-i])))
+        folds.append(dict(repeats=repeats, combined=rows, summary=summarize(rows)))
+    return dict(version='kit-h-1', source=DOI, sha256=SHA256, license=LICENSE,
+                attribution='Philipp Bühler (2025), Karlsruhe Institute of Technology, dry asphalt tire tests.',
+                scope='Derived local research metrics. Static summer tire curves only. No iRacing calibration.',
+                exclusions=dict(camber_runs=[s.run for s in sweeps if s.camber_deg],
+                                missing_combined_loads_n=sorted({s.load_n for s in sweeps}-{s.load_n for s in tests})),
+                folds=folds)
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('archive', type=Path)
+    cli.add_argument('--output', type=Path, required=True)
+    args = cli.parse_args()
+    if args.output.exists():
+        cli.error('Choose a new output path.')
+    result = report(read_archive(args.archive))
+    payload = json.dumps(result, indent=2, allow_nan=False, sort_keys=True)
+    with args.output.open('x', encoding='utf8', newline='\n') as f:
+        f.write(payload+'\n')
+    for i, fold in enumerate(result['folds'], 1):
+        print('Pure repeat', i, fold['summary'])
+
+
+if __name__ == '__main__':
+    main()
