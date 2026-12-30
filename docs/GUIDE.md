@@ -560,6 +560,18 @@ python rolling_study.py output/indy.json --fit 2 --evaluate 1 3 4 5 6 7 8 --outp
 
 [Wheel-speed calculation and limitations](OVERVIEW.md#rolling-speed-evidence)
 
+### Replay Brush V4
+
+Run the [static bench study](#run-the-tire-bench-study) first for archive requirements. The [example](../examples/brush-step.csv) is a synthetic braking, steering reversal and release maneuver. The specified lengths are illustrative. Replace them with independently identified values for an actual test.
+
+```powershell
+python transient_study.py output/kit.tar examples/brush-step.csv --load-n 3500 --lengths-m 0.4 0.6 --output output/brush-step.json
+```
+
+Use one constant vertical load per file, within the measured load interval. Each CSV row holds positive duration in seconds, positive forward speed in m/s, signed longitudinal slip as a fraction and signed slip angle in degrees. The columns are `dt_s,speed_mps,kappa,angle_deg`. Add both `fx_n,fy_n` for independent forces in newtons at the **end** of each interval. The report then compares observation errors on those same rows against the instantaneous brush. The RMS weights each sample equally. No automatic fitting occurs.
+
+Each file starts from zero slip. Start with a known lead-in and keep discontinuities, contact loss, stopped wheels and changes of tire out of the trace. No reverse motion, wheel lock, unsupported slip or load extrapolation is accepted. Use a new output path. The two results give the pure calibration runs, fitted parameters, effective slip, accumulated distance, steady and transient forces, sliding fraction and moment per patch length. The archive provides no measured transient maneuver. See [Brush V4 assumptions](TIRE_RESEARCH.md#brush-v4-and-relaxation-length).
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

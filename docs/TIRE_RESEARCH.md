@@ -107,6 +107,20 @@ Only the 4 kN target lies within the training interval. The 1.25 and 6 kN endpoi
 
 [Tests](../tests/test_brush_load.py) recover synthetic power laws, change every held-out force, check shared support across repeats and withhold unsupported scores.
 
+### Brush V4 and relaxation length
+
+The [rolling relaxation measurements from TU Eindhoven](https://pure.tue.nl/ws/portalfiles/portal/351497023/978-3-031-66968-2_18.pdf#page=7) describe step and sinusoidal identification methods and distinguish longitudinal and lateral response. Our [implementation](../brush_transient.py) applies a first-order approximation to longitudinal slip and the tangent of slip angle before computing combined force. The following update is exact for constant inputs over one rolling interval.
+
+```text
+distance = forward speed × elapsed time
+gain = 1 − exp(−distance / relaxation length)
+effective_next = effective_previous + gain × (command − effective_previous)
+```
+
+Each axis has its own positive length. After one length the state has covered about 63.2% of a step. Nonlinear force can follow a different trajectory, including temporary overshoot during combined input. The effective longitudinal sign selects braking or traction even when the command has reversed. The V2 brush is used at a measured load. Between adjacent anchors, the replay uses the full V3 power law and the nearer sliding tails. It assumes mirrored lateral behavior and a fixed normal load. Separate pure repeats expose static fit sensitivity.
+
+[Verification](../tests/test_brush_transient.py) checks analytical distance response, irregular input convolution, reversal, release, state carry, subdivision and isolation from optional measured forces. These are numerical and behavioral tests. The KIT curves contain no usable elapsed-time information. The example lengths have no physical calibration. Large-slip response, rapidly changing loads, contact loss and thermal effects require separate tests. Identify longitudinal and lateral lengths in independent small-slip maneuvers before evaluating combined transients on fresh runs.
+
 ## Bridge to Stint
 
 1. **Separate thermal layers.** [Thermo Racing Tyre, University of Naples](https://www.iris.unina.it/handle/11588/562754) describes separate surface, bulk and inner-liner states. The three iRacing surface channels are positions across the tread. They do not measure three depths. Preserve that distinction and the update cadence of carcass snapshots.
