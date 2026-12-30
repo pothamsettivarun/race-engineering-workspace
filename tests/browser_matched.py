@@ -166,7 +166,7 @@ def check(browser, url, baseline, current, hot):
 
 def check_service(browser, url, root, baseline):
     path = root / 'Left service.ibt'
-    make_log(path, pit=True, tire_offset=1, arb=3, event_id=103)
+    make_log(path, pit=True, tire_offset=1, arb=3, event_id=103, cooling=True)
     current = server.import_run(path)['id']
     page = browser.new_page(viewport={'width': 1440, 'height': 900})
     page.set_default_timeout(10000)
@@ -199,6 +199,8 @@ def check_service(browser, url, root, baseline):
         panel.locator('.export-experiment').click()
     html = event.value.path().read_text(encoding='utf8')
     assert 'Stop 1 · 3.0 s · sample 132' in html
+    assert 'Thermal history · retained laps' in html and 'Reheat sample' in html
+    assert '<td>9.5</td><td>160</td><td>180</td>' in html
     assert 'Tire changes at lap start' in html and 'Stop 1 · LF + LR / Log start · RF + RR' in html
     assert '<td>LF</td><td>Yes</td><td>48.5</td><td>50.0</td><td>—</td>' in html
     assert '<td>LF</td><td>Stop 1</td><td>2.55</td><td>0.8</td><td>51.0</td><td>135</td>' in html
@@ -224,12 +226,29 @@ def check_service(browser, url, root, baseline):
         changes.evaluate("el=>el.scrollIntoView({block:'center'})")
         assert changes.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
         page.screenshot(path=f'test-results/installation-{w}.png')
+        tires = panel.locator('.tire-panel')
+        metric = tires.locator('select')
+        metric.select_option(label='Largest drop · °C')
+        assert tires.locator('.tire-result tbody tr').first.locator('td').nth(1).inner_text() == '9.5'
+        detail = tires.locator('.thermal-detail')
+        assert detail.locator('table').count() == 2
+        assert detail.locator('table').first.locator('tbody tr').first.locator('td').last.inner_text() == '—'
+        assert detail.locator('table').last.locator('tbody tr').first.locator('td').last.inner_text() == '11.5'
+        tires.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert tires.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.screenshot(path=f'test-results/thermal-{w}.png')
+        metric.select_option(label='Reheat after drop · °C')
+        assert tires.locator('.tire-result tbody tr').first.locator('td').nth(2).inner_text() == '—'
+        metric.select_option(label='Start pressure · kPa')
+        assert not detail.locator('table').count()
     install_filter = panel.locator('input[value=installation]')
     install_filter.check()
     assert 'No pairs pass' in panel.locator('.pair-result').inner_text()
     with page.expect_download() as event:
         panel.locator('.export-experiment').click()
     omitted = event.value.path().read_text(encoding='utf8')
+    assert 'Thermal history · retained laps' not in omitted
     assert 'Tire changes at lap start' not in omitted and 'Stop 1 · LF + LR' not in omitted
     install_filter.uncheck()
     assert '2 of 2 pairs' in panel.locator('.pair-result').inner_text()

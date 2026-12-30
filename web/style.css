@@ -353,6 +353,11 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
 :is(.tire-result,.service-history,.wheel-history,.tread-profile) :is(th,td){text-align:right;border-bottom:1px solid var(--line);padding:5px 3px}
 :is(.tire-result,.service-history,.wheel-history,.tread-profile) th:first-child{text-align:left}
 :is(.tire-result,.service-history,.wheel-history,.tread-profile) thead th{color:#b2bac3;font-weight:400}
+.thermal-detail table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.thermal-detail caption{text-align:left;color:var(--blue);padding:8px 0}
+.thermal-detail :is(th,td){text-align:right;border-bottom:1px solid var(--line);padding:4px}
+.thermal-detail th:first-child{text-align:left}
+.thermal-detail thead th{color:#b2bac3;font-weight:400}
 .wheel-history table{table-layout:fixed}
 .wheel-history :is(th,td):nth-child(2){width:26%}
 .tire-result td:nth-child(4){color:var(--blue);font-weight:bold}

@@ -156,11 +156,65 @@ def service_stops(data, rate):
     return stops
 
 
+class _ThermalTrace:
+    """Accumulate an ordered off-pit surface history without retaining full traces."""
+
+    def __init__(self):
+        self.peak = -np.inf
+        self.peak_at = None
+        self.previous = None
+        self.area = self.seconds = self.drop = 0.
+        self.drop_from = self.trough_at = self.reheat_at = None
+        self.trough = self.reheated = None
+
+    def extend(self, times, indices, surface):
+        # Only adjacent source samples contribute to the time integral. A pit
+        # visit may separate two observations but never contributes a bridge.
+        dt = np.diff(times[indices].astype(float))
+        dt[np.diff(indices) != 1] = 0.
+        self.area += float((.5*(surface[1:]+surface[:-1])*dt).sum())
+        self.seconds += float(dt.sum())
+        if self.previous is not None and self.previous[0]+1 == indices[0]:
+            dt0 = float(times[indices[0]]-times[self.previous[0]])
+            self.area += .5*(self.previous[1]+surface[0])*dt0
+            self.seconds += dt0
+        self.previous = int(indices[-1]), float(surface[-1])
+
+        # Maximum drawdown needs a peak BEFORE the trough. Retain the earliest
+        # equal maximum and trough so chunk boundaries cannot move the event.
+        drops = np.maximum(self.peak, np.maximum.accumulate(surface))-surface
+        bottom = int(np.argmax(drops))
+        start = 0
+        if drops[bottom] > self.drop:
+            top = int(np.argmax(surface[:bottom+1]))
+            self.drop_from = int(indices[top]) if surface[top] > self.peak else self.peak_at
+            self.drop = float(drops[bottom])
+            self.trough_at, self.trough = int(indices[bottom]), float(surface[bottom])
+            self.reheated = self.reheat_at = None
+            start = bottom+1
+        if self.trough_at is not None and start < len(surface):
+            j = start+int(np.argmax(surface[start:]))
+            if self.reheated is None or surface[j] > self.reheated:
+                self.reheated, self.reheat_at = float(surface[j]), int(indices[j])
+        top = int(np.argmax(surface))
+        if surface[top] > self.peak:
+            self.peak, self.peak_at = float(surface[top]), int(indices[top])
+
+    def snapshot(self, times, lo):
+        return dict(mean_c=float(self.area/self.seconds) if self.seconds > 0 else None,
+                    observed_s=self.seconds, peak_c=self.peak, peak_sample=self.peak_at,
+                    peak_age_s=float(times[lo]-times[self.peak_at]), drop_c=self.drop,
+                    drop_start=self.drop_from, drop_end=self.trough_at, trough_c=self.trough,
+                    reheat_c=None if self.reheated is None else self.reheated-self.trough,
+                    reheat_sample=self.reheat_at)
+
+
 def _history_peaks(data, wheel, histories):
-    """Scan each earlier non-pit sample at most once. Never read the selected lap ahead."""
+    """Scan prior off-pit samples once per wheel. Ignore the selected lap itself."""
     keys = [wheel+'temp'+side for side in 'LMR']
     if not all(k in data for k in keys):
         return
+    times = data['SessionTime']
     origin = None
     for lo in sorted(histories):
         row = histories[lo].get(wheel)
@@ -168,16 +222,19 @@ def _history_peaks(data, wheel, histories):
             continue
         if row['sample'] != origin:
             origin = cursor = row['sample']
-            low, high, peak = np.full(3, np.inf), np.full(3, -np.inf), -np.inf
-        outside = data['OnPitRoad'][cursor:lo] == 0
-        if outside.any():
-            tread = np.array([data[k][cursor:lo][outside] for k in keys], dtype=float)
+            low, high = np.full(3, np.inf), np.full(3, -np.inf)
+            trace = _ThermalTrace()
+        indices = np.flatnonzero(data['OnPitRoad'][cursor:lo] == 0)+cursor
+        cursor = lo
+        if indices.size:
+            tread = np.array([data[k][indices] for k in keys], dtype=float)
             low = np.minimum(low, tread.min(axis=1))
             high = np.maximum(high, tread.max(axis=1))
-            peak = max(peak, float(tread.mean(axis=0).max()))
-        cursor = lo
+            if np.all((low > -273.15) & np.isfinite(high)):
+                trace.extend(times, indices, tread.mean(axis=0))
         if np.all((low > -273.15) & np.isfinite(high) & (high > low)):
-            row['peak_c'] = peak
+            row['peak_c'] = trace.peak
+            row['thermal'] = trace.snapshot(times, lo)
 
 
 def wheel_histories(data, wheels, starts, stops, rate):

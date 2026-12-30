@@ -79,6 +79,14 @@ def markdown(report):
         if patterns:
             lines.append('- Tire changes at lap start · ' + ', '.join(
                 f'{safe(status)} ({count})' for status, count in sorted(patterns.items())))
+        histories = [w for lap in context.get('laps', {}).values()
+                     for w in lap.get('wheel_history', {}).values()]
+        thermal = [w['thermal'] for w in histories if 'thermal' in w]
+        if thermal:
+            complete = sum(t['reheat_c'] is not None for t in thermal)
+            lines.append(f"- Prior tread history · {len(thermal)} of {len(histories)} wheel histories. "
+                         f"{complete} include a reading after the largest drop. "
+                         "Repeated lap starts can share one event. Heat cycles remain unknown.")
         for stop in context.get('service_stops', []):
             lines.append(f"- Stall at sample {stop['sample_start']} · {stop['duration_s']:.1f} s")
             for wheel, row in stop['wheels'].items():

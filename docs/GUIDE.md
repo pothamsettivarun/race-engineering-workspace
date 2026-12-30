@@ -372,6 +372,14 @@ Open **Earlier pit stops** below the wheel readings when Stint finds a complete 
 
 Readings stop at the selected lap start. A dash can indicate that the checkpoint hasn't happened yet, the recording was interrupted, another stop began or a wheel reading was unreliable. The printed experiment lists each earlier stop once per recording side across retained pairs, through the latest relevant lap start. A missing stop section can mean the log started too late. No result proves which tires were fitted.
 
+Choose **Thermal history · before lap** in the tire measurement menu to compare prior surface temperatures per wheel. Select **Prior mean**, **Prior peak**, **Since prior peak**, **Largest drop** or **Reheat after drop**. The two tables below the paired differences show the baseline and current readings together.
+
+- **Prior mean** weights the three-point tread average by elapsed time between adjacent off-pit readings. The last included reading precedes lap start. Coverage can be slightly shorter than track time in the wheel history.
+- **Since prior peak** measures elapsed seconds from the first occurrence of the highest earlier reading. The clock includes time in the pits.
+- **Largest drop** finds the greatest fall from a high to a later low. A steadily rising tread has zero drop. **Reheat after drop** measures the largest subsequent rise from that low, which can exceed the initial drop. A dash indicates missing evidence or no later reading.
+- Pit samples are excluded. A high before a stop and a low after it can belong to the same wheel history when that wheel stays on the car. Check the **Since** column before comparing histories of different durations.
+- The experiment export includes the original sample indices, temperatures and coverage of retained laps. Consecutive laps can share one earlier event. Raw surface extremes can be brief and cannot establish a heat cycle, wear or available grip.
+
 Check **Tire changes at lap start** for each run. A stop label groups the wheels still on the car that likely changed together. **Four together** means all four trace to one visit. **Split changes** means all four trace to multiple visits. **Partial change** leaves some wheels with only log-start evidence. **Unresolved** marks at least one wheel with a gap, an unexplained reset or missing history. The largest gap compares wheel odometers at lap start, in kilometers.
 
 Select **Matching observed changes + compound and distance** to require at least one observed change in each run, the same wheel groups in the same order, a stable matching compound and a distance gap no greater than 1 km at every wheel. For example, a left-side change at Stop 1 can match one at Stop 3 if both right sides trace continuously to recording start. Two recordings with only log-start evidence fail this check. Leave it off to inspect those laps. A match cannot confirm identical physical tires, total age or heat cycles.
