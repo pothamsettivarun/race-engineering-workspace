@@ -490,6 +490,52 @@ const Review=(()=>{
     const labels={short_event:'incomplete event window',repeat_lap:'already paired on lap',no_control:'no eligible pass'};
     return Object.entries(g.skipped).map(([k,n])=>labels[k]+' × '+n).join(' · ');
   }
+  function stateRule(study){
+    const r=study.state_rule;
+    return 'At '+r.lead_s+' s before onset, match surface temperature within '+r.surface_c+' °C, the preceding '+
+      r.history_s+' s mean within '+r.mean_c+' °C and wheel distance within '+number(r.distance_m/1000,0)+
+      ' km. Choose the closest combined match from eligible non-event passes in the last '+study.lookback+' laps.';
+  }
+  function stateMiss(g){
+    const labels={short_event:'incomplete event window',repeat_lap:'already paired on lap',missing_history:'missing history',
+      no_control:'no eligible pass',outside_limits:'outside state limits'};
+    return Object.entries(g.state_skipped).map(([k,n])=>labels[k]+' × '+n).join(' · ');
+  }
+  function stateDetail(study,map,source,table){
+    if(!study.state_rule)return '';
+    const entries=windowRows(map,study);
+    const count=entries.reduce((sum,[,,g])=>sum+(g.state?.pairs||0),0);
+    return '<details class="state-review"><summary>Initial tire state · '+count+' matched</summary>'+
+      '<p>'+esc(stateRule(study))+'</p>'+entries.map(([s,phase,g])=>{
+        const m=g.state,miss=stateMiss(g);
+        const heading='<details class="corner-input"><summary>'+esc(s.label)+' · '+phase+' · '+(m?.pairs||0)+
+          ' of '+g.events+' matched</summary><p>'+esc(source)+' · '+esc(cornerBounds(s))+'</p>';
+        const end=(miss?'<p>Unmatched · '+esc(miss)+'</p>':'')+'</details>';
+        if(!m)return heading+end;
+        const metrics=[['surface_c','Surface °C',1],['mean_c','Prior mean °C',1],['distance_m','Distance km',1000]];
+        const row=(values,h=false)=>'<div role="row">'+values.map((v,i)=>'<span role="'+
+          (h?'columnheader':i?'cell':'rowheader')+'">'+esc(v)+'</span>').join('')+'</div>';
+        return heading+'<p>Last match · Event L'+m.last_laps[0]+' vs control L'+m.last_laps[1]+'</p>'+
+          '<div role="table" aria-label="Initial tire readings">'+row(['Last pair','Event','Control','Med gap'],true)+
+          metrics.map(([k,label,scale])=>row([label,...[m.last_event,m.last_reference,m.median_gaps].map(x=>number(x[k]/scale,2))])).join('')+
+          '</div><p>Median absolute gaps across matched pairs. Distance uses the recorded wheel odometer.</p>'+
+          table('State matched',m)+end;
+      }).join('')+'</details>';
+  }
+  function sessionDetail(context,i,field){
+    const check=context.thermal_sessions?.[i];
+    if(!check)return '';
+    const message={same:'Both recordings share a session.',unknown:'A confirmed session ID is missing.',
+      incompatible:'Car or build evidence is missing or differs.',different:'Distinct session IDs.'}[check.relation];
+    const rows=check.rows.filter(r=>r.hold===field);
+    const note='Compare the two-second surface change difference for state-matched passes. Each run needs '+
+      check.min_laps+' matched laps on the same wheel and corner. This pair is exploratory.';
+    return '<details class="session-thermal"><summary>Session check · '+esc(message)+'</summary><p>'+esc(note)+'</p>'+
+      (rows.length?historyTable('State-matched differences · °C',['Turn','Wheel','Base','Current','Δ'],rows.map(r=>[
+        (context.corners.segments.find(s=>s.id===r.corner)?.label||'—')+' · '+(r.phase==='drops'?'Cooling':'Reheat'),
+        r.wheel,...[r.baseline_c,r.current_c,r.error_c].map(v=>signed(v,2))])):
+        '<p>No qualifying cross-session comparison.</p>')+'</details>';
+  }
   function windowDetail(study,map,source){
     if(!study)return '';
     const table=(label,data)=>{
@@ -506,7 +552,7 @@ const Review=(()=>{
         }).join('')+'</div>';
     };
     return '<details class="window-study"><summary>Time windows and non-event passes</summary>'+
-      '<p>'+esc(windowNote)+'</p>'+windowRows(map,study).map(([s,phase,g])=>
+      '<p>'+esc(windowNote)+'</p>'+stateDetail(study,map,source,table)+windowRows(map,study).map(([s,phase,g])=>
         '<details class="corner-input"><summary>'+esc(s.label)+' · '+phase+' · '+g.events+(g.events===1?' event':' events')+
         '</summary><p>'+esc(source)+' · '+esc(cornerBounds(s))+'</p>'+table('Previous lap',g.previous)+
         table('Non-event',g.control)+(skippedControls(g)?'<p>Unmatched · '+esc(skippedControls(g))+'</p>':'')+
@@ -622,7 +668,7 @@ const Review=(()=>{
   function historyTable(caption,headers,rows){
     return `<table><caption>${esc(caption)}</caption>
       <thead><tr>${headers.map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
-      <tbody>${rows.map(([w,...values])=>`<tr><th scope="row">${w}</th>${values.map(v=>'<td>'+esc(v)+'</td>').join('')}</tr>`).join('')}</tbody></table>`;
+      <tbody>${rows.map(([w,...values])=>`<tr><th scope="row">${esc(w)}</th>${values.map(v=>'<td>'+esc(v)+'</td>').join('')}</tr>`).join('')}</tbody></table>`;
   }
   function tireInspector(host,pairs,context){
     const events=eventMetrics(context);
@@ -640,7 +686,7 @@ const Review=(()=>{
         <div role="group" aria-label="Exposure by wheel">${wheels.map(w=>`<button type="button">${w}</button>`).join('')}</div>
         <p class="quiet">${esc(exposureNote)}</p><div class="exposure-bands"></div>
       </div>
-      <div class="thermal-detail"></div>
+      <div class="session-check"></div><div class="thermal-detail"></div>
       <p class="quiet tire-hint"></p>`;
     const select=host.querySelector('select'),exposure=host.querySelector('.thermal-exposure');
     let wheel=wheels[0];
@@ -664,6 +710,7 @@ const Review=(()=>{
         buttons.forEach(btn=>btn.onclick=()=>show(btn.textContent));
         show(wheel);
       }
+      host.querySelector('.session-check').innerHTML=event?sessionDetail(context,i,event):'';
       host.querySelector('.thermal-detail').innerHTML=thermal?['baseline','current'].map(side=>{
         const lap=context[side].laps[pairs[i][side]];
         const readings=wheels.map(w=>{
@@ -740,10 +787,19 @@ const Review=(()=>{
         for(const w of wheels){
           const study=history?.[w]?.[field]?.windows;
           if(!study)continue;
-          note=controlNote(study);
+          note=controlNote(study)+(study.state_rule?' '+stateRule(study):'');
           for(const [segment,phase,g] of windowRows(map,study)){
-            for(const [labelRef,data] of [['Previous lap',g.previous],['Non-event',g.control]]){
-              const prefix=[name,label(lap(run,id)),w,phase,segment.label+' · '+cornerBounds(segment),labelRef];
+            for(const [labelRef,data] of [['Previous lap',g.previous],['Non-event',g.control],['State matched',g.state]]){
+              let reference=labelRef;
+              if(labelRef==='State matched'&&g.state_skipped){
+                if(data){
+                  const gaps=data.median_gaps;
+                  reference+=' · L'+data.last_laps[0]+' vs L'+data.last_laps[1]+' · median gaps '+number(gaps.surface_c,2)+' °C / '+number(gaps.mean_c,2)+' °C / '+
+                    number(gaps.distance_m/1000,2)+' km';
+                }
+                if(stateMiss(g))reference+=' · '+stateMiss(g);
+              }
+              const prefix=[name,label(lap(run,id)),w,phase,segment.label+' · '+cornerBounds(segment),reference];
               if(!data){
                 rows.push([...prefix,'0 / '+g.events,...Array(7).fill('—')]);
                 continue;
@@ -844,6 +900,8 @@ const Review=(()=>{
           },field))).join('')}
         ${cornerInputs(field)}
         ${windowInputs(field)}
+        ${indices.length&&context.thermal_sessions?'<h4>Session checks</h4>'+indices.map(i=>
+          '<p>Pair '+(i+1)+'</p>'+sessionDetail(context,i,field).replace('<details ','<details open ')).join(''):''}
         <h4>Exposure by lap distance</h4><p>Rates per observed off-pit minute before lap start. Parentheses give count and seconds. Only observed bands appear. Short observations can exaggerate rates.</p>
         ${table(['Run','Reviewed lap','Wheel','Seconds','Drops/min','Reheats/min','Drops/min by band','Reheats/min by band'],
           thermalRows(e=>[number(e?.exposure?.seconds??null,1),number(e?.exposure?.drops_per_min??null,2),

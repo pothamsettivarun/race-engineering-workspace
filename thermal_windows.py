@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from statistics import median
 
 from thermal_inputs import UNITS, locate, spearman
+from thermal_state import RULE, balance, distance, initial_state
 
 
 WINDOWS = (1, 2, 3)
@@ -43,7 +44,9 @@ class Windows:
         self.index, self.keys, self.origin, self.hold = index, keys, origin, hold
         self.occupied = set()
         self.ends, self.starts = [], []
-        self.groups = defaultdict(lambda: dict(events=0, previous=[], control=[], skipped=Counter()))
+        self.groups = defaultdict(lambda: dict(events=0, previous=[], control=[], skipped=Counter(),
+                                               state=[], state_skipped=Counter()))
+        self.state_used, self.state_matched = set(), set()
         self.used = set()
         self.matched = set()
         self.cached = {}
@@ -89,7 +92,13 @@ class Windows:
         event = self._measure(onset, confirmed)
         if not all(event):
             group['skipped']['short_event'] += 1
+            group['state_skipped']['short_event'] += 1
             return
+        before = initial_state(idx, self.keys, self.origin, onset)
+        already_matched = (key, lap) in self.matched
+        matched = already_matched
+        reason = 'no_control'
+        best = None
         for back in range(1, LOOKBACK+1):
             prior = idx.previous(self.origin, onset, back)
             if prior is None or locate(idx.corners, 100*float(f[prior])) != corner:
@@ -98,11 +107,11 @@ class Windows:
                 row = self._pair(event, prior, onset)
                 if row:
                     group['previous'].append(row)
-            if (key, lap) in self.matched:
-                break
-            if (corner, lap-back) in self.occupied or (key, lap-back) in self.used:
+            ref = (key, lap-back)
+            simple = not matched and ref not in self.used
+            eligible = before is not None and (key, lap) not in self.state_matched and ref not in self.state_used
+            if (corner, lap-back) in self.occupied or not (simple or eligible):
                 continue
-            # Require an extra hold on either side of the widest reference window.
             span = idx.bounds(self.origin, prior, onset, WINDOWS[-1]+self.hold)
             if not span:
                 continue
@@ -111,21 +120,56 @@ class Windows:
             if j < len(self.starts) and self.starts[j] <= right:
                 continue
             row = self._pair(event, prior, onset)
-            if row:
+            if not row:
+                continue
+            if simple:
                 group['control'].append(row)
-                self.used.add((key, lap-back))
+                self.used.add(ref)
                 self.matched.add((key, lap))
-                return
-        group['skipped']['repeat_lap' if (key, lap) in self.matched else 'no_control'] += 1
+                matched = True
+            if eligible:
+                other = initial_state(idx, self.keys, self.origin, prior)
+                if other is None:
+                    if reason == 'no_control':
+                        reason = 'missing_history'
+                    continue
+                result = distance(before, other)
+                if result is None:
+                    reason = 'outside_limits'
+                    continue
+                score, gaps = result
+                # Scan nearest first. Equal scores keep the more recent control.
+                if best is None or score < best[0]:
+                    best = score, ref, dict(row, gaps=gaps, event_state=before, reference_state=other)
+        if already_matched or not matched:
+            group['skipped']['repeat_lap' if matched else 'no_control'] += 1
+        if best is not None:
+            _, ref, row = best
+            self.state_used.add(ref)
+            self.state_matched.add((key, lap))
+            group['state'].append(row)
+        else:
+            if (key, lap) in self.state_matched:
+                reason = 'repeat_lap'
+            elif before is None:
+                reason = 'missing_history'
+            group['state_skipped'][reason] += 1
 
     def summary(self):
         if not self.groups:
             return None
-        result = dict(seconds=list(WINDOWS), lookback=LOOKBACK, drops={}, rises={})
+        result = dict(seconds=list(WINDOWS), lookback=LOOKBACK, drops={}, rises={}, state_rule=RULE.copy())
         for key, group in self.groups.items():
             phase, corner = key
             if key not in self.cached:
+                rows = group['state']
+                state = _summary(rows)
+                if state:
+                    state.update(last_laps=[rows[-1]['lap'], rows[-1]['prior_lap']],
+                                 median_gaps=balance(rows), last_event=rows[-1]['event_state'],
+                                 last_reference=rows[-1]['reference_state'])
                 self.cached[key] = dict(events=group['events'], skipped=dict(group['skipped']),
-                                        previous=_summary(group['previous']), control=_summary(group['control']))
+                                        previous=_summary(group['previous']), control=_summary(group['control']),
+                                        state=state, state_skipped=dict(group['state_skipped']))
             result[phase][corner] = self.cached[key]
         return result

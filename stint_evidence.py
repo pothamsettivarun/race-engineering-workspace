@@ -13,6 +13,7 @@ from recordings import open_recording
 import tire_history
 import thermal_inputs
 from thermal_events import CHANGE_C, HOLD_S, LONG_HOLD_S
+from thermal_validation import pair_check
 from tire_history import WHEELS
 
 CONTROLS = ('dcBrakeBias', 'dcABS', 'dcTractionControl')
@@ -203,9 +204,21 @@ def inspect_pairs(data, current, baseline, report):
     except (ValueError, OSError, KeyError, TypeError) as exc:
         result['corners'] = {'error': str(exc)}
     segments = result['corners'].get('segments', ())
+    events = []
     for side, run in [('current', current), ('baseline', baseline)]:
         log = open_recording(data, run)
+        event = str((log.session.get('WeekendInfo') or {}).get('SubSessionID') or '').strip()
+        events.append(int(event) if event.isdecimal() and int(event) > 0 else None)
         ids = {p[side] for p in report['pairs']}
         result[side] = native_context(log, [l for l in report[side]['laps'] if l['id'] in ids], segments)
+    relation = 'unknown' if None in events else 'same' if events[0] == events[1] else 'different'
+    for field in ('build', 'car_id'):
+        value = current['metadata'].get(field)
+        if not value or value != baseline['metadata'].get(field):
+            relation = 'incompatible'
+    result['thermal_sessions'] = [
+        pair_check(result['baseline']['laps'][str(p['baseline'])]['wheel_history'],
+                   result['current']['laps'][str(p['current'])]['wheel_history'], relation)
+        for p in report['pairs']]
     result['checks'] = screened_pairs(report['pairs'], result['current'], result['baseline'])
     return result

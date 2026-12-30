@@ -383,7 +383,7 @@ def check_driver(browser, url, root, baseline):
         page.screenshot(path=f'test-results/driver-{width}.png')
     windows = location.locator('.window-study')
     windows.locator(':scope > summary').click()
-    first = windows.locator('.corner-input').first
+    first = windows.locator(':scope > .corner-input').first
     first.locator('summary').click()
     assert 'T1 · Cooling · 3 events' in first.inner_text(), first.inner_text()
     assert 'Previous lap · 3 paired · 1 lap' in first.inner_text(), first.inner_text()
@@ -401,6 +401,17 @@ def check_driver(browser, url, root, baseline):
         panel.locator('.export-experiment').click()
     html = event.value.path().read_text(encoding='utf8')
     assert 'Time windows and non-event passes' in html and '148 vs 28' in html
+    assert 'State matched' in html and 'Session checks' in html
+    assert 'Distinct session IDs' in panel.locator('.session-thermal').inner_text()
+    first.locator('summary').click()
+    state = windows.locator('.state-review')
+    state.locator(':scope > summary').click()
+    assert 'Initial tire state' in state.inner_text() and '10 km' in state.inner_text()
+    assert not state.locator('img').count()
+    turn = state.locator('.corner-input').first
+    turn.locator('summary').click()
+    assert 'T1 · Cooling' in turn.inner_text() and 'Unmatched' in turn.inner_text()
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     assert '-20.00 / 5 / -1.00' in html and '214 vs 94' in html
     assert 'Inputs by corner' in html and '-30.00 / 1 / —' in html and 'T2 &lt;img&gt;' in html
     page.close()

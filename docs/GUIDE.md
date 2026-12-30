@@ -427,6 +427,38 @@ Read across **1 s**, **2 s** and **3 s**. Each column averages the inputs before
 
 A non-event pass can still show temperature movement. These rules describe what the detector confirmed within the available history. They do not estimate event probability or establish a driving cause. The experiment export includes retained comparisons, window order, counts and last sample indices. The private `--corners` inventory exposes the same groups under each hold's `windows` field.
 
+### Match initial tire state
+
+In **Time windows and non-event passes**, open **Initial tire state** and choose a turn and direction. Compare the last event and control laps, then read the median absolute gaps across all their matches. For example, a small gap on the latest lap can hide larger differences earlier in the run.
+
+The comparison starts three seconds before each pass, before the widest input window. Stint takes the last tread surface reading strictly before that boundary, the time-weighted mean over the preceding ten seconds and the wheel odometer. It requires continuous off-pit observations within the wheel history. These are surface and distance observations. They cannot establish carcass temperature, remaining grip or tire identity.
+
+The search uses the same five earlier laps and non-event exclusions as above. It allows at most **3 °C** difference in each temperature measure and **10 km** in wheel distance. Among eligible passes it minimizes the sum of squared gaps divided by their respective squared limits. A tie goes to the most recent pass. The selection uses neither driver inputs nor the subsequent temperature change. Each event lap and each control lap can contribute once per history, corner, direction and hold, independently of the original comparison.
+
+Check unmatched counts for missing history, readings outside the limits, repeated laps or unavailable passes. Five usable laps and variation in both quantities are still required for a rank correlation. These limits are exploratory. Keep the previous-lap and nearest non-event results alongside this one to see how coverage changes. The experiment export includes the matching rules, last lap numbers, median gaps and unmatched counts for retained comparisons.
+
+### Validate thermal sessions
+
+Under **Tire condition**, expand **Session check** for the selected pair and hold. Stint requires distinct positive iRacing session IDs, matching car and build, and a shared corner map. Each lap-start history needs three distinct state-matched event laps on the same wheel, turn and direction. **Base** and **Current** show median surface change over two seconds after onset minus change on the matched pass, in °C. **Δ** is current minus baseline. A missing row means insufficient comparable evidence. Several selected pairs can share the same history, so avoid counting rows as independent trials.
+
+For a local session-level check, build a corner inventory from development files only. Choose new filenames for each run.
+
+```powershell
+python calibration.py --corners dev1.ibt dev2.ibt --output output/dev.json
+python thermal_validation.py output/dev.json --output output/baseline.json
+```
+
+The retrospective check holds out the latest known session as a whole. It also freezes a separate reference using **all** identified development sessions for later testing. To evaluate previously unseen recordings, keep that file unchanged and run
+
+```powershell
+python calibration.py --corners new1.ibt new2.ibt --output output/new.json
+python thermal_validation.py output/new.json --reference output/baseline.json --output output/holdout.json
+```
+
+The validator excludes unknown session IDs, rejects reused recordings or sessions across inventories and checks the protocol. It takes the last cumulative snapshot for each wheel history, then combines eligible histories within a recording, recordings within a session and development sessions using medians at each step. The comparison requires identical car, build, track configuration, map revision, turn boundaries and labels, wheel, direction and hold. Review coverage and setup differences separately.
+
+For each test session, compare `mae_c` with `zero_mae_c` on the same overlapping groups. The first gives the mean absolute error from carrying forward the development contrasts. The second assumes no event versus control difference. Lower is better. No overlap yields null errors. A retrospective split can expose poor transfer even when data have already informed development. Reserve fresh sessions before choosing thresholds for a prospective test.
+
 ### Review tire changes
 
 Check **Tire changes at lap start** for each run. A stop label groups the wheels still on the car that likely changed together. **Four together** means all four trace to one visit. **Split changes** means all four trace to multiple visits. **Partial change** leaves some wheels with only log-start evidence. **Unresolved** marks at least one wheel with a gap, an unexplained reset or missing history. The largest gap compares wheel odometers at lap start, in kilometers.
