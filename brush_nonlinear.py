@@ -68,11 +68,16 @@ def _advance(z, derivative, h):
     return tuple(v+h*(p+2*q+2*r+s)/6 for v, p, q, r, s in zip(z, a, b, c, d))
 
 
-def replay(bank, model, inputs, *, initial=Deflection(), refinement=1):
+def replay(bank, model, inputs, *, initial=Deflection(), refinement=1, minimum_steps=None):
     """Advance four coupled states at fixed commands and load in each interval."""
     if type(refinement) is not int or refinement < 1:
         raise ValueError('Expected a positive integer refinement.')
     dt, speed, distance, k, y = _intervals(*(inputs[name] for name in INPUTS))
+    if minimum_steps is not None:
+        minimum_steps = np.asarray(minimum_steps)
+        if (minimum_steps.shape != dt.shape or minimum_steps.dtype.kind not in 'iu'
+                or np.any(minimum_steps < 1) or np.any(minimum_steps > 100000)):
+            raise ValueError('Invalid substep counts.')
     weights, response = bank.prepare(inputs)
     steady = response(k, y)
     a, cx, cy, tau = (model.half_patch_m, model.stiffness_x_n_m,
@@ -103,6 +108,8 @@ def replay(bank, model, inputs, *, initial=Deflection(), refinement=1):
         if not math.isfinite(work) or work > 100000/refinement:
             raise ValueError('Excessive substeps. Check interval length and physical units.')
         n = max(1, math.ceil(work))*refinement
+        if minimum_steps is not None:
+            n = max(n, int(minimum_steps[i]))
         h = float(dt[i])/n
         for _ in range(n):
             z = _advance(z, derivative, h)

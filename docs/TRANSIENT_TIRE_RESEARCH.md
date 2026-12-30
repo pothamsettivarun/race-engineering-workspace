@@ -1,4 +1,4 @@
-# Transient tire tests and Brush V5–V6
+# Transient tire tests and Brush V5–V7
 
 **The missing experiment is a synchronized force history for the same tire as the static curves.** We can test the algorithm and the direction of load effects today. We cannot say how quickly an iRacing tire builds force. The [KIT archive](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) supplies steady characteristics. A simulated slalom cannot serve as independent measured truth.
 
@@ -62,6 +62,29 @@ For the [example settings](GUIDE.md#replay-brush-v6), both static repeats change
 | Braking 10% | 0.122 m | 0.037 m |
 
 V5 already has an amplitude-dependent force response through static saturation. V6 also changes the evolution of effective slip. Larger commands shorten the modeled force response in this sweep. Neither model has been validated against a matched transient force trace. The constant half-patch, stiffnesses and common damping time remain assumptions. Check measured release, reversal, overshoot and load steps before treating any apparently fast response as physical.
+
+## Brush V7 parameter identification
+
+[Run the study](GUIDE.md#identify-brush-v7-parameters) · [Fit and sensitivity code](../brush_identification.py) · [Tests](../tests/test_brush_identification.py)
+
+V7 estimates the four V6 inputs while holding the static bank fixed. It minimizes the average of the per-maneuver mean squared force-vector errors. Runs have equal weight. Each interval within one run has equal weight, so keep sampling uniform when elapsed-time weighting matters. Predictions start relaxed in every run. Evaluation forces never enter the objective.
+
+The solver uses damped least squares on log parameter ratios. It accepts only lower training error and rejects candidates outside the brush's slip support. The reported force change per 1% parameter increase is a local approximation from central differences at ±0.001 in log space, using a shared fine integration grid. Singular values describe independent directions of force response. Rank counts values above one millionth of the largest. A missing direction stops the fit. The weakest direction is a joint perturbation in the reported parameter order, with arbitrary overall sign. A large condition number warns that some combinations are harder to separate than others.
+
+An interior solution only reports how this bounded search ended. As discussed in this [review of parameter identifiability](https://www.sciencedirect.com/science/article/pii/S245231002100007X), the ability to recover parameters from real observations is a separate issue from uniqueness in an ideal model. Local sensitivity provides neither a confidence interval nor a global uniqueness test. Inspect clock offsets, noise, multiple starts and the sensitivity to repeat selection.
+
+### Synthetic challenge
+
+The demo generated forces with a half-patch of 0.08 m, stiffnesses of 300 and 180 kN/m, and a damping time of 10 ms. Pure longitudinal and lateral commands at 15 and 30 m/s each supplied three observable directions. Together they supplied four. At the matched solution, a 1% change in half-patch length, longitudinal stiffness, lateral stiffness and damping time respectively changed the predicted force by about 1.41, 2.79, 2.68 and 3.00 N RMS.
+
+| Challenge | Combined reversal vector RMSE | Interpretation |
+| --- | ---: | --- |
+| Same static curves, clean commands and observations | Below 0.001 N | Recovery check with synthetic truth and finer integration in the generator |
+| Other static repeat, same observations | 91.28 N | Apparent half-patch shifts from 80 to 69.3 mm |
+| Training force noise, 10 N standard deviation per axis | Median 7.76 N | Twelve independent noise draws on the same two maneuvers, evaluated against clean forces |
+| Training forces delayed one 2 ms sample | 212.83 N | Half-patch hits the 200 mm bound and search reaches the iteration limit |
+
+The two extra challenges use the matched bank and example initial guess. For noise, use NumPy default RNG seed 310 and draw independent normal samples for Fx then Fy in training order for each trial. For delay, shift both force columns one row later with an initial zero. Two additional clean starts converged to the same local solution. These are synthetic tests of the estimator. The near-perfect clean result says nothing about absolute tire accuracy. Obtain independently synchronized traces and challenge the model at new speeds and loads before interpreting fitted parameters physically.
 
 ## Acquisition and acceptance plan
 

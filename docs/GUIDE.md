@@ -608,6 +608,18 @@ python nonlinear_study.py output/kit.tar examples/brush-load.csv --half-patch-m 
 
 Supply longitudinal then lateral stiffness in N/m. Damping time is the ratio of damping coefficient to spring stiffness. The two lengths in meters apply to the V5 comparator. Each file starts with zero slip and deflection. Keep a lead-in before the maneuver. Check the force change under step halving for each repeat. The output retains the finer solution, carcass displacements, integration counts and signed forces. Optional observations only score predictions. These inputs do not determine a specific racing tire.
 
+### Identify Brush V7 parameters
+
+[Brush V7](TRANSIENT_TIRE_RESEARCH.md#brush-v7-parameter-identification) fits the V6 half-patch length in meters, longitudinal and lateral carcass stiffness in N/m and damping time in seconds, in that order. Start with the synthetic check using your local KIT archive.
+
+```powershell
+python identification_study.py output/kit.tar --demo --initial 0.10 240000 220000 0.014 --output output/brush-fit-demo.json
+```
+
+The demo generates pure excitation and a separate combined reversal with the first static repeat. Both sets of static curves see the same observations. For external inputs, replace `--demo` with `--train braking.csv cornering.csv --evaluate reversal.csv`. Use the V5 CSV columns, including both measured forces for every training file. Evaluation forces are optional. Verify wheel coordinates, a relaxed initial state, synchronization and matching static curves first. Keep entire physical runs separate. The program detects exact repeated commands but cannot detect all overlapping windows.
+
+Each parameter can range from its initial guess divided by `--factor` to that guess multiplied by it. The default factor is two. Check both repeats, training error history, rank, sensitivity, bound hits and the separate evaluation scores. A failed or constrained search still reports its candidate for diagnosis. Do not interpret it as a recovered physical parameter. Use a new output path each time.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

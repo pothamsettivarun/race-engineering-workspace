@@ -1728,6 +1728,8 @@ Stint has an optional [offline bench experiment](GUIDE.md#run-the-tire-bench-stu
 
 [Brush V6](GUIDE.md#replay-brush-v6) couples two carcass deflections to the contact patch. It compares changing-load forces with V5 and the steady brush and checks numerical convergence. Patch length, stiffnesses and damping remain experimental inputs.
 
+[Brush V7](GUIDE.md#identify-brush-v7-parameters) estimates those four inputs using separate training and evaluation maneuvers. The report includes local sensitivity per parameter, observable directions per run and jointly, fit limits, error history and held-out force errors. Measured transient validation remains outstanding.
+
 #### Predicted wheel speeds and brake modulation
 
 The experiment follows the separation between wheel torque and vehicle motion in MathWorks’ [Longitudinal Wheel](https://www.mathworks.com/help/vdynblks/ref/longitudinalwheel.html) and [Vehicle Body](https://www.mathworks.com/help/vdynblks/ref/vehiclebody1doflongitudinal.html) references. The [tire-road interaction reference](https://www.mathworks.com/help/sdl/ref/tireroadinteractionmagicformula.html) describes the signed slip convention. The [ABS example](https://www.mathworks.com/help/simulink/slref/modeling-an-anti-lock-braking-system.html) illustrates feedback from predicted slip. The friction curve, controller rates and vehicle assumptions here are illustrative choices. No Corvette coefficients came from those examples.
