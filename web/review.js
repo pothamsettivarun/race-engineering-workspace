@@ -353,6 +353,36 @@ const Review=(()=>{
     return 'Each level must hold for '+rule[field]+' s, at least '+rule.change_c+
       ' °C apart. Counts cover this wheel’s history. Temperatures show the latest drop and any recovery. Pit entry ends a sequence. Surface events cannot establish heat cycles.';
   }
+  const positionNote='Positions mark observations. A drop may develop over several segments.';
+  function eventPositions(context,event){
+    const track=event?.track;
+    const point=p=>p?'L'+p.lap+' · '+p.pct.toFixed(1)+'%':'—';
+    const span=key=>track?.[key]?.map(point).join(' → ')??'—';
+    const p=track?.confirmed;
+    const segment=p&&context.corners?.segments?.find(s=>s.ranges.some(([a,b])=>a<=p.pct%100&&p.pct%100<b));
+    return [point(p)+(segment?' · '+segment.label:''),span('high'),span('low'),span('rise')];
+  }
+  function positionCounts(report,phase){
+    const bins=report?.by_position?.[phase];
+    if(!bins)return report?.[phase]===0?'None':'—';
+    return bins.flatMap((n,i)=>n?[(i===10?'Unknown':i*10+'–'+(i+1)*10+'%')+' × '+n]:[]).join(' · ')||'None';
+  }
+  function eventLocations(context,lap,field){
+    const rows=wheels.map(w=>{
+      const report=lap.wheel_history?.[w]?.[field],latest=report?.latest;
+      if(!latest)return '';
+      const [where,...windows]=eventPositions(context,latest);
+      const pct=latest.track?.confirmed?.pct;
+      const rail=pct==null?'':'<svg class="drop-rail" aria-hidden="true" viewBox="0 0 100 10" preserveAspectRatio="none">'+
+        '<path d="M0 5H100"/><line x1="'+pct+'" x2="'+pct+'" y1="0" y2="10"/></svg>';
+      return '<details class="drop-location"><summary><strong>'+w+'</strong> · '+
+        (where==='—'?'Position unavailable':esc(where))+rail+'</summary><dl>'+
+        ['High','Lowest','Reheat'].map((phase,i)=>'<dt>'+phase+'</dt><dd>'+esc(windows[i])+'</dd>').join('')+
+        '</dl><p>All confirmations · by lap distance</p><dl><dt>Drops</dt><dd>'+esc(positionCounts(report,'drops'))+
+        '</dd><dt>Reheats</dt><dd>'+esc(positionCounts(report,'rises'))+'</dd></dl></details>';
+    }).join('');
+    return rows?'<div class="drop-positions"><p>Latest drop confirmed · lap position</p>'+rows+'</div>':'';
+  }
   const thermalNote='Off-pit surface readings before lap start. Drop is the largest fall from an earlier high. Reheat is the largest rise from that low. A change can span a stop. Surface readings alone cannot establish heat cycles.';
   const treadNote='Lap averages use elapsed time. Spread tracks the hottest minus coolest point at each instant. Shoulders use the mean of left and right.';
   function tireValues(context,p,w,metric){
@@ -482,11 +512,11 @@ const Review=(()=>{
         });
         const run=side==='baseline'?'Baseline':'Current';
         if(event)return historyTable(run+' · latest sustained levels in °C',
-          ['Wheel','Drops','Rises','High','Low','Rise to'],readings);
+          ['Wheel','Drops','Rises','High','Low','Rise to'],readings)+eventLocations(context,lap,event);
         return historyTable(run+' · prior surface °C',
           ['Wheel','Mean','Peak','Drop','Reheat'],readings);
       }).join(''):'';
-      host.querySelector('.tire-hint').textContent=(event?eventNote(context,event):thermal?thermalNote:profile?treadNote:
+      host.querySelector('.tire-hint').textContent=(event?eventNote(context,event)+' '+positionNote:thermal?thermalNote:profile?treadNote:
         'Surface uses the mean across the tread. Prior 30 s covers continuous running before the lap.')+
         (event?' A dash means insufficient history or no confirmed level.':thermal?' A dash means insufficient readings or no later observation.':' A dash means the reading was missing, fixed or incomplete.');
       const rows=wheels.map(w=>{
@@ -574,7 +604,13 @@ const Review=(()=>{
           thermalRows(e=>[e?.drops,e?.rises,...['high_c','low_c','rise_c'].map(k=>number(e?.latest?.[k]??null))],field))}
         ${table(['Run','Lap','Wheel','High samples','Drop confirmed','Lowest window','Rise samples'],
           thermalRows(e=>[e?.latest?.high_samples.join('–'),e?.latest?.confirmed_at,
-            e?.latest?.low_samples.join('–'),e?.latest?.rise_samples?.join('–')],field))}`).join(''):''}
+            e?.latest?.low_samples.join('–'),e?.latest?.rise_samples?.join('–')],field))}
+        <h4>Track positions · latest drop</h4><p>${esc(positionNote)}</p>
+        ${table(['Run','Reviewed lap','Wheel','Drop confirmed','High window','Lowest window','Reheat window'],
+          thermalRows(e=>eventPositions(context,e?.latest),field))}
+        <h4>All confirmations · by lap distance</h4><p>Counts accumulate through each wheel history. Do not add overlapping histories. The timing line begins the first band.</p>
+        ${table(['Run','Reviewed lap','Wheel','Drops','Reheats'],
+          thermalRows(e=>[positionCounts(e,'drops'),positionCounts(e,'rises')],field))}`).join(''):''}
       ${earlierStops(context,indices.map(i=>pairs[i])).map((s,i)=>`
         ${i===0?'<h2>Earlier pit stops</h2><p>Complete stops before retained laps. '+serviceNote+'</p>':''}
         <h3>${esc(s.label)} · sample ${s.sample}</h3>${table(serviceHeaders,s.rows)}

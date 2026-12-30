@@ -24,7 +24,7 @@ def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4
              ('Throttle', 4), ('Brake', 4), ('SteeringWheelAngle', 4), ('FuelLevel', 4),
              ('PlayerTrackSurface', 2), ('PlayerCarMyIncidentCount', 2), ('OnPitRoad', 1),
              ('TrackTemp', 4), ('AirTemp', 4), ('WindVel', 4), ('TrackWetness', 2)]
-    units = {}
+    units = {'LapDistPct': b'%'}
     if pit and tire_offset is not None:
         names.extend([('PlayerCarInPitStall', 1), ('PitSvFlags', 3)])
         units['PitSvFlags'] = b'irsdk_PitSvFlags'

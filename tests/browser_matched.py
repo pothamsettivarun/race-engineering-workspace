@@ -201,6 +201,9 @@ def check_service(browser, url, root, baseline):
     assert 'Stop 1 · 3.0 s · sample 132' in html
     assert 'Thermal history · retained laps' in html and 'Reheat sample' in html
     assert 'Sustained surface events · 15 s' in html and 'Sustained surface events · 5 s' in html
+    assert 'Track positions · latest drop' in html and 'L1 · 62.5% · T2 &lt;img&gt;' in html
+    assert 'L1 · 67.5% → L1 · 92.5%' in html
+    assert '<td>60–70% × 1</td><td>90–100% × 1</td>' in html
     assert '<td>14–44</td><td>75</td><td>45–75</td><td>81–111</td>' in html
     assert '<td>9.5</td><td>160</td><td>180</td>' in html
     assert 'Tire changes at lap start' in html and 'Stop 1 · LF + LR / Log start · RF + RR' in html
@@ -249,6 +252,20 @@ def check_service(browser, url, root, baseline):
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         tires.evaluate("el=>el.scrollIntoView({block:'center'})")
         page.screenshot(path=f'test-results/sustained-{w}.png')
+        location = detail.locator('.drop-location').filter(has_text='RF').last
+        assert 'L1 · 62.5% · T2 <img>' in location.inner_text() and not location.locator('img').count()
+        location.locator('summary').click()
+        marker = location.locator('line').evaluate('''el=>{
+            const rail=el.ownerSVGElement.getBoundingClientRect();
+            return (el.getBoundingClientRect().left-rail.left)/rail.width;
+        }''')
+        assert abs(marker-.625) < .005, marker
+        assert location.locator('dl').first.locator('dd').all_inner_texts() == [
+            'L1 · 11.7% → L1 · 36.7%', 'L1 · 37.5% → L1 · 62.5%', 'L1 · 67.5% → L1 · 92.5%']
+        assert location.locator('dl').last.locator('dd').all_inner_texts() == ['60–70% × 1', '90–100% × 1']
+        location.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert tires.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        page.screenshot(path=f'test-results/track-thermal-{w}.png')
         metric.select_option(label='Reheats · 5 s hold')
         assert 'hold for 5 s' in tires.inner_text()
         assert tires.locator('.tire-result tbody tr').nth(1).locator('td').nth(1).inner_text() == '1'
@@ -263,6 +280,7 @@ def check_service(browser, url, root, baseline):
         panel.locator('.export-experiment').click()
     omitted = event.value.path().read_text(encoding='utf8')
     assert 'Thermal history · retained laps' not in omitted
+    assert 'Track positions · latest drop' not in omitted
     assert 'Sustained surface events' not in omitted and '81–111' not in omitted
     assert 'Tire changes at lap start' not in omitted and 'Stop 1 · LF + LR' not in omitted
     install_filter.uncheck()

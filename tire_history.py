@@ -226,8 +226,9 @@ def _history_peaks(data, wheel, histories, rate):
             origin = cursor = row['sample']
             low, high = np.full(3, np.inf), np.full(3, -np.inf)
             trace = _ThermalTrace()
-            events = Sustained(rate)
-            extended = Sustained(rate, hold_s=LONG_HOLD_S)
+            short, long = TrackCounts(data), TrackCounts(data)
+            events = Sustained(rate, on_confirmation=short.add)
+            extended = Sustained(rate, hold_s=LONG_HOLD_S, on_confirmation=long.add)
         indices = np.flatnonzero(data['OnPitRoad'][cursor:lo] == 0)+cursor
         cursor = lo
         if indices.size:
@@ -242,8 +243,43 @@ def _history_peaks(data, wheel, histories, rate):
         if np.all((low > -273.15) & np.isfinite(high) & (high > low)):
             row['peak_c'] = trace.peak
             row['thermal'] = trace.snapshot(times, lo)
-            row['sustained'] = events.snapshot()
-            row['extended'] = extended.snapshot()
+            for key, detector, counts in (('sustained', events, short), ('extended', extended, long)):
+                report = detector.snapshot()
+                if report and report['latest']:
+                    counts.locate(report['latest'])
+                    report['by_position'] = {k: v.copy() for k, v in counts.bins.items()}
+                row[key] = report
+
+
+class TrackCounts:
+    """Count confirmation samples once, even with multiple events between snapshots."""
+
+    def __init__(self, data):
+        self.laps = data.get('Lap')
+        self.fraction = data.get('LapDistPct')
+        # Ten equal lap-distance bins followed by unlocated events.
+        self.bins = {'drops': [0]*11, 'rises': [0]*11}
+
+    def point(self, i):
+        if self.laps is None or self.fraction is None:
+            return None
+        lap, f = float(self.laps[i]), float(self.fraction[i])
+        if lap.is_integer() and lap > 0 and 0 <= f <= 1:
+            return dict(lap=int(lap), pct=100*f)
+        return None
+
+    def add(self, phase, sample):
+        point = self.point(sample)
+        index = int((point['pct'] % 100)//10) if point else 10
+        self.bins[phase][index] += 1
+
+    def locate(self, event):
+        positions = {'confirmed': self.point(event['confirmed_at'])}
+        for phase in ('high', 'low', 'rise'):
+            span = event[phase+'_samples']
+            if span:
+                positions[phase] = [self.point(i) for i in span]
+        event['track'] = positions
 
 
 def wheel_histories(data, wheels, starts, stops, rate):

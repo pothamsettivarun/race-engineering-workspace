@@ -5,6 +5,7 @@ import numpy as np
 
 from test_thermal_history import trace
 from thermal_events import Sustained
+from tire_history import wheel_histories
 
 
 class EventTests(unittest.TestCase):
@@ -42,6 +43,42 @@ class EventTests(unittest.TestCase):
                 self.assertEqual(state['latest']['confirmed_at'], latest)
             cursor = end
         self.assertGreater(rises, 10)
+
+    def test_positions_wrap_and_all_confirmations_before_lap_start(self):
+        values = np.repeat([80., 70., 65., 76., 66., 90.], 6)
+        ticks = np.arange(len(values))
+        data = dict(SessionTime=ticks, SessionNum=ticks*0, OnPitRoad=ticks*0,
+                    LFtempL=values-1, LFtempM=values, LFtempR=values+1,
+                    Lap=(ticks+8)//10+1, LapDistPct=((ticks+8)%10)/10)
+
+        def history(*starts):
+            result = wheel_histories(data, {'LF': ticks}, starts, [], 1)
+            return [result[i]['LF']['sustained'] for i in starts]
+
+        early, later, both = history(12, 24, 30)
+        self.assertEqual(early, history(12)[0])
+        self.assertEqual(both, history(30)[0])
+        pos = later['latest']['track']
+        self.assertEqual(pos['high'], [dict(lap=1, pct=80.), dict(lap=2, pct=30.)])
+        self.assertEqual(pos['confirmed'], dict(lap=2, pct=90.))
+        self.assertEqual(pos['low'][1], dict(lap=3, pct=50.))
+        self.assertEqual(pos['rise'][1], dict(lap=4, pct=10.))
+        self.assertNotIn('rise', early['latest']['track'])
+        self.assertEqual(early['latest']['track']['low'][1], pos['confirmed'])
+        self.assertEqual(sum(early['by_position']['rises']), 0)
+        self.assertEqual(both['by_position']['drops'], [0,0,0,0,0,0,0,1,0,1,0])
+        self.assertEqual(both['by_position']['rises'][1], 1)
+        data['LapDistPct'][11] = 1.
+        self.assertEqual(history(12)[0]['by_position']['drops'][0], 1)
+        for bad in (np.nan, -1., 1.001):
+            data['LapDistPct'][11] = bad
+            event = history(12)[0]
+            self.assertIsNone(event['latest']['track']['confirmed'])
+            self.assertEqual(event['by_position']['drops'][-1], 1)
+        del data['LapDistPct']
+        missing = history(30)[0]
+        self.assertEqual(missing['by_position']['drops'][-1], 2)
+        self.assertEqual(missing['drops'], both['drops'])
 
     def test_hot_spikes_and_short_dips_do_not_count(self):
         for values in ([65]*7+[120]+[65]*8, [80]*6+[65]*5+[80]*7, [80]*6+[71]*7):

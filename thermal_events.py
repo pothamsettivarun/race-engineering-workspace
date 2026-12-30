@@ -29,7 +29,8 @@ def _bounds(values, left, right):
 class Sustained:
     """Streaming high/low detector. One instance per uninterrupted wheel history."""
 
-    def __init__(self, rate, change_c=CHANGE_C, hold_s=HOLD_S):
+    def __init__(self, rate, change_c=CHANGE_C, hold_s=HOLD_S, *, on_confirmation=None):
+        self.on_confirmation = on_confirmation
         if not all(0 < n < math.inf for n in (rate, change_c, hold_s)):
             raise ValueError('Expected positive rate, change and duration.')
         self.change = change_c
@@ -107,6 +108,8 @@ class Sustained:
                 self.drops += 1
                 self.covered = True
                 self.low = level(ceiling, end)
+                if self.on_confirmation:
+                    self.on_confirmation('drops', self.low[2])
                 self.latest = dict(high_c=self.high[0], high_samples=list(self.high[1:]),
                                    low_c=self.low[0], low_samples=list(self.low[1:]),
                                    confirmed_at=self.low[2], rise_c=None, rise_samples=None)
@@ -124,6 +127,8 @@ class Sustained:
                 self.rises += 1
                 self.high = level(floor, end)
                 self.latest.update(rise_c=self.high[0], rise_samples=list(self.high[1:]))
+                if self.on_confirmation:
+                    self.on_confirmation('rises', self.high[2])
                 self.low = None
             cursor = end+1
 
