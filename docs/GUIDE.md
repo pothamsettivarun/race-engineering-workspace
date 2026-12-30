@@ -372,6 +372,15 @@ Open **Earlier pit stops** below the wheel readings when Stint finds a complete 
 
 Readings stop at the selected lap start. A dash can indicate that the checkpoint hasn't happened yet, the recording was interrupted, another stop began or a wheel reading was unreliable. The printed experiment lists each earlier stop once per recording side across retained pairs, through the latest relevant lap start. A missing stop section can mean the log started too late. No result proves which tires were fitted.
 
+Open **Wheel history at lap start** for both laps in the selected pair. Each row shows the distance observed since the start of that wheel’s continuous history, the minutes outside pit road and the highest mean tread temperature before lap start. Use the **Since** column to interpret the figures.
+
+- **Log start** means the tire was already present at the first sample. Earlier use is unknown.
+- **Stop 1**, for example, means the wheel shows a likely change at the first recorded complete stop. Another stop without a distance drop preserves that history.
+- **Reset** or **Distance drop** means the wheel distance fell without enough evidence to attribute it to service. **After break** starts a new history after a session or data interruption.
+- **Unknown** means the necessary readings are unavailable. A dash in the peak column means no reliable earlier tread peak was available.
+
+Distance includes pit road. Track minutes exclude pit road but can include time stopped elsewhere. The experiment report lists each retained pair with the original first sample for each wheel history. Use these as observation windows. The car may have reused a tire, and the recording cannot establish its total age or heat cycles.
+
 ### Compare matched corners and export an experiment
 
 Under **Where did the time change?**, pick a segment or open **All segments in lap order**. Stint uses your saved Lap Comparison segments first, then a common confirmed profile. For an unmapped circuit, save boundaries in Lap Comparison and reopen Compare Stints.

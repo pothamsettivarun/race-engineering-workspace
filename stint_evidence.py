@@ -98,6 +98,10 @@ def summarize(data, laps, rate):
             'tire_readings': tire_history.lap_readings(data, lo, hi, rate, continuous),
             'traffic': {k: _traffic(data[k][segment]) for k in TRAFFIC if k in data},
             'settings': {k: _setting(data[k][segment]) for k in (*CONTROLS, 'PlayerTireCompound') if k in data}}
+    histories = tire_history.wheel_histories(data, wheels, (r['sample_start'] for r in rows.values()),
+                                             stops, rate)
+    for row in rows.values():
+        row['wheel_history'] = histories[row['sample_start']]
     return {'laps': rows, 'service_stops': stops, 'resets': sorted(resets, key=lambda event: event['sample']),
             'running_periods': None if starts is None else [int(i) for i in starts]}
 

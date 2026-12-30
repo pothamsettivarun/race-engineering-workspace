@@ -105,6 +105,59 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual([r['stop_indices'] for r in rows.values()], [[], [], [0], [0, 1], []])
 
 
+class WheelHistoryTests(unittest.TestCase):
+    def histories(self, data, *starts):
+        laps = [dict(id=i, sample_start=i, sample_stop=i+2) for i in starts]
+        rows = summarize(data, laps, 10)['laps']
+        return [r['wheel_history'] for r in rows.values()]
+
+    def test_partial_change_persists_across_another_stop_and_ignores_future(self):
+        a = pit_data()
+        a['OnPitRoad'][56:65] = 1
+        a['PlayerCarInPitStall'][58:62] = 1
+        a['LFtempM'][59] = 500
+        late, early, first = self.histories(a, 70, 5, 50)
+        self.assertEqual(early['LF']['origin'], 'Log start')
+        for h in (first, late):
+            self.assertEqual(h['LF']['origin'], 'Stop 1')
+            self.assertEqual(h['RF']['origin'], 'Log start')
+            self.assertNotIn('LR', h)
+        self.assertEqual(first['LF']['sample'], 20)
+        self.assertEqual(first['LF']['distance_m'], 750.)
+        self.assertAlmostEqual(first['LF']['outside_pit_s'], 1.)
+        self.assertAlmostEqual(late['LF']['outside_pit_s'], 2.)
+        self.assertEqual(late['LF']['peak_c'], 64.5)
+        a['LFtempL'][50:] = 200
+        a['LFodometer'][51:] = 0
+        self.assertEqual(self.histories(a, 50)[0], first)
+
+    def test_gaps_resets_and_partial_data_are_separate(self):
+        a = pit_data()
+        a['LFodometer'][45] = 0
+        a['LFodometer'][52] = 15
+        a['SessionNum'][60:] = 2
+        a['LFodometer'][70] = np.nan
+        a['SessionTime'][85:] += .4
+        histories = self.histories(a, 46, 53, 61, 70, 76, 89)
+        self.assertEqual([h.get('LF', {}).get('origin') for h in histories],
+                         ['Reset', 'Distance drop', 'After break', None, 'After break', 'After break'])
+        self.assertEqual(histories[-1]['LF']['sample'], 85)
+        self.assertEqual(histories[-2]['RF']['sample'], 60)
+        self.assertNotIn('peak_c', histories[2]['LF'])
+        del a['SessionNum']
+        self.assertEqual(self.histories(a, 46), [{}])
+        json.dumps(histories, allow_nan=False)
+
+    def test_thermal_gaps_do_not_invent_peaks_or_break_distance(self):
+        a = pit_data()
+        a['LFtempM'][42] = np.nan
+        earlier, later = self.histories(a, 42, 49)
+        self.assertIn('peak_c', earlier['LF'])
+        self.assertNotIn('peak_c', later['LF'])
+        self.assertEqual(later['LF']['sample'], 20)
+        self.assertEqual(later['LF']['distance_m'], 735.)
+
+
 class TireHistoryTests(unittest.TestCase):
     def test_prior_is_time_weighted_and_excludes_current_and_future_samples(self):
         a = series()

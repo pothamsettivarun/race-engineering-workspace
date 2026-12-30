@@ -194,6 +194,13 @@ def check_service(browser, url, root, baseline):
     html = event.value.path().read_text(encoding='utf8')
     assert 'Stop 1 · 3.0 s · sample 132' in html
     assert '<td>LF</td><td>Yes</td><td>48.5</td><td>50.0</td><td>—</td>' in html
+    assert '<td>LF</td><td>Stop 1</td><td>2.55</td><td>0.8</td><td>51.0</td><td>135</td>' in html
+    past = panel.locator('.wheel-history')
+    past.locator('summary').click()
+    actual = past.locator('table').last
+    assert actual.locator('tbody td:nth-child(2)').all_inner_texts() == [
+        'Stop 1', 'Log start', 'Stop 1', 'Log start']
+    assert actual.locator('tbody tr').first.locator('td').all_inner_texts() == ['Stop 1', '2.55', '0.8', '51.0']
     for w, h in [(1440, 900), (390, 844)]:
         page.set_viewport_size({'width': w, 'height': h})
         history.evaluate("el=>el.scrollIntoView({block:'center'})")
@@ -203,11 +210,19 @@ def check_service(browser, url, root, baseline):
             return cells.length === 2 && Math.abs(cells[0].offsetLeft-cells[1].offsetLeft) <= 1;
         }""")
         page.screenshot(path=f'test-results/exit-{w}.png')
+        past.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert past.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.screenshot(path=f'test-results/history-{w}.png')
     panel.locator('input[value=traffic]').check()
     with page.expect_download() as event:
         panel.locator('.export-experiment').click()
-    assert 'Earlier pit stops' not in event.value.path().read_text(encoding='utf8')
+    filtered = event.value.path().read_text(encoding='utf8')
+    assert 'Earlier pit stops' not in filtered
+    assert 'Wheel history at lap start' not in filtered
     choice.select_option(index=0)
+    assert 'Stop 1' not in past.inner_text()
+    assert 'Log start' in past.inner_text()
     assert not history.locator('summary').count()
     page.close()
 

@@ -167,6 +167,8 @@ The [garage sheet viewer](GUIDE.md#import-garage-sheets) imports iRacing HTML ex
 
 The [tread profile](GUIDE.md#compare-tire-condition) adds three surface positions, signed edge and center differences and time-averaged spread. All four wheels had complete readings on 230 eligible Indy laps. All 28 comparison results stayed unchanged.
 
+The [wheel history inspector](GUIDE.md#compare-tire-condition) now traces distance, time outside pit road and prior peak tread temperature independently at each wheel. Across 920 Indy wheel histories, 140 began with likely service, 44 with an uncorroborated reset and 736 at recording start. All 28 comparisons reproduced. History is limited to the observable portion of the current recording.
+
 Next, check tire identity against known sets, establish which heat cycles can be observed and collect controlled repeats across distinct sessions. Record dependencies and reserve fresh sessions before fitting any physics model. These tasks leave the seven live acceptance checks above unchanged.
 
 The physics work proceeds separately, starting with one car and circuit across multiple setups. The [offline circuit reference](GUIDE.md#build-an-offline-circuit-reference) now projects native GPS samples and tests timing-line closure, grid sensitivity and signed offsets. A local Indy rehearsal recovered all 230 eligible laps and checked the 1, 2 and 5 m grids. Synthetic checks cover a circle, straight, timing-line shifts and restrictions between boundary nodes.

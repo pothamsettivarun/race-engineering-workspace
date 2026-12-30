@@ -372,15 +372,32 @@ const Review=(()=>{
       });
     });
   }
+  const wheelHistoryHeaders=['Wheel','Since','km','Track min','Peak °C'];
+  const wheelHistoryNote='A stop number marks a likely tire change. Distance includes pit road. Track minutes and peak tread temperature exclude pit road. History may cover only part of the tire’s life.';
+  function wheelHistoryRows(lap){
+    return wheels.map(w=>{
+      const row=lap.wheel_history?.[w];
+      return row?[w,row.origin,number(row.distance_m/1000,2),number(row.outside_pit_s/60,1),number(row.peak_c??null)]:
+        [w,'Unknown','—','—','—'];
+    });
+  }
+  function wheelHistory(host,baseline,current){
+    const open=host.querySelector('details')?.open;
+    host.innerHTML=`<details ${open?'open':''}><summary>Wheel history at lap start</summary>
+      ${[['Baseline',baseline],['Current',current]].map(([caption,lap])=>historyTable(caption,wheelHistoryHeaders,wheelHistoryRows(lap))).join('')}
+      <p class="quiet">${wheelHistoryNote}</p></details>`;
+  }
   function serviceHistory(host,stops){
     const open=host.querySelector('details')?.open;
-    const table=(caption,headers,rows)=>`<table><caption>${esc(caption)}</caption>
+    host.innerHTML=stops.length?`<details ${open?'open':''}><summary>Earlier pit stops (${stops.length})</summary>
+      ${stops.map(s=>historyTable(s.label,serviceHeaders,s.rows)+
+        historyTable('Tread after pit exit · °C',exitHeaders,s.exitRows)).join('')}
+      <p class="quiet">${exitNote}</p><p class="quiet">${serviceNote}</p></details>`:'';
+  }
+  function historyTable(caption,headers,rows){
+    return `<table><caption>${esc(caption)}</caption>
       <thead><tr>${headers.map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
       <tbody>${rows.map(([w,...values])=>`<tr><th scope="row">${w}</th>${values.map(v=>'<td>'+esc(v)+'</td>').join('')}</tr>`).join('')}</tbody></table>`;
-    host.innerHTML=stops.length?`<details ${open?'open':''}><summary>Earlier pit stops (${stops.length})</summary>
-      ${stops.map(s=>table(s.label,serviceHeaders,s.rows)+
-        table('Tread after pit exit · °C',exitHeaders,s.exitRows)).join('')}
-      <p class="quiet">${exitNote}</p><p class="quiet">${serviceNote}</p></details>`:'';
   }
   function tireInspector(host,pairs,context){
     const metrics=[...tireMetrics,...treadMetrics];
@@ -471,6 +488,12 @@ const Review=(()=>{
         <h3>${esc(s.label)} · sample ${s.sample}</h3>${table(serviceHeaders,s.rows)}
         <h4>Tread after pit exit · °C</h4>${table(exitHeaders,s.exitRows)}
         <p>Requests at stall entry. Readings through the last retained lap start for this stop.</p>`).join('')}
+      ${indices.length?`<h2>Wheel history at lap start</h2><p>${wheelHistoryNote}</p>
+        ${table(['Run','Lap',...wheelHistoryHeaders,'First sample'],indices.flatMap(i=>
+          [['Baseline',b,'baseline'],['Current',a,'current']].flatMap(([name,run,key])=>{
+            const id=pairs[i][key],row=context[key].laps[id];
+            return wheelHistoryRows(row).map(values=>[name,label(lap(run,id)),...values,row.wheel_history?.[values[0]]?.sample]);
+          })))}`:''}
       <h2>Matched laps</h2><p>Sample stops are exclusive. All check findings are listed, even for inactive checks.</p>
       ${table(['Base → current','Used','Δ time','Fuel · L','Track · °C','Wetness','Samples','Findings'],pairs.map(summarizePair))}
       <h2>Other laps</h2>${table(['Run','Lap','Reason'],[...report.unmatched.map(x=>[x.side,label(lap(report[x.side],x.id)),x.reason]),
@@ -560,6 +583,7 @@ const Review=(()=>{
       <div class="sector-panel"></div>
       <div class="tire-panel"></div>
       <div class="service-history"></div>
+      <div class="wheel-history"></div>
       <div class="pair-readings"></div>
       <p class="quiet">Wheel odometers at lap start in LF / RF / LR / RR order. A running period starts on track or after a pit exit.
       A reset alone cannot confirm a tire change. Controls require stable ABS and TC settings and brake bias within ${limits.bias_points} percentage point.
@@ -585,6 +609,7 @@ const Review=(()=>{
       const row=(title,value)=>`<span>${title}</span><span>${value(b)}</span><span>${value(a)}</span>`;
       renderCorners(i,indices);
       renderTires(i,indices);
+      wheelHistory(host.querySelector('.wheel-history'),b,a);
       const issues=Object.values(context.checks[i]);
       host.querySelector('.pair-readings').innerHTML=`<p>${delta(p.delta_s)} · ${issues.length?issues.map(esc).join(' · '):'All three checks passed'}</p>
         <div class="pair-grid"><b>Recorded</b><b>Baseline</b><b>Current</b>

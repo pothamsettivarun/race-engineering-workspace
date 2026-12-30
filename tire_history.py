@@ -156,6 +156,67 @@ def service_stops(data, rate):
     return stops
 
 
+def _history_peaks(data, wheel, histories):
+    """Scan each earlier non-pit sample at most once. Never read the selected lap ahead."""
+    keys = [wheel+'temp'+side for side in 'LMR']
+    if not all(k in data for k in keys):
+        return
+    origin = None
+    for lo in sorted(histories):
+        row = histories[lo].get(wheel)
+        if not row:
+            continue
+        if row['sample'] != origin:
+            origin = cursor = row['sample']
+            low, high, peak = np.full(3, np.inf), np.full(3, -np.inf), -np.inf
+        outside = data['OnPitRoad'][cursor:lo] == 0
+        if outside.any():
+            tread = np.array([data[k][cursor:lo][outside] for k in keys], dtype=float)
+            low = np.minimum(low, tread.min(axis=1))
+            high = np.maximum(high, tread.max(axis=1))
+            peak = max(peak, float(tread.mean(axis=0).max()))
+        cursor = lo
+        if np.all((low > -273.15) & np.isfinite(high) & (high > low)):
+            row['peak_c'] = peak
+
+
+def wheel_histories(data, wheels, starts, stops, rate):
+    """Evidence available at lap start, without claiming a tire's identity or total age."""
+    histories = {lo: {} for lo in starts}
+    if not histories or not wheels or 'SessionNum' not in data or 'OnPitRoad' not in data:
+        return histories
+    t, session, pit = (data[k] for k in ('SessionTime', 'SessionNum', 'OnPitRoad'))
+    valid = np.isfinite(t) & np.isfinite(session) & np.isin(pit, [0, 1])
+    dt = np.diff(t)
+    linked = (valid[:-1] & valid[1:] & (session[1:] == session[:-1])
+              & (dt >= 0) & (dt <= 2.5/rate))
+    outside = linked & (pit[:-1] == 0) & (pit[1:] == 0)
+    clock = np.r_[0., np.cumsum(np.where(outside, dt, 0.))]
+    for wheel, odo in wheels.items():
+        good = valid & np.isfinite(odo) & (odo >= 0)
+        continuous = linked & good[:-1] & good[1:]
+        breaks = np.r_[0, np.flatnonzero(~continuous | (odo[1:] < odo[:-1]))+1]
+        changes = {s['wheels'][wheel]['sample']: (i+1, s['sample_stop'])
+                   for i, s in enumerate(stops) if s['wheels'][wheel]['evidence'] == 'Likely change'}
+        for lo in histories:
+            if not good[lo]:
+                continue
+            first = int(breaks[breaks.searchsorted(lo, side='right')-1])
+            origin = 'Log start'
+            if first:
+                if not continuous[first-1]:
+                    origin = 'After break'
+                elif first in changes and changes[first][1] <= lo:
+                    origin = f'Stop {changes[first][0]}'
+                else:
+                    origin = 'Reset' if odo[first] == 0 else 'Distance drop'
+            histories[lo][wheel] = dict(origin=origin, sample=first,
+                                         distance_m=float(odo[lo]-odo[first]),
+                                         outside_pit_s=float(clock[lo]-clock[first]))
+        _history_peaks(data, wheel, histories)
+    return histories
+
+
 def _prior(data, wheel, lo, rate):
     """Time-weight the half-open history, clipping its first interval to the exact horizon."""
     if not all(k in data for k in ('OnPitRoad', 'SessionNum', wheel+'odometer')):
