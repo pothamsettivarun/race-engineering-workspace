@@ -415,6 +415,18 @@ Under **Inputs vs previous lap**, expand a turn in **By corner · Cooling** or *
 
 The printable experiment includes each retained lap's available corner summaries. Repeated snapshots share earlier events. For offline development, add `--corners` to the [original-recording report](#reproduce-comparisons-from-original-recordings) command. The JSON records the built-in map status, revision and segments under `context.corners`. Link a phase's `driver` corner groups to segments by ID. This optional inventory uses validated built-in profiles and ignores workspace edits.
 
+### Test thermal windows
+
+In **Compare Stints → Tire condition**, choose a drop or reheat hold, expand a wheel under **Latest drop confirmed** and open **Time windows and non-event passes**. Select a mapped turn and direction. The panel covers confirmed events before the reviewed lap. It requires recorded inputs and a shared corner map.
+
+Read across **1 s**, **2 s** and **3 s**. Each column averages the inputs before the estimated onset and measures the surface change from onset to that many seconds afterward. Each cell shows the median difference, event minus reference. Under the input difference, ρ shows its rank correlation with the difference in surface change. Throttle and brake use percentage points, steering uses absolute wheel angle and speed uses km/h.
+
+- **Previous lap** uses the immediately preceding lap in the same wheel history. That pass may also have an event. The same pairs must work at all widths, so the two-second column can differ from the standalone two-second inspector.
+- **Non-event** searches backward up to five laps, nearest first. Both positions must be in the same turn and within 0.5 percentage point of lap distance. A control lap cannot have a confirmed cooling or reheat onset in this turn for the selected hold. Its three-second window on either side also needs one extra hold of uninterrupted off-pit observations on both sides, free of overlapping onset-to-confirmation intervals. A five-second hold therefore requires eight seconds either side. The first eligible match uses that event lap and reference lap once per wheel history, turn, hold and direction. Unmatched counts explain the remaining events.
+- **Check coverage first.** Within a comparison, each input uses the same observations at every width. Multiple events on a previous-lap comparison contribute a single median per onset lap. A dash means fewer than five usable laps or insufficient variation. The two references can use different event sets. Compare the sign and size across windows before interpreting a large coefficient.
+
+A non-event pass can still show temperature movement. These rules describe what the detector confirmed within the available history. They do not estimate event probability or establish a driving cause. The experiment export includes retained comparisons, window order, counts and last sample indices. The private `--corners` inventory exposes the same groups under each hold's `windows` field.
+
 ### Review tire changes
 
 Check **Tire changes at lap start** for each run. A stop label groups the wheels still on the car that likely changed together. **Four together** means all four trace to one visit. **Split changes** means all four trace to multiple visits. **Partial change** leaves some wheels with only log-start evidence. **Unresolved** marks at least one wheel with a gap, an unexplained reset or missing history. The largest gap compares wheel odometers at lap start, in kilometers.

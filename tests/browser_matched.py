@@ -381,9 +381,26 @@ def check_driver(browser, url, root, baseline):
         assert study.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         page.screenshot(path=f'test-results/driver-{width}.png')
+    windows = location.locator('.window-study')
+    windows.locator(':scope > summary').click()
+    first = windows.locator('.corner-input').first
+    first.locator('summary').click()
+    assert 'T1 · Cooling · 3 events' in first.inner_text(), first.inner_text()
+    assert 'Previous lap · 3 paired · 1 lap' in first.inner_text(), first.inner_text()
+    assert 'Non-event · 1 paired · 1 lap' in first.inner_text(), first.inner_text()
+    assert 'already paired on lap × 1' in first.inner_text()
+    assert first.get_by_role('row').first.locator('span').all_inner_texts() == ['Window', '1 s', '2 s', '3 s']
+    assert not windows.locator('img').count()
+    for width in (1440, 390):
+        page.set_viewport_size({'width': width, 'height': 900 if width > 500 else 844})
+        first.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert windows.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.screenshot(path=f'test-results/windows-{width}.png')
     with page.expect_download() as event:
         panel.locator('.export-experiment').click()
     html = event.value.path().read_text(encoding='utf8')
+    assert 'Time windows and non-event passes' in html and '148 vs 28' in html
     assert '-20.00 / 5 / -1.00' in html and '214 vs 94' in html
     assert 'Inputs by corner' in html and '-30.00 / 1 / —' in html and 'T2 &lt;img&gt;' in html
     page.close()

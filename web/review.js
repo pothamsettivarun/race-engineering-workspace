@@ -478,6 +478,40 @@ const Review=(()=>{
     return '<details class="driver-study"><summary>Inputs vs previous lap</summary>'+phases+
       '<p>'+esc(driverNote)+' Pedals use percentage points (pp). Steering uses absolute wheel angle.</p></details>';
   }
+  const windowNote='Each column averages inputs before onset and measures surface change afterward for the same duration. Values are median differences, event minus reference. Each channel uses the same laps across widths. Pedals use percentage points (pp). Rank correlation (ρ) needs five laps with variation and cannot establish cause.';
+  function controlNote(study){
+    return 'Non-event passes come from the preceding '+study.lookback+' laps, with no confirmed onset in this corner and no overlapping change near the reference. A lap is used once per corner and direction. The two comparisons can use different events.';
+  }
+  function windowRows(map,study){
+    return ['drops','rises'].flatMap((phase,j)=>(map.segments||[]).filter(s=>study[phase][s.id])
+      .map(s=>[s,j?'Reheat':'Cooling',study[phase][s.id]]));
+  }
+  function skippedControls(g){
+    const labels={short_event:'incomplete event window',repeat_lap:'already paired on lap',no_control:'no eligible pass'};
+    return Object.entries(g.skipped).map(([k,n])=>labels[k]+' × '+n).join(' · ');
+  }
+  function windowDetail(study,map,source){
+    if(!study)return '';
+    const table=(label,data)=>{
+      if(!data)return '<p>'+label+' · No comparable passes</p>';
+      const row=(head,cells,header=false)=>'<div role="row"><span role="'+(header?'columnheader':'rowheader')+'">'+esc(head)+'</span>'+
+        cells.map(cell=>'<span role="'+(header?'columnheader':'cell')+'">'+cell+'</span>').join('')+'</div>';
+      return '<h5>'+label+' · '+data.pairs+' paired · '+data.laps+(data.laps===1?' lap':' laps')+'</h5>'+
+        '<div role="table" aria-label="'+label+' window comparison">'+row('Window',study.seconds.map(v=>v+' s'),true)+
+        row('Surface Δ °C',data.change_c.map(v=>signed(v,2)))+
+        driverChannels.map(([k,title])=>{
+          const c=data.channels[k];
+          return c?row(title+(c.laps!==data.laps?' ('+c.laps+' laps)':''),c.delta.map((v,i)=>
+            signed(v,2)+'<small>ρ '+signed(c.rho[i],2)+'</small>')):'';
+        }).join('')+'</div>';
+    };
+    return '<details class="window-study"><summary>Time windows and non-event passes</summary>'+
+      '<p>'+esc(windowNote)+'</p>'+windowRows(map,study).map(([s,phase,g])=>
+        '<details class="corner-input"><summary>'+esc(s.label)+' · '+phase+' · '+g.events+(g.events===1?' event':' events')+
+        '</summary><p>'+esc(source)+' · '+esc(cornerBounds(s))+'</p>'+table('Previous lap',g.previous)+
+        table('Non-event',g.control)+(skippedControls(g)?'<p>Unmatched · '+esc(skippedControls(g))+'</p>':'')+
+        '</details>').join('')+'<p>'+esc(controlNote(study))+'</p></details>';
+  }
   function eventLocations(context,lap,field,run){
     const rows=wheels.map(w=>{
       const report=lap.wheel_history?.[w]?.[field],latest=report?.latest;
@@ -490,7 +524,8 @@ const Review=(()=>{
         (where==='—'?'Position unavailable':esc(where))+rail+'</summary><dl>'+
         ['High','Lowest','Reheat'].map((phase,i)=>'<dt>'+phase+'</dt><dd>'+esc(windows[i])+'</dd>').join('')+
         '</dl>'+timingDetail(report)+'<p>All confirmations · by lap distance</p><dl><dt>Drops</dt><dd>'+esc(positionCounts(report,'drops'))+
-        '</dd><dt>Reheats</dt><dd>'+esc(positionCounts(report,'rises'))+'</dd></dl>'+driverDetail(report,context.corners,w+' · '+run)+'</details>';
+        '</dd><dt>Reheats</dt><dd>'+esc(positionCounts(report,'rises'))+'</dd></dl>'+driverDetail(report,context.corners,w+' · '+run)+
+        windowDetail(report.windows,context.corners,w+' · '+run)+'</details>';
     }).join('');
     return rows?'<div class="drop-positions"><p>Latest drop confirmed · lap position</p>'+rows+'</div>':'';
   }
@@ -697,6 +732,36 @@ const Review=(()=>{
       return '<h4>Inputs by corner</h4><p>'+esc(cornerNote)+' Cells show median difference / laps / ρ.</p>'+
         table(['Run','Lap','Wheel','Phase','Corner','Pairs','Laps','Surface Δ °C',...driverChannels.map(c=>c[1])],rows);
     };
+    const windowInputs=field=>{
+      const rows=[];
+      let note='';
+      for(const i of indices)for(const [name,run,key] of [['Baseline',b,'baseline'],['Current',a,'current']]){
+        const id=pairs[i][key],history=context[key].laps[id].wheel_history;
+        for(const w of wheels){
+          const study=history?.[w]?.[field]?.windows;
+          if(!study)continue;
+          note=controlNote(study);
+          for(const [segment,phase,g] of windowRows(map,study)){
+            for(const [labelRef,data] of [['Previous lap',g.previous],['Non-event',g.control]]){
+              const prefix=[name,label(lap(run,id)),w,phase,segment.label+' · '+cornerBounds(segment),labelRef];
+              if(!data){
+                rows.push([...prefix,'0 / '+g.events,...Array(7).fill('—')]);
+                continue;
+              }
+              const series=values=>values.map(v=>signed(v,2)).join(' / ');
+              rows.push([...prefix,data.pairs+' / '+g.events,data.laps,series(data.change_c),
+                ...driverChannels.map(([k])=>{
+                  const c=data.channels[k];
+                  return c?c.laps+' laps · '+series(c.delta)+' · ρ '+series(c.rho):'—';
+                }),data.last_samples.join(' vs ')]);
+            }
+          }
+        }
+      }
+      return rows.length?'<h4>Time windows and non-event passes</h4><p>'+esc(windowNote)+' '+esc(note)+
+        ' Series run in order 1 / 2 / 3 seconds.</p>'+table(['Run','Lap','Wheel','Phase','Corner','Reference','Pairs / events',
+          'Laps','Surface Δ °C',...driverChannels.map(c=>c[1]),'Last samples'],rows):'';
+    };
     const summarizePair=(p,i)=>{
       const x=lap(b,p.baseline),y=lap(a,p.current);
       const span=l=>l.sample_start+'–'+l.sample_stop;
@@ -778,6 +843,7 @@ const Review=(()=>{
               p?p.event.sample+' vs '+p.previous.sample:'—'];
           },field))).join('')}
         ${cornerInputs(field)}
+        ${windowInputs(field)}
         <h4>Exposure by lap distance</h4><p>Rates per observed off-pit minute before lap start. Parentheses give count and seconds. Only observed bands appear. Short observations can exaggerate rates.</p>
         ${table(['Run','Reviewed lap','Wheel','Seconds','Drops/min','Reheats/min','Drops/min by band','Reheats/min by band'],
           thermalRows(e=>[number(e?.exposure?.seconds??null,1),number(e?.exposure?.drops_per_min??null,2),

@@ -1,7 +1,8 @@
 """Native, per-wheel lap readings. Never interpolate wear or carcass snapshots."""
 import numpy as np
 
-from thermal_events import LONG_HOLD_S, Sustained
+from thermal_events import HOLD_S, LONG_HOLD_S, Sustained
+from thermal_windows import Windows
 from thermal_inputs import Associations, PassIndex
 
 WHEELS = ('LF', 'RF', 'LR', 'RR')
@@ -228,7 +229,7 @@ def _history_peaks(data, wheel, histories, rate, passes):
             low, high = np.full(3, np.inf), np.full(3, -np.inf)
             trace = _ThermalTrace()
             exposure = ThermalExposure(data, origin, rate)
-            short, long = (TrackCounts(data, keys, passes, origin) for _ in range(2))
+            short, long = (TrackCounts(data, keys, passes, origin, hold) for hold in (HOLD_S, LONG_HOLD_S))
             events = Sustained(rate, on_transition=short.transition)
             extended = Sustained(rate, hold_s=LONG_HOLD_S, on_transition=long.transition)
         indices = np.flatnonzero(data['OnPitRoad'][cursor:lo] == 0)+cursor
@@ -252,6 +253,8 @@ def _history_peaks(data, wheel, histories, rate, passes):
                     counts.locate(report['latest'])
                     report['timing'] = counts.timing(detector.low is None or bool(data['OnPitRoad'][lo-1]))
                     report['driver'] = {phase: group.summary() for phase, group in counts.associations.items()}
+                    if windows := counts.windows.summary():
+                        report['windows'] = windows
                     report['by_position'] = {k: v.copy() for k, v in counts.bins.items()}
                 if report:
                     report['exposure'] = exposure.snapshot(counts.bins)
@@ -300,7 +303,8 @@ class TrackCounts:
     # Retrospective departure marker. It never triggers an event by itself.
     departure_c = 2.
 
-    def __init__(self, data, keys, passes, origin):
+    def __init__(self, data, keys, passes, origin, hold):
+        self.windows = Windows(passes, keys, origin, hold)
         self.associations = {phase: Associations(passes, keys, origin) for phase in ('drops', 'rises')}
         self.times = data['SessionTime']
         self.temperatures = [data[k] for k in keys]
@@ -335,6 +339,7 @@ class TrackCounts:
         prior = np.flatnonzero(direction*(tread.mean(axis=0)-reference) < self.departure_c)
         onset = start+int(prior[-1])+1
         self.associations[phase].observe(onset, confirmed)
+        self.windows.observe(phase, onset, confirmed)
         self.bins[phase][self.band(confirmed)] += 1
         self.onsets[phase][self.band(onset)] += 1
         delay = float(self.times[confirmed]-self.times[onset])

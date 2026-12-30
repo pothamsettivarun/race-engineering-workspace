@@ -38,16 +38,16 @@ class PassIndex:
         for lo, hi in zip(edges, edges[1:]):
             self.ranges.setdefault(laps[lo], []).append((int(lo), int(hi)))
 
-    def previous(self, origin, onset):
+    def previous(self, origin, onset, back=1):
         d = self.data
         if not self.ranges:
             return None
         lap, fraction = d['Lap'][onset], d['LapDistPct']
         target = float(fraction[onset])
-        if not 0 <= target <= 1 or not float(lap).is_integer() or lap < 2:
+        if not 0 <= target <= 1 or not float(lap).is_integer() or lap <= back:
             return None
         candidates = []
-        for lo, hi in self.ranges.get(int(lap)-1, ()):
+        for lo, hi in self.ranges.get(int(lap)-back, ()):
             lo, hi = max(lo, origin), min(hi, onset)
             if hi <= lo:
                 continue
@@ -58,11 +58,11 @@ class PassIndex:
                 candidates.append(lo+j)
         return candidates[0] if len(candidates) == 1 else None
 
-    def window(self, origin, sample, end, keys):
+    def bounds(self, origin, sample, end, seconds):
         d = self.data
         t = d['SessionTime']
         clock = t[origin:end+1]
-        start, stop = t[sample]-WINDOW_S, t[sample]+WINDOW_S
+        start, stop = t[sample]-seconds, t[sample]+seconds
         left = origin+int(clock.searchsorted(start, side='right'))-1
         right = origin+int(clock.searchsorted(stop))
         if left < origin or right > end:
@@ -71,6 +71,15 @@ class PassIndex:
         ticks = np.diff(t[span])
         if (np.any(d['OnPitRoad'][span] != 0) or not np.all((ticks > 0) & (ticks <= self.max_dt))):
             return None
+        return left, right, start, stop
+
+    def window(self, origin, sample, end, keys, seconds=WINDOW_S):
+        span = self.bounds(origin, sample, end, seconds)
+        if span is None:
+            return None
+        left, right, start, stop = span
+        d = self.data
+        t = d['SessionTime']
         # Commands are held forward. The onset sample itself has no weight.
         weights = np.diff(t[left:sample+1]).astype(float)
         weights[0] = t[left+1]-start
@@ -90,7 +99,7 @@ class PassIndex:
                 if np.any(v < 0):
                     continue
                 v *= 3.6
-            inputs[name] = float(v @ weights / WINDOW_S)
+            inputs[name] = float(v @ weights / seconds)
         frac = (stop-t[right-1])/(t[right]-t[right-1])
         changes = []
         for key in keys:
@@ -100,21 +109,22 @@ class PassIndex:
                     inputs=inputs, change_c=float(np.mean(changes)))
 
 
+def locate(corners, pct):
+    for c in corners:
+        if any(lo <= pct < hi or pct == hi == 100 for lo, hi in c['ranges']):
+            return c['id']
+    return None
+
+
 def corner_groups(rows, corners):
     """Use one observation per onset lap and channel within a confirmed corner."""
-    def locate(pct):
-        for c in corners:
-            if any(lo <= pct < hi or pct == hi == 100 for lo, hi in c['ranges']):
-                return c['id']
-        return None
-
     groups = defaultdict(lambda: defaultdict(list))
     outside = mismatch = 0
     for row in rows:
-        key = locate(row['event']['pct'])
+        key = locate(corners, row['event']['pct'])
         if key is None:
             outside += 1
-        elif key != locate(row['previous']['pct']):
+        elif key != locate(corners, row['previous']['pct']):
             mismatch += 1
         else:
             groups[key][row['event']['lap']].append(row)
