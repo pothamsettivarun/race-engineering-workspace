@@ -59,6 +59,27 @@ def check(browser, url, baseline, current, hot):
     assert '2 of 2 quicker' in panel.inner_text(), panel.inner_text()
     assert 'Starting fuel outside limit' in panel.inner_text()
     assert panel.locator('img').count() == 0
+    plan = page.locator('.test-plan')
+    assert 'ArbSetting' in plan.inner_text()
+    plan.locator('.plan-order').select_option('BA')
+    plan.locator('.plan-min').fill('2')
+    plan.locator('.plan-build').click()
+    with page.expect_download() as item:
+        plan.locator('.plan-save').click()
+    frozen = json.loads(item.value.path().read_text(encoding='utf8'))
+    p = frozen['plan']
+    assert p['orders']==['BA','AB'] and p['minimum']==2
+    assert [k for k,v in p['baseline'].items() if v!=p['variant'][k]]==[p['setting']]
+    plan.locator('.plan-factor').select_option('')
+    assert not plan.locator('.plan-save').count()
+    plan.locator('.plan-build').click()
+    plan.locator('.plan-save').wait_for()
+    assert 'second minus first' in plan.inner_text()
+    for w,h in [(390,844),(1440,900)]:
+        page.set_viewport_size({'width':w,'height':h})
+        plan.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert plan.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     events = page.locator('.event-check')
     events.locator('.check-events').click()
     events.get_by_text('Inconclusive · 1 of 2', exact=False).wait_for()

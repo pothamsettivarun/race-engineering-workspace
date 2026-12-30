@@ -1662,6 +1662,8 @@ Tire history, rubber, air, wind, traffic, cockpit changes and driver adaptation 
 
 The local HTML experiment report records the setup differences, active checks, pair selection, missing evidence, segment changes, boundaries, revision and source identities. It captures the comparison at export time. It does not change a saved decision or establish causation.
 
+[Controlled tests](GUIDE.md#plan-a-controlled-setup-test) use two new sessions with two recordings each. The planner exports either a baseline repeat or one recorded change in reversed order across sessions. The offline scorer checks the frozen settings, evidence and schedule before comparing lap times. It reports provisional and fully documented tire comparisons separately, with session spread, reversal and run-order effects.
+
 [Cross-event repeatability](GUIDE.md#check-repeatability-across-events) groups exact candidate signatures by verified original event ID. It pools matched laps within each event and compares the event medians, reporting direction counts, median absolute deviation and sensitivity to removing one event. It requires two events containing both setups with comparable laps. Selecting the same settings instead measures drift against a common earliest reference. The local experiment export includes the last loaded event summary. The automatic inventory also lists repeated settings and recurring comparisons using original lap eligibility.
 
 #### Offline circuit reference

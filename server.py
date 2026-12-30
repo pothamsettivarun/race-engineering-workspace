@@ -24,6 +24,7 @@ from urllib import error, parse, request
 from analysis import analyze, compare, corners, eligible, findings, summary
 from setup_evidence import matched_report, setup_history, setup_record, source as setup_source
 from calibration import session_group
+from controlled_setup import build as build_plan
 from repeatability import event_report, scope as setup_scope, signature as setup_signature
 from stint_evidence import inspect_pairs
 from analysis_history import analysis_status, prepare_revision, record_exclusions, revision_token, set_revision
@@ -253,7 +254,7 @@ def setup_timeline(current_id):
     return {'events': events, 'skipped': skipped, 'library_issues': len(library['issues'])}
 
 
-def check_repeatability(current, baseline):
+def check_repeatability(current, baseline, planning=None):
     a, b = setup_source(current), setup_source(baseline)
     library = catalog(DATA)
     records = []
@@ -265,7 +266,8 @@ def check_repeatability(current, baseline):
         try:
             run = current if rid == current['id'] else baseline if rid == baseline['id'] else load_run(rid)
             row = setup_source(run)
-            if setup_scope(row) != setup_scope(a) or setup_signature(row) not in (setup_signature(a), setup_signature(b)):
+            if (setup_scope(row) != setup_scope(a) or (planning is None and
+                    setup_signature(row) not in (setup_signature(a), setup_signature(b)))):
                 continue
             log = open_recording(DATA, run)
             row['session_group'] = session_group(log.session.get('WeekendInfo') or {})
@@ -274,6 +276,8 @@ def check_repeatability(current, baseline):
             if rid in selected:
                 raise ValueError('Attach both intact original recordings to check repeatability.')
             skipped += 1
+    if planning is not None:
+        return dict(**build_plan(records, a, b, **planning), skipped=skipped)
     result = event_report(records, a, b)
     result['skipped'] = skipped
     return result
@@ -773,7 +777,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(get_jobs().get(url.path.rsplit('/',1)[-1]))
             elif url.path == '/api/files':
                 self.reply(local_files())
-            elif url.path in ('/api/compare', '/api/compare/context', '/api/compare/repeatability'):
+            elif url.path in ('/api/compare', '/api/compare/context', '/api/compare/repeatability', '/api/compare/plan'):
                 current = worksheet_run(query.get('current', [''])[0])
                 baseline = worksheet_run(query.get('baseline', [''])[0])
                 comparison = compare(current, baseline)
@@ -782,7 +786,11 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path != '/api/compare':
                     if not comparison['compatible'] or comparison['evidence']['token'] != query.get('token', [''])[0]:
                         raise ValueError('The comparison changed. Reload the saved runs.')
-                    if url.path == '/api/compare/repeatability':
+                    if url.path == '/api/compare/plan':
+                        options = dict(setting=query.get('setting',[''])[0], first=query.get('first',['AB'])[0],
+                                       minimum=int(query.get('minimum',['3'])[0]))
+                        self.reply(check_repeatability(current, baseline, options))
+                    elif url.path == '/api/compare/repeatability':
                         self.reply(check_repeatability(current, baseline))
                     else:
                         self.reply(inspect_pairs(DATA, current, baseline, comparison['matched']))

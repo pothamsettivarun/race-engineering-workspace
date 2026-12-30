@@ -1152,6 +1152,71 @@ const Review=(()=>{
       e.pairs.length,e.reason||delta(e.median_s)]);
   }
 
+  function bindPlanner(host,c,live){
+    const panel=host.querySelector('.test-plan');
+    const changes=c.matched.changes.filter(x=>x.group==='candidates'&&x.baseline!=null&&x.current!=null);
+    panel.innerHTML=`<h3>Plan a controlled test</h3>
+      <p class="quiet">Start with the baseline. Repeat it or carry over one recorded change from the current run.</p>
+      <label>Setting to test<select class="plan-factor">
+        <option value="">Repeat baseline · A/A</option>
+        ${changes.map(x=>`<option value="${esc(x.setting)}">${esc(x.setting)}</option>`).join('')}
+      </select></label>
+      <p class="plan-change"></p>
+      <div class="plan-options">
+        <label>First session<select class="plan-order"><option value="AB">A then B</option><option value="BA">B then A</option></select></label>
+        <label>Min pairs per session<input type="number" min="1" max="50" value="3" step="1" class="plan-min"></label>
+        <button type="button" class="plan-build">Build test plan</button>
+      </div><div class="plan-result" role="status"></div>`;
+    const one=s=>panel.querySelector(s),factor=one('.plan-factor'),order=one('.plan-order'),
+      minimum=one('.plan-min'),build=one('.plan-build'),box=one('.plan-result');
+    let revision=0;
+    function edit(){
+      revision++;
+      box.replaceChildren();
+      build.disabled=false;
+      const x=changes.find(r=>r.setting===factor.value);
+      order.parentElement.hidden=!x;
+      one('.plan-change').textContent=x?'A · '+x.baseline+'  →  B · '+x.current+
+        '   /   Keep all other baseline values.':'A then A in both sessions · measure second-run drift.';
+    }
+    factor.value=changes[0]?.setting||'';
+    factor.onchange=order.onchange=minimum.oninput=edit;
+    edit();
+    build.onclick=async()=>{
+      const id=++revision;
+      if(!minimum.value||!minimum.checkValidity()){box.textContent='Choose 1 to 50 whole pairs.';return;}
+      build.disabled=true;
+      box.textContent='Checking saved recordings…';
+      try{
+        const q=new URLSearchParams({current:c.current_id,baseline:c.baseline_id,token:c.evidence.token,
+          setting:factor.value,first:order.value,minimum:minimum.value});
+        const result=await api('/api/compare/plan?'+q);
+        if(!live()||revision!==id)return;
+        const p=result.plan,s=p.setting,h=p.library;
+        const run=k=>k+(s?' · '+esc((k==='A'?p.baseline:p.variant)[s]):' · Baseline');
+        box.innerHTML=`<table><caption>Two fresh sessions · four recordings</caption>
+          <thead><tr><th>Session</th><th>Run 1</th><th>Run 2</th></tr></thead>
+          <tbody>${p.orders.map((o,i)=>`<tr><th>${i+1}</th><td>${run(o[0])}</td><td>${run(o[1])}</td></tr>`).join('')}</tbody></table>
+          <p>Library · Both runs found in ${h.represented} of ${h.known_with_laps} known sessions by setup alone.
+            Missing session IDs · ${h.unidentified}. Skipped · ${result.skipped}. Use newer recordings.</p>
+          <p>Verify the setting in the garage. Match fuel within ${p.protocol.matching.fuel_l} L, track temperature within
+            ${p.protocol.matching.track_c} °C and the same wetness. Keep controls stable, avoid traffic and log all four tires.</p>
+          <p>Target · ${p.minimum}+ matched pairs in each session. Compare ${s?'B minus A':'second minus first'} in seconds.</p>
+          <button type="button" class="plan-save">Download plan</button>
+          <span class="quiet"> ${esc(result.plan_id.slice(0,10))} · local JSON</span>
+          <details><summary>How to score the test</summary><p>Import four new recordings into a local inventory with calibration.py, then run controlled_setup.py with the saved plan and inventory. See the Stint guide for commands.</p></details>`;
+        one('.plan-save').onclick=()=>{
+          const link=document.createElement('a');
+          link.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));
+          link.download='stint-plan-'+result.plan_id.slice(0,10)+'.json';
+          link.click();
+          setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+        };
+      }catch(e){if(live()&&id===revision)box.textContent=e.message;}
+      finally{if(id===revision)build.disabled=false;}
+    };
+  }
+
   function bindRepeatability(host,c,live){
     const button=host.querySelector('.check-events'),box=host.querySelector('.event-result');
     button.onclick=async()=>{
@@ -1185,6 +1250,7 @@ const Review=(()=>{
 
   function bindContext(host,comparison,live){
     bindRepeatability(host,comparison,live);
+    bindPlanner(host,comparison,live);
     const button=host.querySelector('.inspect-context');
     if(!button)return;
     button.onclick=async()=>{
@@ -1274,6 +1340,7 @@ const Review=(()=>{
           <button type="button" class="check-events">Check other events</button>
           <div class="event-result" role="status"><p class="quiet">Search saved recordings for the same settings, car, layout and build.</p></div>
         </section>
+        <section class="test-plan"></section>
         <h3>Comparison constraints</h3><ul class="warning-list">${c.warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
         <h3>Recorded setup differences</h3><p class="quiet">Garage readings and calculated values are separated from candidate adjustable settings.</p>
         ${renderChanges(c.matched.changes.map(c=>({...c,before:c.baseline,after:c.current})))}

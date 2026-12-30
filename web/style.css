@@ -456,3 +456,18 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
  .garage-table.paired{grid-template-columns:1.6fr 1fr 1fr}
  #garage-dialog{padding:10px}
 }
+
+.test-plan{max-width:660px;margin-block:16px;padding-bottom:12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.test-plan p{line-height:1.45;margin:7px 0}
+.test-plan label{display:grid;gap:4px;min-width:0;color:#b2bac3}
+.test-plan label[hidden]{display:none}
+.test-plan :is(input,select){width:100%;min-width:0;max-width:100%;height:28px}
+.test-plan button{min-height:28px}
+.test-plan .plan-change{color:var(--blue);font-weight:bold}
+.plan-options{display:flex;align-items:end;flex-wrap:wrap;gap:8px}
+.plan-options label{flex:1 1 130px}
+.plan-result table{table-layout:fixed;width:100%;margin-top:12px;font-variant-numeric:tabular-nums}
+.plan-result caption{text-align:left;color:var(--blue);font-weight:bold;padding-bottom:5px}
+.plan-result :is(th,td){text-align:left;border-bottom:1px solid var(--line);padding:5px;white-space:normal}
+.plan-result :is(th,td):first-child{width:75px}
+@media(max-width:520px){.test-plan button{width:100%}.test-plan :is(input,select,button){min-height:34px}}

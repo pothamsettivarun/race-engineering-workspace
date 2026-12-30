@@ -517,6 +517,34 @@ Under **Where did the time change?**, pick a segment or open **All segments in l
 
 Choose **Export experiment report** to save a standalone, printable HTML file. It includes the active filters, paired and omitted laps, setup changes, segment medians, map revision and recording checksums. The file contains setup information. Review it before sharing. Notes and saved decisions stay in the workspace.
 
+### Plan a controlled setup test
+
+Open **Compare Stints → Plan a controlled test** with the original recordings attached. A uses the baseline's recorded setup candidates. Choose one changed candidate to copy into B. Check that it is an adjustable garage setting, that the value is legal and that making the change leaves other recorded candidates unchanged. Calculated readouts can still appear among the candidates. When the setup changes several dependent values, plan a different test. Stint does not edit the car.
+
+- **Repeat baseline** uses two A runs in each session. Measure second-run drift before interpreting a small setup difference.
+- **One change** uses A then B in the first session and B then A in the second, or the reverse. Choose the starting order before recording. Keep the same driver, warm-up, starting fuel target, weather, time of day and service procedure. Give each session a distinct positive iRacing SubSessionID and record two separate IBTs per session.
+
+Set the minimum usable pairs **per session**. Three is an exploratory default. Plan extra laps for out-laps, traffic and other exclusions. Choose **Build test plan** and **Download plan**. Editing a control clears the prior preview. The local JSON records the schedule, both candidate sets, matching rules, library recording hashes and known session groups. Keep the original file. Its fingerprint detects accidental edits. Library counts indicate whether the runs are present by setup alone. Resolve skipped imports first.
+
+The two sessions serve as blocks, following the [NIST discussion of blocking](https://www.itl.nist.gov/div898/handbook/pri/section3/pri332.htm). The schedule is counterbalanced. It does not randomize the starting order or remove carryover, driver learning or changing track effects.
+
+#### Score the four new recordings
+
+Save the downloaded plan as `output/plan.json`. Substitute the paths to your four new recordings below. Use unique output filenames.
+
+```powershell
+python calibration.py session1-first.ibt session1-second.ibt session2-first.ibt session2-second.ibt --output output/test.json
+python controlled_setup.py output/plan.json output/test.json --output output/result.json
+```
+
+Add `--service-dir data/tire-service` to the second command for [documented installation checks](#document-tire-service-and-reuse). The CLI uses the recording timestamps, independent of the order in which files were supplied. It requires a later recording time than the frozen library, new file and session identities, unchanged analysis rules, the same build, car and layout, and the planned order and exact setup values. A build change requires a fresh baseline and plan.
+
+Each session uses the ordinary one-to-one lap match within 1 L fuel and 2 °C track temperature and equal known wetness. The original inventory uses automatic lap eligibility. Temporary worksheet exclusions do not apply. Stint then screens the fixed pairs for continuous observations, compound, wheel distance, controls and traffic. No rematching takes place after screening.
+
+Read `events` for the recording hashes, unmatched laps, exclusions and retained pair IDs. Exclusions can overlap. **Provisional** requires the telemetry checks. **Documented** also requires matching new or reused installation states on each of the four wheels. Missing evidence or too few pairs in either session withholds the corresponding combined score.
+
+The primary result is the median of the two session medians in seconds. Negative favors B, or the second run for A/A. Check the spread and sign reversal alongside it. For a crossover, half the AB minus BA contrast estimates the second-run effect under an additive model. A/A reports the median second-minus-first drift. Two sessions support a repeatability check only. Repeat the experiment before making a general performance claim.
+
 ### Check repeatability across events
 
 Open **Compare Stints → Check other events**. Stint searches the saved library for both sets of candidate settings on the same car, track layout, simulator build and analysis rules. It checks the retained originals for an iRacing event ID. A repeated filename alone cannot establish a repeat.
