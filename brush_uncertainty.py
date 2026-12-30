@@ -44,6 +44,17 @@ def _variants(bench, pair, marker_sd_us, step_sd):
             yield axis+'_'+label, list(map(float, delta)), sides
 
 
+def _common(pair, shared_us, shared_ppm):
+    """One bench time reference error moves both axes together."""
+    if not all(0 <= x < math.inf for x in (shared_us, shared_ppm)):
+        raise ValueError('Supply finite nonnegative common clock standard deviations.')
+    for label, delay, drift in [('shared_offset', shared_us*.001, 0.), ('shared_rate', 0., shared_ppm)]:
+        if delay or drift:
+            sides = [tuple(replace(c, delay_ms=c.delay_ms+s*delay, drift_ppm=c.drift_ppm+s*drift)
+                           for c in pair) for s in (-1., 1.)]
+            yield label, [delay, drift, 0.], sides
+
+
 def _aligned(runs, starts, pair, rows):
     for run, start, keep in zip(runs, starts, rows):
         ends, times, valid = schedule(run, start, {'sensor': pair})
@@ -57,7 +68,7 @@ def _budget(conditional, calibration):
                 combined=np.sqrt(conditional+calibration).tolist())
 
 
-def propagate(bank, training, evaluation, starts, bench, result, initial, marker_sd_us, step_sd, *, factor=2.):
+def propagate(bank, training, evaluation, starts, bench, result, initial, marker_sd_us, step_sd, *, factor=2., shared_us=0., shared_ppm=0.):
     """Local standard uncertainties for a calibrated prediction, excluding future readout noise."""
     comp = result.get('comparison')
     if not comp or not comp['trials']['calibrated']['conditional']:
@@ -78,7 +89,8 @@ def propagate(bank, training, evaluation, starts, bench, result, initial, marker
     pcov, fvar = np.zeros_like(cov), np.zeros_like(force)
     effects = {}
     try:
-        for name, delta, variants in _variants(bench, pair, marker_sd_us, step_sd):
+        perturbations = [*_variants(bench, pair, marker_sd_us, step_sd), *_common(pair, shared_us, shared_ppm)]
+        for name, delta, variants in perturbations:
             parameters, predictions = [], []
             for variant in variants:
                 *aligned, other = _aligned(runs, starts, variant, rows)

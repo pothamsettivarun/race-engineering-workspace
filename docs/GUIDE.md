@@ -751,6 +751,18 @@ python calibration_study.py output/kit.tar --demo --initial 0.10 240000 220000 0
 
 Inspect each repeat's `uncertainty.status`, `parameter_sd`, `prediction_sd_n` and per-direction `effects`. Use `evaluation_rows` for prediction alignment. Parameter order follows V7 in native units. The combined standard deviation includes calibration and training-force noise. Look for large midpoint shifts, missing budgets and the original mismatch flags before interpreting any apparent precision. See [the assumptions and experiment](TRANSIENT_TIRE_RESEARCH.md#brush-v11-calibration-uncertainty).
 
+### Check Brush V12 coverage
+
+Add `--shared-clock-sd 50 3` to the V11 command to test an extra common offset in µs and rate error in ppm. Use a new output path. For measured data, use independently established standard deviations. The shared terms describe extra bench timing errors outside the individual marker jitter.
+
+To reproduce the repeated synthetic experiment, run
+
+```powershell
+python brush_coverage.py output/kit.tar --trials 96 --workers 6 --shared-clock-sd 50 3 --output output/coverage.json
+```
+
+Read `accepted` and `blocked` first. Within each scenario compare `force.independent` and `force.joint` at the same multiplier. Each reports pointwise hit fractions and Monte Carlo standard errors in Fx, Fy order. The same comparison under `parameters` follows `parameter_order`. Widths are frozen before resampling. See [V12 methods and limits](TRANSIENT_TIRE_RESEARCH.md#brush-v12-shared-clocks-and-coverage).
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

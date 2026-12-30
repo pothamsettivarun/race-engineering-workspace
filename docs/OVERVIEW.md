@@ -1738,6 +1738,8 @@ Stint has an optional [offline bench experiment](GUIDE.md#run-the-tire-bench-stu
 
 [Brush V11](GUIDE.md#propagate-brush-v11-uncertainty) uses centered clock perturbations and step-response uncertainty to refit the tire. It reports the separate contributions of calibration and training-force noise to parameter and prediction uncertainty. The original V10 error checks stay in effect. A failed perturbation leaves the budget unavailable.
 
+[Brush V12](GUIDE.md#check-brush-v12-coverage) moves both force clocks together for common reference errors. A repeated synthetic experiment compares independent and shared-clock uncertainty bands on the same fitted outputs, counts failed fits separately and reports sampling error across trials.
+
 #### Predicted wheel speeds and brake modulation
 
 The experiment follows the separation between wheel torque and vehicle motion in MathWorks’ [Longitudinal Wheel](https://www.mathworks.com/help/vdynblks/ref/longitudinalwheel.html) and [Vehicle Body](https://www.mathworks.com/help/vdynblks/ref/vehiclebody1doflongitudinal.html) references. The [tire-road interaction reference](https://www.mathworks.com/help/sdl/ref/tireroadinteractionmagicformula.html) describes the signed slip convention. The [ABS example](https://www.mathworks.com/help/simulink/slref/modeling-an-anti-lock-braking-system.html) illustrates feedback from predicted slip. The friction curve, controller rates and vehicle assumptions here are illustrative choices. No Corvette coefficients came from those examples.

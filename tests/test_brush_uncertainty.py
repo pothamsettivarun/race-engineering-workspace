@@ -66,6 +66,17 @@ class UncertaintyTests(unittest.TestCase):
         self.assertEqual(self.run_budget(1., .001, blind), u)
         json.dumps(u, allow_nan=False)
 
+    def test_joint_clock_refits_preserve_blind_rows(self):
+        blind = {k:v for k,v in self.held.items() if k not in ('fx_n', 'fy_n')}
+        u = propagate(self.bank, self.train, blind, self.starts, self.bench, self.result,
+                      TRUTH, 0., 0., shared_us=5., shared_ppm=.3)
+        self.assertEqual(u['status'], 'local_estimate')
+        self.assertEqual(set(u['effects']), {'shared_offset','shared_rate'})
+        self.assertEqual(u['evaluation_rows'], self.result['comparison']['evaluation_rows'])
+        self.assertGreater(np.max(u['prediction_sd_n']['calibration']), 0)
+        shifts = np.array([x['parameter_shift'] for x in u['effects'].values()])
+        np.testing.assert_allclose(u['calibration_parameter_covariance'], shifts.T@shifts)
+
     def test_unresolved_or_out_of_support_never_returns_partial_budget(self):
         self.assertEqual(self.run_budget(5000., .01)['status'], 'unavailable')
         self.assertEqual(propagate(None, [], None, [], {}, {}, TRUTH, 1., .01)['status'], 'unavailable')

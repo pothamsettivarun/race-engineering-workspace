@@ -1,4 +1,4 @@
-"""Brush V10 and V11. Calibrate two force sensors from markers and step captures."""
+"""Brush V10 through V12. Calibrate two force sensors from markers and step captures."""
 import argparse
 from copy import deepcopy
 from dataclasses import asdict
@@ -60,6 +60,8 @@ def main():
     cli.add_argument('--axis-n', type=float, required=True)
     cli.add_argument('--bench-sd', nargs=2, type=float, metavar=('MARKER_US', 'STEP_FRACTION'),
                      help='Enable V11 with independent per-reading standard uncertainties.')
+    cli.add_argument('--shared-clock-sd', nargs=2, type=float, metavar=('OFFSET_US', 'RATE_PPM'),
+                     help='V12 common bench time reference errors, additional to --bench-sd.')
     cli.add_argument('--output', type=Path, required=True)
     args = cli.parse_args()
     if any(bool(x) != bool(args.train) for x in (args.evaluate, args.starts_s, args.bench)):
@@ -68,6 +70,9 @@ def main():
         cli.error('Supply positive finite force noise.')
     if args.bench_sd and not all(0 <= x < np.inf for x in args.bench_sd):
         cli.error('Supply finite nonnegative bench standard deviations.')
+    if args.shared_clock_sd and (not args.bench_sd or not all(0 <= x < np.inf for x in args.shared_clock_sd)):
+        cli.error('Supply --bench-sd and finite nonnegative shared clock standard deviations.')
+    offset, rate = args.shared_clock_sd or (0., 0.)
     initial = Carcass(*args.initial)
     records = bench_demo() if args.demo else json.loads(args.bench.read_text(encoding='utf8'))
     limits = dict(marker_limit_us=args.marker_us, step_limit=args.step_fraction)
@@ -91,7 +96,8 @@ def main():
                        args.axis_n, factor=args.factor)
         if args.bench_sd:
             result['uncertainty'] = propagate(bank, training, evaluation, starts, records, result,
-                                              initial, *args.bench_sd, factor=args.factor)
+                                              initial, *args.bench_sd, factor=args.factor,
+                                              shared_us=offset, shared_ppm=rate)
             print('Uncertainty', result['uncertainty']['status'], result['uncertainty'].get('reason', ''))
         results.append(dict(repeat=repeat, pure_runs=runs, **result))
         print('Repeat', repeat, result['status'], result['flags'])
@@ -106,6 +112,8 @@ def main():
                                                            step_fraction=args.bench_sd[1]),
                        scope='Local standard uncertainty in fitted parameters and predicted logged Fx, Fy. '
                              'Excludes systematic model discrepancy and new readout noise.')
+    if args.shared_clock_sd:
+        payload.update(version='brush-v12-1', shared_clock_sd=dict(offset_us=offset, rate_ppm=rate))
     encoded = json.dumps(payload, allow_nan=False, indent=2)
     with args.output.open('x', encoding='utf8', newline='\n') as f:
         f.write(encoded+'\n')

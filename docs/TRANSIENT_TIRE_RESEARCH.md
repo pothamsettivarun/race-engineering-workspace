@@ -178,3 +178,24 @@ Filter response contributed more than either timing direction on this trace. The
 3. **Identify, then freeze.** Start relaxed. Capture isolated longitudinal steps and isolated lateral steps with neutral lead-in, both signs and release, repeated by load, pressure and speed. Split by physical run before tuning. Hold back whole loads, days and specimens. Compare constant lengths against a load law only after each cell is repeatable.
 4. **Challenge the assumptions.** Test pure load oscillation at constant slip, frequency sweeps, braking into a turn and combined reversal on fresh runs. Compare signed force bias, per-axis and vector RMSE, rise and release distance, phase, hysteresis and overshoot against instantaneous and constant-length baselines. Check time shifts and uncertainty across runs. Reject improvements smaller than repeat scatter or dependent on one clock offset.
 5. **Keep validation separate.** A road-tire bench can establish a method. Independently test vehicle motion, wheel speeds and timing against held-out iRacing sessions across setups. Without wheel-force truth, report those observable errors and keep absolute grip, Tire Use and Perfect Lap uncalibrated.
+
+## Brush V12 shared clocks and coverage
+
+A shared error in the time reference can shift both axes and still pass a check using that reference. V12 adds two independent error sources to V11. The first offsets every marker by the same amount. The second adds a timing error proportional to elapsed time. Each positive and negative perturbation moves both axes in one tire refit, preserving their joint effect. Their variances add to the V11 budget. This assumes the common errors affect the bench reference only and that offset, rate, per-marker noise, response noise and training readout noise are mutually independent.
+
+### Repeated experiment
+
+The experiment uses the [JCGM 101 Monte Carlo guidance](https://www.bipm.org/en/doi/10.59161/jcgm101-2008) as background for sampling shared inputs. The experiment checks fixed local bands by simulation. It does not certify a coverage interval for physical tires.
+
+Freeze one budget on a noise-free calibration and matched repeat 1. Generate independent Gaussian errors per trial, fit the clock and step responses again, refit the tire on four noisy training traces, then compare its blind reversal prediction against 12 clean logged samples per axis. Both scenarios reuse the same per-trial independent draws. The second adds a common Gaussian offset with 50 µs standard deviation and rate error with 3 ppm standard deviation. These are synthetic stress settings. Both use 2 µs marker jitter, 0.002 normalized step noise and 10 N training noise. Seed 12001 starts 96 trials per scenario.
+
+| Actual bench error | Assumed band | Accepted | Fx coverage | Fy coverage |
+| --- | --- | ---: | ---: | ---: |
+| Independent | Independent | 96/96 | 93.6% | 94.8% |
+| Independent | Includes shared clock | 96/96 | 98.0% | 99.1% |
+| Shared clock added | Independent | 93/96 | 75.4% | 80.1% |
+| Shared clock added | Includes shared clock | 93/96 | 90.2% | 94.4% |
+
+Coverage is the fraction within 1.96 frozen standard deviations, averaged across samples within a trial and then across accepted trials. Three shared-clock fits stalled. Sampling standard errors for the last row were 1.9 and 1.5 percentage points, computed across trials. Parameter coverage in that row was 98.9% for half-patch length, 92.5% and 93.5% for stiffness and 91.4% for damping time. A wider band changes coverage without changing a single fitted value. It can also overstate uncertainty when the assumed common error is absent.
+
+Longitudinal coverage remains low in this stress case. Check the stalled trials, local curvature and sensitivity to timing before treating these widths as reliable. The experiment excludes static curve mismatch, field sensor data, new readout noise and systematic differences between tires.
