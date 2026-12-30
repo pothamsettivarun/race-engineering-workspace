@@ -33,7 +33,10 @@ Let `x` be absolute longitudinal slip as a fraction and `y` the tangent of the p
 | Independent | Return both pure forces. | Shows the error from ignoring interaction. |
 | Friction ellipse | Divide both forces by the larger of 1 and `hypot(X/Px, Y/Py)`. | Caps the normalized vector. It leaves the direction unchanged and cannot redistribute force inside the boundary. |
 | Smooth weighting | Scale each coordinate by its pure small-slip secant slope divided by peak force, giving `u` and `v`. Multiply X by `sqrt((1+u²)/(1+u²+v²))` and Y by `sqrt((1+v²)/(1+u²+v²))`. | A Stint hypothesis using 2% longitudinal slip and 1° lateral angle as fixed probes. It has no hard boundary. |
-| Contact-patch brush | Integrate elastic and sliding contributions under a parabolic pressure profile. | Resolves the modeled fraction of patch length sliding and the lateral force moment per unit length. |
+| Contact-patch brush V1 | Integrate elastic and sliding contributions under a parabolic pressure profile. | Resolves the modeled fraction of patch length sliding and the lateral force moment per unit length. |
+| Brush direction only | Direct the sliding force along the slip vector with the original ellipse. | Isolate the effect of sliding direction. |
+| Brush decay only | Shrink each sliding limit beyond the corresponding pure peak. | Keep the V1 direction to isolate force loss. |
+| Brush V2 | Combine both changes on the same sticking region. | Compare each change separately against the complete model. |
 
 The smooth model is an experimental approximation. A more detailed approach is described by [Svendenius and Gäfvert at Lund University](https://www.lunduniversity.lu.se/publication/b68e445a-57d5-419c-946e-c129fec53ec4). Their work motivates estimating combined behavior from pure response curves. The formula above is separate from that method.
 
@@ -68,7 +71,24 @@ The moment is the first moment of the lateral force about the footprint midpoint
 
 At each measured load and direction, set the two force scales from pure peaks. For small positive force magnitudes below the peak, invert the partial-slip cubic to obtain demand `3P (1 − cbrt(1 − |F| / P))`. Fit demand through the origin against theoretical slip, using the intended sign up to 2% longitudinal slip or 1° lateral angle. The first model assumes zero force at zero slip and no post-peak friction decay. The combined measurements never enter that fit.
 
-The [mechanics tests](../tests/test_brush_tire.py) compare the integrals to 100,000 independently clipped bristles, recover known stiffnesses and test signs, saturation continuity, moment collapse and independence from the scored forces. The measured comparison keeps the same common rows as the other hypotheses. Both pure repeats favored smooth weighting by median error at 4,000 N and the ellipse at 6,000 N. The brush model remains a development case. The next physical questions are how forces decline after the peak and how stiffness and force scales transfer between loads.
+The [mechanics tests](../tests/test_brush_tire.py) compare the integrals to 100,000 independently clipped bristles, recover known stiffnesses and test signs, saturation continuity, moment collapse and independence from the scored forces. The measured comparison keeps the same common rows as the other hypotheses. Both pure repeats favored smooth weighting by median error at 4,000 N and the ellipse at 6,000 N. The brush model remains a development case. V2 tests the first change in sliding behavior below.
+
+### Brush V2
+
+V1 points both force contributions along the elastic demand. Unequal stiffness can rotate this direction away from the actual slip vector. Following the collinear sliding case discussed in [Svendenius, chapter 4](https://lucris.lub.lu.se/ws/files/4401399/27004.pdf#page=25), V2 keeps the static adhesion boundary and directs sliding traction against relative motion. Our kinetic force limits use slip coordinates as proxies because the study does not establish reliable sliding speeds.
+
+At each load and direction, fit the fractional decline after each pure peak separately. For coordinate `x` (absolute longitudinal slip or absolute tangent of slip angle), let `u` run linearly from 0 at the peak to 1 at the last measured point. Regress `1 − |force| / peak` on `u` through the origin. Bound the fitted endpoint loss between zero and the largest observed decline. With fewer than two points beyond the peak the limit stays constant. Reject inputs beyond measured support. The resulting `Qx, Qy` are the original peaks multiplied by `1 − loss × u`, using zero loss before the peak.
+
+```text
+V = (k, −tan α)
+L = V / hypot(Vx / Qx, Vy / Qy)
+sliding force = s² (3 − 2s) L
+Mz / length = −Dy b³ / 6 − 1.5 (bs)² (Ly − Dy / r)
+```
+
+At zero slip both contributions vanish. The moment correction integrates the changed sliding traction about the same midpoint. This idealization permits a jump in local traction at the adhesion boundary. It does not model velocity-dependent rubber friction, heat, transient relaxation or carcass dynamics.
+
+The [V2 checks](../tests/test_brush_v2.py) integrate local tractions independently and verify support, sparse tails, signs and the separation of fit from scoring. In both pure-repeat comparisons the complete model reduced vector error on every combined sweep relative to V1. Direction accounted for most of the improvement. The same curves informed development, so confirmation needs fresh tests. Check the high-angle traction cases first, then test transfer to unseen loads and competition tires.
 
 ## Bridge to Stint
 

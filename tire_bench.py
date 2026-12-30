@@ -7,7 +7,7 @@ from statistics import median
 
 import numpy as np
 
-from brush_tire import fit_brush, forces
+from brush_tire import fit_brush, fit_tail, forces
 from combined_slip import Axis, predict
 from kit_tydex import DOI, LICENSE, SHA256, read_archive
 
@@ -34,6 +34,22 @@ def compare_repeat(fit, check):
                 rmse_n=float(np.sqrt(np.mean(error**2))) if len(error) else None)
 
 
+MODELS = ('independent', 'ellipse', 'smooth', 'brush', 'brush_direction', 'brush_decay', 'brush_v2')
+
+
+def resolve_errors(prediction, observed, reference):
+    """Resolve residuals along and across the same V1 prediction for every variant."""
+    norm = np.linalg.norm(reference, axis=1)
+    valid = norm > 0
+    result = dict(used=int(valid.sum()), along_rmse_n=None, across_rmse_n=None)
+    if valid.any():
+        ux, uy = (reference[valid]/norm[valid, None]).T
+        ex, ey = (prediction-observed)[valid].T
+        result.update(along_rmse_n=float(np.sqrt(np.mean((ux*ex+uy*ey)**2))),
+                      across_rmse_n=float(np.sqrt(np.mean((ux*ey-uy*ex)**2))))
+    return result
+
+
 def evaluate(x, y, test, *, other=None):
     if (test.kind != 'COMB' or x.kind != 'LONG' or y.kind != 'SIDE' or test.camber_deg
             or x.load_n != test.load_n or y.load_n != test.load_n or test.direction != x.direction):
@@ -48,9 +64,17 @@ def evaluate(x, y, test, *, other=None):
     longitudinal, lateral = axis(x), axis(y)
     valid, predictions = predict(longitudinal, lateral, abs(test.slip[mask]), test.angle[mask])
     brush = fit_brush(longitudinal, lateral, x.direction)
-    response = forces(brush, test.slip[mask][valid], test.angle[mask][valid])
+    slip, angle = test.slip[mask][valid], test.angle[mask][valid]
+    response = forces(brush, slip, angle)
     predictions['brush'] = response['force_n']
     diagnostics = dict(parameters=asdict(brush), **{k: v.tolist() for k, v in response.items()})
+    tails = fit_tail(longitudinal, x.direction), fit_tail(lateral, -1)
+    predictions['brush_direction'] = forces(brush, slip, angle, slip_direction=True)['force_n']
+    predictions['brush_decay'] = forces(brush, slip, angle, tails=tails)['force_n']
+    v2 = forces(brush, slip, angle, slip_direction=True, tails=tails)
+    predictions['brush_v2'] = v2['force_n']
+    v2_diagnostics = dict(longitudinal=asdict(tails[0]), lateral=asdict(tails[1]),
+                          **{k: v.tolist() for k, v in v2.items()})
     observed = np.column_stack((test.fx, test.fy))[mask][valid]
     errors = {}
     if len(observed):
@@ -58,17 +82,20 @@ def evaluate(x, y, test, *, other=None):
             mse = np.mean((prediction-observed)**2, axis=0)
             errors[name] = dict(fx_rmse_n=float(np.sqrt(mse[0])), fy_rmse_n=float(np.sqrt(mse[1])),
                                 vector_rmse_over_load=float(np.sqrt(mse.sum())/test.load_n))
+    residuals = {name: resolve_errors(predictions[name], observed, predictions['brush'])
+                 for name in MODELS if name.startswith('brush')}
     opposite = int((test.direction*test.slip < 0).sum())
     return dict(run=test.run, fit=[x.run, y.run], load_n=test.load_n, nominal_angle_deg=test.angle_deg,
                 direction='braking' if test.direction < 0 else 'traction', used=len(observed),
                 opposite=opposite, outside_support=len(mask)-opposite-len(observed),
-                source_rows=np.flatnonzero(mask)[valid].tolist(), errors=errors, brush=diagnostics)
+                source_rows=np.flatnonzero(mask)[valid].tolist(), errors=errors, brush=diagnostics,
+                brush_v2=v2_diagnostics, residuals=residuals)
 
 
 def summarize(rows):
     scored = [r for r in rows if r['errors']]
     result = {}
-    for name in ('independent', 'ellipse', 'smooth', 'brush'):
+    for name in MODELS:
         values = [r['errors'][name]['vector_rmse_over_load'] for r in scored]
         result[name] = dict(median=median(values) if values else None,
                             beats_independent=sum(v < r['errors']['independent']['vector_rmse_over_load']
@@ -96,7 +123,7 @@ def report(sweeps):
         by_load = {str(load): summarize([row for row in rows if row['load_n'] == load])
                    for load in sorted({row['load_n'] for row in rows})}
         folds.append(dict(repeats=repeats, combined=rows, summary=summarize(rows), by_load=by_load))
-    return dict(version='kit-h-2', source=DOI, sha256=SHA256, license=LICENSE,
+    return dict(version='kit-h-3', source=DOI, sha256=SHA256, license=LICENSE,
                 attribution='Philipp Bühler (2025), Karlsruhe Institute of Technology, dry asphalt tire tests.',
                 scope='Derived local research metrics. Static summer tire curves only. No iRacing calibration.',
                 exclusions=dict(camber_runs=[s.run for s in sweeps if s.camber_deg],
