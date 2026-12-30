@@ -67,7 +67,7 @@ def _validate_pair(braking, traction):
         raise ValueError('Expected matching braking and traction fits at one load.')
 
 
-def _integrate(response, lengths, dt_s, speed_mps, kappa, angle_deg, initial):
+def _intervals(dt_s, speed_mps, kappa, angle_deg):
     dt, speed, k, a = (np.asarray(x, float) for x in (dt_s, speed_mps, kappa, angle_deg))
     if (dt.ndim != 1 or not dt.size or any(v.shape != dt.shape for v in (speed, k, a))
             or not np.isfinite([dt, speed, k, a]).all() or np.any(dt <= 0) or np.any(speed <= 0)
@@ -76,7 +76,11 @@ def _integrate(response, lengths, dt_s, speed_mps, kappa, angle_deg, initial):
     distance = dt*speed
     if np.any(distance <= 0) or not np.isfinite(distance.sum()) or not np.isfinite(dt.sum()):
         raise ValueError('Invalid distance or elapsed time.')
-    tangent = np.tan(np.deg2rad(a))
+    return dt, speed, distance, k, np.tan(np.deg2rad(a))
+
+
+def _integrate(response, lengths, dt_s, speed_mps, kappa, angle_deg, initial):
+    dt, speed, distance, k, tangent = _intervals(dt_s, speed_mps, kappa, angle_deg)
     steady = response(k, tangent)
     response(np.array([initial.kappa]), np.array([initial.tangent]), start=True)
     x, y = initial.kappa, initial.tangent

@@ -36,6 +36,11 @@ class Bank:
 
     def replay(self, lengths, inputs, *, initial=State()):
         """Blend signed responses, preserving slip memory across load changes."""
+        _, response = self.prepare(inputs)
+        return _integrate(response, lengths, *(inputs[k] for k in INPUTS), initial)
+
+    def prepare(self, inputs):
+        """Load weights and vector force evaluator shared by both transient models."""
         load = np.asarray(inputs['load_n'], float)
         nodes = np.array([b.load_n for b, _ in self.pairs])
         if (load.ndim != 1 or load.shape != np.shape(inputs['dt_s'])
@@ -58,7 +63,7 @@ class Bank:
                         values[name][use] += data * (w[use, None] if data.ndim == 2 else w[use])
             return values
 
-        return _integrate(response, lengths, *(inputs[k] for k in INPUTS), initial)
+        return weights, response
 
 
 def identify(bank, training, axis, candidates):

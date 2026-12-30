@@ -595,6 +595,16 @@ With compatible synchronized measurements replace `--lengths-m 0.4 0.6` with `--
 
 Each repeat independently searches 101 log-spaced trial lengths from 0.01 to 5 m per axis. Boundary and tied minima fail. Inspect the residual profiles, input hashes and fitted lengths. Only evaluation forces enter the final error scores. A successful fit on synthetic data verifies the procedure. Physical validation is outstanding.
 
+### Replay Brush V6
+
+Use the V5 input columns and the same separately obtained archive. V6 compares instantaneous forces, fixed-length V5 and [nonlinear carcass and patch dynamics](TRANSIENT_TIRE_RESEARCH.md#brush-v6-and-nonlinear-relaxation). The following parameters are illustrative.
+
+```powershell
+python nonlinear_study.py output/kit.tar examples/brush-load.csv --half-patch-m 0.08 --stiffness-n-m 300000 180000 --damping-time-s 0.01 --v5-lengths-m 0.4 0.6 --output output/brush-nonlinear.json
+```
+
+Supply longitudinal then lateral stiffness in N/m. Damping time is the ratio of damping coefficient to spring stiffness. The two lengths in meters apply to the V5 comparator. Each file starts with zero slip and deflection. Keep a lead-in before the maneuver. Check the force change under step halving for each repeat. The output retains the finer solution, carcass displacements, integration counts and signed forces. Optional observations only score predictions. These inputs do not determine a specific racing tire.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

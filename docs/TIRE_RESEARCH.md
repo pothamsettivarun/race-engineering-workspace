@@ -107,7 +107,7 @@ Only the 4 kN target lies within the training interval. The 1.25 and 6 kN endpoi
 
 [Tests](../tests/test_brush_load.py) recover synthetic power laws, change every held-out force, check shared support across repeats and withhold unsupported scores.
 
-For changing loads, identification, published response distances and dataset access, see [Brush V5 and transient tire testing](TRANSIENT_TIRE_RESEARCH.md).
+For changing loads, identification, published response distances and dataset access, see [transient tire testing](TRANSIENT_TIRE_RESEARCH.md). [Brush V6](TRANSIENT_TIRE_RESEARCH.md#brush-v6-and-nonlinear-relaxation) adds carcass deflection and compares the resulting forces with V5.
 
 ### Brush V4 and relaxation length
 

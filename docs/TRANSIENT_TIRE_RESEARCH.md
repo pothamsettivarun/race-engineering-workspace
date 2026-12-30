@@ -1,4 +1,4 @@
-# Transient tire tests and Brush V5
+# Transient tire tests and Brush V5–V6
 
 **The missing experiment is a synchronized force history for the same tire as the static curves.** We can test the algorithm and the direction of load effects today. We cannot say how quickly an iRacing tire builds force. The [KIT archive](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) supplies steady characteristics. A simulated slalom cannot serve as independent measured truth.
 
@@ -30,6 +30,38 @@ All three methods underpredict in every row. The apparent linear-to-power gain i
 [Run the example](GUIDE.md#replay-brush-v5) or inspect the [implementation](../brush_dynamic.py). Each pure repeat supplies its own bank of static braking, drive and cornering curves. For each interval V5 advances the [V4 effective slips](TIRE_RESEARCH.md#brush-v4-and-relaxation-length) once. At that state it evaluates the two adjacent load fits and linearly blends signed forces, sliding fraction and moment per unit length by load. The instantaneous comparator uses the same blend at commanded slip. At an exact anchor only that fit contributes. This avoids switching abruptly between post-peak tails at a midpoint. It leaves slope changes at the anchors and does not validate the intermediate curve. A new load changes the force immediately even when slip is unchanged.
 
 [Tests](../tests/test_brush_dynamic.py) compare V4 at the anchors, hand-weighted responses between them, state across chunks and recovery of known lengths from synthetic forces. The search scores each axis separately against measured force with a frozen static model. The full error profile exposes shallow minima. A distinct numerical minimum can still be physically ambiguous, especially with delay, filtering or static bias.
+
+## Brush V6 and nonlinear relaxation
+
+[Run the V6 study](GUIDE.md#replay-brush-v6) · [Model](../brush_nonlinear.py) · [Verification](../tests/test_brush_nonlinear.py)
+
+The [nonlinear transient section of Besselink et al.](https://pure.tue.nl/ws/files/3139490/Metis245615.pdf#page=11) places a damped carcass spring in series with a relaxing contact patch. The [TU Eindhoven flat-plank study, chapter 7](https://pure.tue.nl/ws/portalfiles/portal/296854625/1007369_Flat_Plank_Tire_Tester_Enhancements_for_Transient_Measurements_and_Model_Parametrization.pdf#page=69) investigates changes with load, pressure and lateral slip. V6 uses that series structure with Stint's own signed combined-slip brush and variable-load interpolation. No coefficients were transferred from the papers.
+
+Let q be the two effective slips (longitudinal ratio and lateral tangent), r the commands, u the carcass displacement along each positive slip direction, v the forward speed, a the half-patch length, C the two carcass stiffnesses and τ the damping time. The brush returns (Fx, Fy), so in these slip coordinates F = (Fx, −Fy). Each axis obeys
+
+```text
+du/dt = (F(q, load) / C − u) / τ
+dq/dt = (v (r − q) − du/dt) / a
+```
+
+Carcass force balance and slip evolution are solved together. Both axes share the nonlinear contact force, which can saturate or decline. At equilibrium q = r and u = F/C. Near zero slip the low-frequency distance scale is a + K/C for local brush stiffness K. A damped two-state transient generally has more than one time scale. The distance to 63% of final force is a separate measurement.
+
+For each constant input interval the fourth-order Runge–Kutta step count depends on the speed and a small-slip estimate of the fastest mode. The study halves the integration step and reports the largest Euclidean force change at interval ends. Check this value independently of measured error. Refinement agreement cannot establish model accuracy. Unsupported intermediate slip stops the replay.
+
+### What changed in the experiment
+
+For the [example settings](GUIDE.md#replay-brush-v6), both static repeats changed by less than 0.002 N at the sampled endpoints under step halving on the changing-load reversal. A separate synthetic sweep held 4 kN and 20 m/s, starting relaxed, with a 0.25 ms interval. Using the first repeat, linear interpolation to the first 63.2% crossing gave the following approximate distances.
+
+| Pure step | V5 force response | V6 force response |
+| --- | ---: | ---: |
+| Lateral 0.5° | 0.574 m | 0.495 m |
+| Lateral 3° | 0.430 m | 0.260 m |
+| Lateral 6° | 0.261 m | 0.078 m |
+| Braking 0.5% | 0.388 m | 0.471 m |
+| Braking 4% | 0.281 m | 0.230 m |
+| Braking 10% | 0.122 m | 0.037 m |
+
+V5 already has an amplitude-dependent force response through static saturation. V6 also changes the evolution of effective slip. Larger commands shorten the modeled force response in this sweep. Neither model has been validated against a matched transient force trace. The constant half-patch, stiffnesses and common damping time remain assumptions. Check measured release, reversal, overshoot and load steps before treating any apparently fast response as physical.
 
 ## Acquisition and acceptance plan
 
