@@ -647,6 +647,27 @@ For matched external measurements replace `--demo` with `--train braking.csv cor
 
 Inspect both static repeats. The training rows stay fixed across the search. Compare `candidate_ms`, `selected_ms`, the fit flags, near offsets and the per-offset standard errors and correlations. A candidate on an edge, a near tie or an unresolved fit leaves the selection empty. Refine the grid near the best candidate before interpreting any apparent precision. Compare the candidate against a separately refitted zero-offset control on the held-out maneuver. Its forces are optional and have no role in offset selection.
 
+### Compare Brush V9 sensors
+
+Use the same archive, four starting parameters and optional bound factor as V8. Read [the experiment and limitations](TRANSIENT_TIRE_RESEARCH.md#brush-v9-sensor-response).
+
+```powershell
+python sensor_study.py output/kit.tar --demo --initial 0.10 240000 220000 0.014 --sigma-n 10 --output output/brush-sensors.json
+```
+
+For external runs, replace `--demo` with `--train braking.csv cornering.csv --evaluate reversal.csv --starts-s 0 20 30 --instruments sensors.json`. Use V7 CSV columns. Supply elapsed command-clock seconds since synchronization in file order, evaluation last. Every maneuver must begin relaxed with the filter at rest. Use the standard deviation of independent noise added after filtering, in newtons per axis.
+
+Each JSON entry is a named pair of longitudinal then lateral channel settings. Omitted fields default to zero. Positive delay in milliseconds means late logging, positive drift in parts per million means a fast sensor clock and filter time in milliseconds controls smoothing. The raw control is automatic.
+
+```json
+{
+  "delay": [{"delay_ms": 1}, {"delay_ms": 2}],
+  "bench": [{"delay_ms": 1, "filter_ms": 1.5, "drift_ppm": 40}, {"delay_ms": 2, "filter_ms": 3, "drift_ppm": 20}]
+}
+```
+
+Compare training and evaluation errors separately. V9 withholds selection for a near tie or unresolved winning fit. Standard errors assume the declared instrument is correct. The evaluation force columns are optional and never used to select a candidate.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

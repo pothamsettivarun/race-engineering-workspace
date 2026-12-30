@@ -106,6 +106,26 @@ The demo shifts V7 training forces by 2 ms and adds independent 10 N standard de
 
 Repeat with `--offsets-ms -1 0 1.95 2 2.05 2.1 2.2 2.3 2.4 2.5 4` and a new output file. The best matched candidate stayed at 2 ms, but 2.05, 2.1 and 2.2 ms were within one score unit. The half-patch estimates across those four fits spanned 72.2–81.6 mm, compared with a conditional standard error of 1.32 mm at 2 ms. The second static repeat preferred a constrained 2.5 ms candidate and did worse on evaluation than its zero-offset control. The fine search withheld selection on both repeats. A single coarse minimum would conceal this uncertainty.
 
+## Brush V9 sensor response
+
+V9 asks how much apparent tire response comes from the measuring instrument. It ranks **declared hypotheses**. The demonstration includes the generating one. It cannot recover arbitrary unknown electronics from forces alone.
+
+For each channel use `logged = (1 + ppm × 10⁻⁶) × physical + delay`, with both clocks measured since synchronization. Invert that relation for every force timestamp before integrating the tire. One state trajectory covers the union of acquisition times and held-command boundaries. At each channel sample, update the predicted reading by a fraction `1 − exp(−Δt/τ)` of the difference between instantaneous force and the previous reading. Zero filter time bypasses smoothing. This is a causal digital one-pole model. The first update uses time since maneuver start, bounded below by zero. The tire and sensor start relaxed at each maneuver. Pre-start samples contribute zero. Earlier samples initialize the filter even if excluded from scoring. No future force or measured-force interpolation enters an update.
+
+The [LSL clock synchronization notes](https://labstreaminglayer.readthedocs.io/info/time_synchronization.html) describe affine correction from clock observations. The [SciPy filter documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.lfilter.html) describes the causal difference equation and initial state. V9 uses these principles with a separate time step per channel. Device-specific transfer functions, jitter, resets, command sensor latency and noise before filtering remain outside this model.
+
+Four synthetic pure probes begin 0, 1, 20 and 21 seconds after synchronization. The independent combined reversal starts at 30 seconds. Longitudinal and lateral channels have delays of 1 and 2 ms, filter times of 1.5 and 3 ms and clock rates of +40 and +20 ppm. At 30 seconds that drift alone adds 1.2 and 0.6 ms to the logged timestamps. Training adds 10 N independent Gaussian noise per axis after filtering (seed 311). Evaluation is clean.
+
+| Instrument hypothesis | Matched training RMSE, N | Matched reversal RMSE, N | Other static repeat reversal RMSE, N |
+| --- | ---: | ---: | ---: |
+| Raw | 222.00 | 151.21 | 143.56 |
+| Shared 1.5 ms | 124.24 | 300.55 | 223.33 |
+| Separate delays | 85.48 | 273.53 | 230.23 |
+| Separate delays and filters | 62.38 | 47.71 | 102.35 |
+| Separate delays, filters and drift | 14.27 | 3.15 | 107.37 |
+
+On matched curves, adding drift moved the estimated half-patch from 123.09 to 78.92 mm against 80 mm truth. The first three candidates reached parameter bounds. On the second repeat, the filter-only fit reached its iteration limit. The complete instrument won training on both repeats, yet its held-out error on the second exceeded the filter-only result. Independent clock measurements and matched tire curves remain essential. These scores apply to predicted logged forces.
+
 ## Acquisition and acceptance plan
 
 1. **Match the tire first.** Record construction, size, rim, surface, direction, pressure, temperature, camber, conditioning and wear. Repeat steady sweeps on that specimen. Check sign, units, zero offsets and force scale against settled portions before fitting timing.

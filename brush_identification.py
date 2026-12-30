@@ -18,7 +18,10 @@ def _predict(bank, model, run, steps=None):
     trace, _ = replay(bank, model, run, refinement=2 if steps is None else 1, minimum_steps=steps)
     # Timing studies can split intervals at observation instants. Integrate
     # the entire lead-in and score only those designated interval ends.
-    return trace['force_n'][run.get('sample_rows', slice(None))], trace['substeps']
+    force = trace['force_n']
+    if 'sensor' in run:
+        force = run['sensor'].observe(force)
+    return force[run.get('sample_rows', slice(None))], trace['substeps']
 
 
 def _observed(run):
