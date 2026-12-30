@@ -203,6 +203,7 @@ def check_service(browser, url, root, baseline):
     assert 'Sustained surface events · 15 s' in html and 'Sustained surface events · 5 s' in html
     assert 'Track positions · latest drop' in html and 'L1 · 62.5% · T2 &lt;img&gt;' in html
     assert 'L1 · 67.5% → L1 · 92.5%' in html
+    assert 'Exposure by lap distance' in html and '60–70% 4.62 (1 / 13.0 s)' in html
     assert '<td>60–70% × 1</td><td>90–100% × 1</td>' in html
     assert '<td>14–44</td><td>75</td><td>45–75</td><td>81–111</td>' in html
     assert '<td>9.5</td><td>160</td><td>180</td>' in html
@@ -266,7 +267,25 @@ def check_service(browser, url, root, baseline):
         location.evaluate("el=>el.scrollIntoView({block:'center'})")
         assert tires.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
         page.screenshot(path=f'test-results/track-thermal-{w}.png')
+        metric.select_option(label='Drops/min · 15 s hold')
+        rates = tires.locator('.thermal-exposure')
+        rates.get_by_role('button', name='RF', exact=True).click()
+        assert '0.53' == tires.locator('.tire-result tbody tr').nth(1).locator('td').nth(1).inner_text()
+        band = rates.locator('tbody tr').nth(6)
+        assert '60–70%' in band.inner_text()
+        assert band.locator('.rate-change').inner_text() == '+4.62'
+        assert rates.locator('.rate-change').count() == 1
+        assert '4.62' in band.inner_text() and '1 / 13.0 s' in band.inner_text()
+        assert rates.locator('tbody tr').count() == 10
+        rates.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert tires.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.screenshot(path=f'test-results/exposure-{w}.png')
+        metric.select_option(label='Reheats/min · 15 s hold')
+        assert '5.45' in rates.locator('tbody tr').last.inner_text()
+        assert rates.locator('[aria-pressed=true]').inner_text() == 'RF'
         metric.select_option(label='Reheats · 5 s hold')
+        assert not rates.is_visible()
         assert 'hold for 5 s' in tires.inner_text()
         assert tires.locator('.tire-result tbody tr').nth(1).locator('td').nth(1).inner_text() == '1'
         metric.select_option(label='Reheat after drop · °C')
@@ -280,6 +299,7 @@ def check_service(browser, url, root, baseline):
         panel.locator('.export-experiment').click()
     omitted = event.value.path().read_text(encoding='utf8')
     assert 'Thermal history · retained laps' not in omitted
+    assert 'Exposure by lap distance' not in omitted and '1 / 13.0 s' not in omitted
     assert 'Track positions · latest drop' not in omitted
     assert 'Sustained surface events' not in omitted and '81–111' not in omitted
     assert 'Tire changes at lap start' not in omitted and 'Stop 1 · LF + LR' not in omitted

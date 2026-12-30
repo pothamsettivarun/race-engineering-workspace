@@ -80,6 +80,55 @@ class EventTests(unittest.TestCase):
         self.assertEqual(missing['by_position']['drops'][-1], 2)
         self.assertEqual(missing['drops'], both['drops'])
 
+    def test_time_exposure_follows_every_endpoint_and_preserves_early_snapshots(self):
+        values = np.repeat([80., 65., 85., 60., 90.], 6)
+        ticks = np.arange(len(values))
+        fraction = np.where(ticks < 10, .25, .48)
+        fraction[10] = 1.
+        fraction[11] = np.nan
+        data = dict(SessionTime=ticks, SessionNum=ticks*0, OnPitRoad=ticks*0,
+                    LFtempL=values-1, LFtempM=values, LFtempR=values+1,
+                    Lap=np.ones(len(ticks)), LapDistPct=fraction)
+        snapshots = wheel_histories(data, {'LF': ticks}, [12, 18, 24], [], 1)
+        early = snapshots[12]['LF']['sustained']['exposure']
+        self.assertEqual(early['seconds'], 11.)
+        self.assertEqual(early['by_position_s'], [1,0,9,0,0,0,0,0,0,0,1])
+        self.assertEqual(early['drops_by_position_per_min'][-1], 60.)
+        self.assertEqual(early['drops_by_position_per_min'][2], 0.)
+        self.assertIsNone(early['drops_by_position_per_min'][4])
+        late = snapshots[24]['LF']['sustained']['exposure']
+        self.assertEqual(late['seconds'], 23.)
+        self.assertAlmostEqual(late['drops_per_min'], 120/23)
+        self.assertAlmostEqual(late['rises_per_min'], 60/23)
+        self.assertEqual(late['drops_by_position_per_min'][4], 5.)
+        self.assertEqual(late['rises_by_position_per_min'][4], 5.)
+        self.assertEqual(late, wheel_histories(data, {'LF': ticks}, [24], [], 1)[24]['LF']['sustained']['exposure'])
+
+    def test_exposure_excludes_stops_gaps_duplicates_and_previous_wheel(self):
+        t = np.arange(35, dtype=float)
+        t[1] = .8
+        t[3] = 2.
+        t[7:] += 1.
+        t[15] += .25
+        x = trace([80]*20+[60]*15, 34, times=t, pit=(4, 5))[34]['LF']['sustained']
+        # 34 elapsed seconds, less one 2 s gap, one 2 s pit-entry interval,
+        # and the two remaining intervals ending in or leaving the pit.
+        self.assertAlmostEqual(x['exposure']['seconds'], 28.)
+        self.assertAlmostEqual(x['exposure']['by_position_s'][-1], 28.)
+        self.assertAlmostEqual(x['exposure']['drops_per_min'], 60/28)
+        y = trace([80]*20+[60]*15, 34, times=t, reset=12)[34]['LF']['sustained']
+        self.assertAlmostEqual(y['exposure']['seconds'], t[33]-t[12])
+        self.assertAlmostEqual(y['exposure']['drops_per_min'], 60/(t[33]-t[12]))
+
+    def test_no_event_with_valid_exposure_is_zero(self):
+        v = [80, 81]*25
+        x = trace(v, 45)[45]['LF']
+        for field in ('extended', 'sustained'):
+            self.assertIsNone(x[field]['latest'])
+            self.assertEqual(x[field]['exposure']['seconds'], 44.)
+            self.assertEqual(x[field]['exposure']['drops_per_min'], 0.)
+            self.assertEqual(x[field]['exposure']['rises_per_min'], 0.)
+
     def test_hot_spikes_and_short_dips_do_not_count(self):
         for values in ([65]*7+[120]+[65]*8, [80]*6+[65]*5+[80]*7, [80]*6+[71]*7):
             t = trace(values+[0], len(values))[len(values)]['LF']

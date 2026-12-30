@@ -226,6 +226,7 @@ def _history_peaks(data, wheel, histories, rate):
             origin = cursor = row['sample']
             low, high = np.full(3, np.inf), np.full(3, -np.inf)
             trace = _ThermalTrace()
+            exposure = ThermalExposure(data, origin, rate)
             short, long = TrackCounts(data), TrackCounts(data)
             events = Sustained(rate, on_confirmation=short.add)
             extended = Sustained(rate, hold_s=LONG_HOLD_S, on_confirmation=long.add)
@@ -237,6 +238,7 @@ def _history_peaks(data, wheel, histories, rate):
             high = np.maximum(high, tread.max(axis=1))
             if np.all((low > -273.15) & np.isfinite(high)):
                 surface = tread.mean(axis=0)
+                exposure.extend(indices)
                 trace.extend(times, indices, surface)
                 events.extend(times, indices, surface)
                 extended.extend(times, indices, surface)
@@ -248,7 +250,45 @@ def _history_peaks(data, wheel, histories, rate):
                 if report and report['latest']:
                     counts.locate(report['latest'])
                     report['by_position'] = {k: v.copy() for k, v in counts.bins.items()}
+                if report:
+                    report['exposure'] = exposure.snapshot(counts.bins)
                 row[key] = report
+
+
+class ThermalExposure:
+    """Elapsed off-pit observation time in the same bands as confirmation samples."""
+
+    def __init__(self, data, origin, rate):
+        self.data = data
+        self.origin = origin
+        self.max_gap = 1.5/rate
+        self.seconds = np.zeros(11)
+
+    def extend(self, indices):
+        # Right endpoints are exactly the new off-pit samples before lap start.
+        # The previous endpoint may belong to a preceding chunk.
+        end = indices[indices > self.origin]
+        time = self.data['SessionTime']
+        dt = time[end]-time[end-1]
+        keep = (self.data['OnPitRoad'][end-1] == 0) & (dt > 0) & (dt <= self.max_gap)
+        end = end[keep]
+        bins = np.full(len(end), 10)
+        if 'Lap' in self.data and 'LapDistPct' in self.data:
+            lap = self.data['Lap'][end]
+            f = self.data['LapDistPct'][end].astype(float)
+            valid = (lap > 0) & np.isfinite(lap) & (np.floor(lap) == lap) & (f >= 0) & (f <= 1)
+            bins[valid] = ((100*f[valid] % 100)//10).astype(int)
+        np.add.at(self.seconds, bins, dt[keep])
+
+    def snapshot(self, bins):
+        seconds = self.seconds.tolist()
+        total = sum(seconds)
+        result = dict(seconds=total, by_position_s=seconds)
+        for phase, counts in bins.items():
+            result[phase+'_per_min'] = 60*sum(counts)/total if total else None
+            result[phase+'_by_position_per_min'] = [
+                60*n/t if t else None for n, t in zip(counts, seconds)]
+        return result
 
 
 class TrackCounts:

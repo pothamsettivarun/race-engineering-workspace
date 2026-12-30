@@ -363,6 +363,19 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
 .drop-location p{padding-left:14px}
 .drop-location dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:3px 0 9px 14px}
 .drop-location dd{margin:0}
+.thermal-exposure{padding:10px 0 4px}
+.thermal-exposure [role=group]{display:flex;gap:4px}
+.thermal-exposure button{flex:1;min-height:32px}
+@media(max-width:520px){.thermal-exposure button{min-height:38px}}
+.thermal-exposure button[aria-pressed=true]{border-color:var(--blue);color:var(--blue);font-weight:bold}
+.exposure-bands table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.exposure-bands caption{text-align:left;color:var(--blue);padding:8px 0}
+.exposure-bands :is(th,td){text-align:right;border-bottom:1px solid var(--line);padding:4px}
+.exposure-bands th:first-child{text-align:left}
+.exposure-bands thead th,.exposure-bands small{color:#b2bac3;font-weight:400}
+.exposure-bands small{display:block;font-size:11px}
+.exposure-bands td:last-child{color:#b2bac3}
+.exposure-bands td.rate-change{color:var(--blue);font-weight:bold}
 .thermal-detail table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .thermal-detail caption{text-align:left;color:var(--blue);padding:8px 0}
 .thermal-detail :is(th,td){text-align:right;border-bottom:1px solid var(--line);padding:4px}

@@ -344,8 +344,40 @@ const Review=(()=>{
   function eventMetrics(context){
     return eventFields.flatMap(field=>{
       const duration=context.sustained_rule?.[field]??'—';
-      return [['drops',null,'Drops · '+duration+' s hold',field],['rises',null,'Reheats · '+duration+' s hold',field]];
+      const suffix=' · '+duration+' s hold';
+      return [['drops',null,'Drops'+suffix,field],['rises',null,'Reheats'+suffix,field],
+        ['drops_per_min',null,'Drops/min'+suffix,field],['rises_per_min',null,'Reheats/min'+suffix,field]];
     });
+  }
+  const exposureNote='Rates use all observed off-pit time before the lap. Each band shows confirmations per minute, with count and seconds below. Short observations can exaggerate rates. A dash means no usable exposure or insufficient history.';
+  const bandLabel=i=>i===10?'Unknown':i*10+'–'+(i+1)*10+'%';
+  const exposureSeconds=s=>s>0&&s<.05?'<0.05':number(s,1);
+  function exposureBand(report,phase,i){
+    const x=report?.exposure;
+    return {seconds:x?.by_position_s[i]??null,count:report?.by_position?.[phase]?.[i]??0,
+      rate:x?.[phase+'_by_position_per_min'][i]??null};
+  }
+  function exposureSummary(report,phase){
+    if(!report?.exposure)return '—';
+    return report.exposure.by_position_s.flatMap((s,i)=>{
+      const b=exposureBand(report,phase,i);
+      return s>0?[bandLabel(i)+' '+number(b.rate,2)+' ('+b.count+' / '+exposureSeconds(s)+' s)']:[];
+    }).join(' · ')||'—';
+  }
+  function exposureTable(context,pair,metric,wheel){
+    const phase=metric[0].split('_')[0],field=metric[3];
+    const reports=['baseline','current'].map(side=>context[side].laps[pair[side]].wheel_history?.[wheel]?.[field]);
+    const rows=Array.from({length:11},(_,i)=>{
+      const [b,a]=reports.map(report=>exposureBand(report,phase,i));
+      if(i===10&&!a.seconds&&!b.seconds)return '';
+      const cell=v=>v.rate==null?'<td>—</td>':'<td>'+number(v.rate,2)+
+        '<small>'+v.count+' / '+esc(exposureSeconds(v.seconds))+' s</small></td>';
+      const change=a.rate==null||b.rate==null?null:a.rate-b.rate;
+      return '<tr><th scope="row">'+bandLabel(i)+'</th>'+cell(b)+cell(a)+
+        '<td'+(change!=null&&Math.abs(change)>=.005?' class="rate-change"':'')+'>'+signed(change,2)+'</td></tr>';
+    });
+    return '<table><caption>'+esc(metric[2])+' · '+wheel+'</caption><thead><tr><th>Lap %</th>'+
+      '<th>Baseline</th><th>Current</th><th>Δ/min</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>';
   }
   function eventNote(context,field){
     const rule=context.sustained_rule;
@@ -365,7 +397,7 @@ const Review=(()=>{
   function positionCounts(report,phase){
     const bins=report?.by_position?.[phase];
     if(!bins)return report?.[phase]===0?'None':'—';
-    return bins.flatMap((n,i)=>n?[(i===10?'Unknown':i*10+'–'+(i+1)*10+'%')+' × '+n]:[]).join(' · ')||'None';
+    return bins.flatMap((n,i)=>n?[bandLabel(i)+' × '+n]:[]).join(' · ')||'None';
   }
   function eventLocations(context,lap,field){
     const rows=wheels.map(w=>{
@@ -391,7 +423,7 @@ const Review=(()=>{
       const lap=context[side].laps[p[side]];
       const source=metric[3]?lap.wheel_history?.[w]?.[metric[3]]:
         thermalMetrics.includes(metric)?lap.wheel_history?.[w]?.thermal:lap.tire_readings?.[w];
-      const value=source?.[key];
+      const value=key.endsWith('_per_min')?source?.exposure?.[key]:source?.[key];
       return (index===null?value:value?.[index])??null;
     };
     const b=get('baseline'),a=get('current');
@@ -488,9 +520,14 @@ const Review=(()=>{
       <optgroup label="Sustained surface changes">${options(events)}</optgroup></select></div>
       <div class="tire-result"></div>
       <div class="tread-profile"></div>
+      <div class="thermal-exposure" hidden>
+        <div role="group" aria-label="Exposure by wheel">${wheels.map(w=>`<button type="button">${w}</button>`).join('')}</div>
+        <p class="quiet">${esc(exposureNote)}</p><div class="exposure-bands"></div>
+      </div>
       <div class="thermal-detail"></div>
       <p class="quiet tire-hint"></p>`;
-    const select=host.querySelector('select');
+    const select=host.querySelector('select'),exposure=host.querySelector('.thermal-exposure');
+    let wheel=wheels[0];
     function render(i,indices){
       const metric=metrics[select.selectedIndex],profile=treadMetrics.includes(metric);
       const points=(w,side)=>treadMetrics.slice(0,3).map(m=>number(tireValues(context,pairs[i],w,m)[side])).join(' / ');
@@ -499,7 +536,18 @@ const Review=(()=>{
         <thead><tr><th>Wheel</th><th>Baseline</th><th>Current</th></tr></thead>
         <tbody>${wheels.map(w=>`<tr><th scope="row">${w}</th><td>${points(w,0)}</td><td>${points(w,1)}</td></tr>`).join('')}</tbody></table>`:'';
       const event=metric[3],thermal=thermalMetrics.includes(metric)||event;
-      const digits=event?0:1;
+      const rate=metric[0].endsWith('_per_min'),digits=rate?2:event?0:1;
+      exposure.hidden=!rate;
+      if(rate){
+        const buttons=exposure.querySelectorAll('button');
+        const show=w=>{
+          wheel=w;
+          buttons.forEach(btn=>btn.setAttribute('aria-pressed',String(btn.textContent===w)));
+          exposure.querySelector('.exposure-bands').innerHTML=exposureTable(context,pairs[i],metric,w);
+        };
+        buttons.forEach(btn=>btn.onclick=()=>show(btn.textContent));
+        show(wheel);
+      }
       host.querySelector('.thermal-detail').innerHTML=thermal?['baseline','current'].map(side=>{
         const lap=context[side].laps[pairs[i][side]];
         const readings=wheels.map(w=>{
@@ -523,7 +571,7 @@ const Review=(()=>{
         const [b,a,d]=tireValues(context,pairs[i],w,metric);
         const diffs=indices.map(j=>tireValues(context,pairs[j],w,metric)[2]).filter(v=>v!=null);
         return `<tr><th scope="row">${w}</th><td>${number(b,digits)}</td><td>${number(a,digits)}</td><td>${signed(d,digits)}</td>
-          <td>${signed(pairedMedian(diffs),1)}${diffs.length!==indices.length?' ('+diffs.length+')':''}</td></tr>`;
+          <td>${signed(pairedMedian(diffs),rate?2:1)}${diffs.length!==indices.length?' ('+diffs.length+')':''}</td></tr>`;
       });
       host.querySelector('.tire-result').innerHTML=`<table><thead><tr><th>Wheel</th><th>Baseline</th><th>Current</th>
         <th>Δ pair</th><th>Median Δ</th></tr></thead><tbody>${rows.join('')}</tbody></table>
@@ -539,7 +587,7 @@ const Review=(()=>{
       <tbody>${rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v??'—')+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`;
     const tireTable=metrics=>table(['Wheel',...metrics.map(m=>m[2])],wheels.map(w=>[w,...metrics.map(m=>{
       const ds=indices.map(j=>tireValues(context,pairs[j],w,m)[2]).filter(v=>v!=null);
-      return signed(pairedMedian(ds),1)+' ('+ds.length+')';
+      return signed(pairedMedian(ds),m[0].endsWith('_per_min')?2:1)+' ('+ds.length+')';
     })]));
     const fields=values=>values.length?table(['Group','Field','Baseline','Current'],values.map(c=>[c.group,c.setting,c.baseline,c.current])):'No recorded differences.';
     const deltas=indices.map(i=>pairs[i].delta_s),med=pairedMedian(deltas);
@@ -610,7 +658,11 @@ const Review=(()=>{
           thermalRows(e=>eventPositions(context,e?.latest),field))}
         <h4>All confirmations · by lap distance</h4><p>Counts accumulate through each wheel history. Do not add overlapping histories. The timing line begins the first band.</p>
         ${table(['Run','Reviewed lap','Wheel','Drops','Reheats'],
-          thermalRows(e=>[positionCounts(e,'drops'),positionCounts(e,'rises')],field))}`).join(''):''}
+          thermalRows(e=>[positionCounts(e,'drops'),positionCounts(e,'rises')],field))}
+        <h4>Exposure by lap distance</h4><p>Rates per observed off-pit minute before lap start. Parentheses give count and seconds. Only observed bands appear. Short observations can exaggerate rates.</p>
+        ${table(['Run','Reviewed lap','Wheel','Seconds','Drops/min','Reheats/min','Drops/min by band','Reheats/min by band'],
+          thermalRows(e=>[number(e?.exposure?.seconds??null,1),number(e?.exposure?.drops_per_min??null,2),
+            number(e?.exposure?.rises_per_min??null,2),exposureSummary(e,'drops'),exposureSummary(e,'rises')],field))}`).join(''):''}
       ${earlierStops(context,indices.map(i=>pairs[i])).map((s,i)=>`
         ${i===0?'<h2>Earlier pit stops</h2><p>Complete stops before retained laps. '+serviceNote+'</p>':''}
         <h3>${esc(s.label)} · sample ${s.sample}</h3>${table(serviceHeaders,s.rows)}
