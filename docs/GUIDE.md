@@ -579,6 +579,20 @@ Use one constant vertical load per file, within the measured load interval. Each
 
 Each file starts from zero slip. Start with a known lead-in and keep discontinuities, contact loss, stopped wheels and changes of tire out of the trace. No reverse motion, wheel lock, unsupported slip or load extrapolation is accepted. Use a new output path. The two results give the pure calibration runs, fitted parameters, effective slip, accumulated distance, steady and transient forces, sliding fraction and moment per patch length. The archive provides no measured transient maneuver. See [Brush V4 assumptions](TIRE_RESEARCH.md#brush-v4-and-relaxation-length).
 
+### Replay Brush V5
+
+Use the same local archive as V4. [V5](TRANSIENT_TIRE_RESEARCH.md) adds a positive vertical load in newtons to every interval. Try a synthetic braking, reversal and release maneuver with prescribed longitudinal and lateral slip lengths in meters.
+
+```powershell
+python dynamic_study.py output/kit.tar examples/brush-load.csv --lengths-m 0.4 0.6 --output output/brush-load.json
+```
+
+Use the exact header `dt_s,speed_mps,kappa,angle_deg,load_n` with optional `,fx_n,fy_n` measured at interval end. Follow V4 signs and sampling rules. Stay between 1250 and 6000 N and inside the slip support of each contributing fit. Loads apply immediately. Slip memory survives load changes. A change of tire, contact loss or a gap requires a fresh trace.
+
+With compatible synchronized measurements replace `--lengths-m 0.4 0.6` with `--train long.csv lat.csv`. Both training files require force columns and pure excitation with the other slip channel exactly zero. The evaluation file must be a separate maneuver. Exact input reuse is rejected. The operator must also exclude overlapping windows and repeats from the same trial. Keep the tire and static curves matched.
+
+Each repeat independently searches 101 log-spaced trial lengths from 0.01 to 5 m per axis. Boundary and tied minima fail. Inspect the residual profiles, input hashes and fitted lengths. Only evaluation forces enter the final error scores. A successful fit on synthetic data verifies the procedure. Physical validation is outstanding.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

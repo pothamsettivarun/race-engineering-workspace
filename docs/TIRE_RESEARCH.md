@@ -107,6 +107,8 @@ Only the 4 kN target lies within the training interval. The 1.25 and 6 kN endpoi
 
 [Tests](../tests/test_brush_load.py) recover synthetic power laws, change every held-out force, check shared support across repeats and withhold unsupported scores.
 
+For changing loads, identification, published response distances and dataset access, see [Brush V5 and transient tire testing](TRANSIENT_TIRE_RESEARCH.md).
+
 ### Brush V4 and relaxation length
 
 The [rolling relaxation measurements from TU Eindhoven](https://pure.tue.nl/ws/portalfiles/portal/351497023/978-3-031-66968-2_18.pdf#page=7) describe step and sinusoidal identification methods and distinguish longitudinal and lateral response. Our [implementation](../brush_transient.py) applies a first-order approximation to longitudinal slip and the tangent of slip angle before computing combined force. The following update is exact for constant inputs over one rolling interval.

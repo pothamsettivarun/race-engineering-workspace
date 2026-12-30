@@ -17,12 +17,12 @@ INPUTS = ['dt_s', 'speed_mps', 'kappa', 'angle_deg']
 FORCES = ['fx_n', 'fy_n']
 
 
-def read_trace(path):
+def read_trace(path, *, columns=INPUTS):
     with path.open(encoding='utf-8-sig', newline='') as f:
         reader = csv.reader(f)
         fields = next(reader, None)
-        if fields not in (INPUTS, INPUTS+FORCES):
-            raise ValueError('Use dt_s,speed_mps,kappa,angle_deg with optional fx_n,fy_n.')
+        if fields not in (columns, columns+FORCES):
+            raise ValueError(f"Use {','.join(columns)} with optional fx_n,fy_n.")
         rows = [list(map(float, row)) for row in reader]
     if not rows or any(len(r) != len(fields) for r in rows) or not np.isfinite(rows).all():
         raise ValueError('Expected complete, finite rolling intervals.')
@@ -61,13 +61,7 @@ def fit(sweeps, load, repeat):
 def study(sweeps, inputs, load, lengths, repeat):
     anchors, runs = fit(sweeps, load, repeat)
     trace, final = replay(*anchors, lengths, *(inputs[k] for k in INPUTS))
-    scores = {}
-    if all(key in inputs for key in FORCES):
-        observed = np.column_stack([inputs[k] for k in FORCES])
-        for key in ('steady_force_n', 'force_n'):
-            error = trace[key]-observed
-            scores[key] = dict(axis_rmse_n=np.sqrt(np.mean(error**2, axis=0)).tolist(),
-                               vector_rmse_n=float(np.sqrt(np.mean(np.sum(error**2, axis=1)))))
+    scores = score(inputs, trace)
     return dict(version='brush-v4-1', source=DOI, license=LICENSE, sha256=SHA256,
                 attribution='Philipp Buehler (2025), Karlsruhe Institute of Technology, dry asphalt tire tests.',
                 scope='Uncalibrated relaxation lengths. Zero initial slip. Inputs held to interval end. '
@@ -76,6 +70,17 @@ def study(sweeps, inputs, load, lengths, repeat):
                 fits=[asdict(a) for a in anchors], final=asdict(final), scores=scores,
                 inputs={k: v.tolist() for k, v in inputs.items()},
                 trace={k: v.tolist() for k, v in trace.items()})
+
+
+def score(inputs, trace):
+    scores = {}
+    if all(key in inputs for key in FORCES):
+        observed = np.column_stack([inputs[k] for k in FORCES])
+        for key in ('steady_force_n', 'force_n'):
+            error = trace[key]-observed
+            scores[key] = dict(axis_rmse_n=np.sqrt(np.mean(error**2, axis=0)).tolist(),
+                               vector_rmse_n=float(np.sqrt(np.mean(np.sum(error**2, axis=1)))))
+    return scores
 
 
 def main():

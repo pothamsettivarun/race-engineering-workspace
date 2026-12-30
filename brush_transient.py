@@ -52,12 +52,22 @@ def replay(braking, traction, lengths, dt_s, speed_mps, kappa, angle_deg, *, ini
     The caller must start a new trace at contact loss, missing data or a tire change.
     The lateral state uses tan(alpha). Lengths belong to slip, not force.
     """
+    _validate_pair(braking, traction)
+    def response(x, y, start=False):
+        return _response(braking, traction, x, y)
+    return _integrate(response, lengths, dt_s, speed_mps, kappa, angle_deg, initial)
+
+
+def _validate_pair(braking, traction):
     if (braking.direction != -1 or traction.direction != 1 or braking.load_n != traction.load_n
             or not 0 < braking.load_n < math.inf
             or braking.lateral != traction.lateral
             or braking.brush.peak_y_n != traction.brush.peak_y_n
             or braking.brush.stiffness_y_n != traction.brush.stiffness_y_n):
         raise ValueError('Expected matching braking and traction fits at one load.')
+
+
+def _integrate(response, lengths, dt_s, speed_mps, kappa, angle_deg, initial):
     dt, speed, k, a = (np.asarray(x, float) for x in (dt_s, speed_mps, kappa, angle_deg))
     if (dt.ndim != 1 or not dt.size or any(v.shape != dt.shape for v in (speed, k, a))
             or not np.isfinite([dt, speed, k, a]).all() or np.any(dt <= 0) or np.any(speed <= 0)
@@ -67,8 +77,8 @@ def replay(braking, traction, lengths, dt_s, speed_mps, kappa, angle_deg, *, ini
     if np.any(distance <= 0) or not np.isfinite(distance.sum()) or not np.isfinite(dt.sum()):
         raise ValueError('Invalid distance or elapsed time.')
     tangent = np.tan(np.deg2rad(a))
-    steady = _response(braking, traction, k, tangent)
-    _response(braking, traction, np.array([initial.kappa]), np.array([initial.tangent]))
+    steady = response(k, tangent)
+    response(np.array([initial.kappa]), np.array([initial.tangent]), start=True)
     x, y = initial.kappa, initial.tangent
     xs, ys = np.empty_like(k), np.empty_like(tangent)
     # Exact constant-input solution. expm1 keeps the increment for small steps.
@@ -78,7 +88,7 @@ def replay(braking, traction, lengths, dt_s, speed_mps, kappa, angle_deg, *, ini
         x += gx[i]*(k[i]-x)
         y += gy[i]*(tangent[i]-y)
         xs[i], ys[i] = x, y
-    dynamic = _response(braking, traction, xs, ys)
+    dynamic = response(xs, ys)
     trace = dict(elapsed_s=dt.cumsum(), distance_m=distance.cumsum(), effective_kappa=xs,
                  effective_angle_deg=np.rad2deg(np.arctan(ys)), steady_force_n=steady['force_n'],
                  **dynamic)
