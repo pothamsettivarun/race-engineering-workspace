@@ -10,7 +10,8 @@
     ['Brake','Brake','%','inputs'],['Throttle','Throttle','%','inputs'],
     ['SteeringWheelAngle','Steering','°','inputs']
   ];
-  const reasons={missing:'Missing',invalid:'No valid data',array:'Array',text:'Text',units:'Check units',
+  let platform=false, formula='PlatformMean';
+  const reasons={unavailable:'No inputs',missing:'Missing',invalid:'No valid data',array:'Array',text:'Text',units:'Check units',
     summary:'Summary only. Attach the original recording in Telemetry.',unverified:'Original recording unavailable.',
     invalid_clock:'Invalid recording clock.',missing_bounds:'Missing lap bounds.',empty:'No readings in range.',
     too_large:'Over 50,000 ticks. Select a shorter distance range.'};
@@ -40,6 +41,9 @@
   function open(selected,reference,range,pin=false){
     slots=[selected,reference].map(slot=>({...slot}));
     initial=[...range]; bounds=[...initial]; timed=false;
+    platform=false; formula='PlatformMean';
+    $('wheel-view').setAttribute('aria-pressed','true');
+    $('platform-view').setAttribute('aria-pressed','false');
     let settings;
     try { settings=JSON.parse(localStorage.getItem(pref)); } catch {}
     for(const p of pins) p.checked=pin||!Array.isArray(settings?.pins)||settings.pins.includes(p.value);
@@ -72,7 +76,7 @@
   }
 
   async function read(slot,id){
-    const body={run_id:slot.run.id,lap_ids:[slot.lap],distance_range:[...bounds]};
+    const body={run_id:slot.run.id,lap_ids:[slot.lap],distance_range:[...bounds],include_platform:true};
     const sha=slot.run.recording?.sha256;
     const key=JSON.stringify([sha,body]);
     if(sha&&cache.has(key)) return cache.get(key);
@@ -92,6 +96,7 @@
     const id=++token;
     rows=[]; series=[]; deck.replaceChildren(); $('wheel-evidence').replaceChildren();
     $('wheel-work').hidden=true;
+    $('platform-inspect').hidden=true;
     status.textContent='Reading original samples…';
     timed=false; owner=0;
     $('wheel-position').textContent='';
@@ -136,6 +141,24 @@
     cursor();
   }
   function step(d){if(series.length) seek(owner,picks[owner]+d);}
+  function explain(missing){
+    const c=series[0].channels[formula];
+    $('platform-label').textContent=c.label+' · mm';
+    $('platform-equation').textContent=c.formula;
+    for(const b of deck.querySelectorAll('[data-formula]')) b.setAttribute('aria-pressed',b.dataset.formula===formula);
+    $('platform-values').innerHTML=series.map((r,s)=>{
+      const i=picks[s], current=r.channels[formula];
+      const inputs=current.inputs.map(key=>{
+        const input=r.channels[key];
+        const value=missing[s]?'Gap':input.values?fmt(input.values[i],2):reasons[input.status];
+        return `<span data-input="${key.slice(0,2)}">${key.slice(0,2)} <b>${esc(value)}</b></span>`;
+      });
+      const valid=!missing[s]&&Number.isFinite(current.values?.[i]);
+      const result=valid?fmt(current.values[i],2)+' mm':missing[s]?'Gap':'Unavailable';
+      return `<div data-side="${s}"><strong>${s?'Ref':'Lap'} ${r.number}</strong>${inputs.join('')}
+        <output class="${valid?'':'absent'}">${result}</output></div>`;
+    }).join('');
+  }
   function cursor(){
     const position=series[owner].distance[picks[owner]];
     // Never hold the previous value through a gap in the other lap.
@@ -161,6 +184,7 @@
         <span>${fmt(r.distance[i],3)}% · ${r.rate} Hz</span>
       </div>`;
     }).join('');
+    if(platform) explain(missing);
     deck.style.setProperty('--wheel-x',(100*xPos(center))+'%');
     for(const row of rows){
       row.values.forEach((cell,s)=>{
@@ -233,8 +257,12 @@
     const scales={};
     rows=[];
     const visible=new Set(pins.filter(p=>p.checked).map(p=>p.value));
-    for(const [key,label,unit,group] of lanes){
-      if(!visible.has(group)) continue;
+    $('wheel-pins').hidden=platform;
+    $('platform-pins').hidden=!platform;
+    $('platform-inspect').hidden=!platform;
+    const selectedLanes=platform?platformLanes():lanes;
+    for(const [key,label,unit,group] of selectedLanes){
+      if(!platform&&!visible.has(group)) continue;
       const host=document.createElement('div');
       host.className='wheel-row'; host.dataset.channel=key;
       const scaleKey=group==='inputs'?key:group;
@@ -242,6 +270,15 @@
       host.innerHTML=`<div class="wheel-name" title="${key}"><b>${label}</b><span>${unit}</span></div>
         <div class="wheel-plot"><canvas aria-label="${label} ${unit}"></canvas></div>
         <div class="wheel-numbers"></div>`;
+      if(platform&&series[0].channels[key].formula){
+        const button=document.createElement('button');
+        button.type='button';
+        button.dataset.formula=key;
+        button.textContent=label;
+        button.title=series[0].channels[key].formula;
+        button.onclick=()=>{formula=key;cursor();};
+        host.querySelector('.wheel-name b').replaceWith(button);
+      }
       const canvas=host.querySelector('canvas');
       const values=[];
       series.forEach((r,s)=>{
@@ -263,7 +300,10 @@
             b.dataset.sample=r.sample[i];
             b.title=`${s?'Reference':'Selected'} ${label} ${n?'maximum':'minimum'} · ${fmt(v,3)} ${unit} · #${r.sample[i]}`;
             b.setAttribute('aria-label',b.title);
-            b.onclick=()=>seek(s,i);
+            b.onclick=()=>{
+              if(platform&&c.formula) formula=key;
+              seek(s,i);
+            };
           }
           strip.append(b);
         });
@@ -283,7 +323,7 @@
       if(!Number.isFinite(scale[0])){scale[0]=0;scale[1]=1;}
       if(name==='Brake'||name==='Throttle'){
         scale[0]=Math.min(0,scale[0]); scale[1]=Math.max(100,scale[1]);
-      } else if(name==='velocity'||name==='SteeringWheelAngle'){
+      } else if(['velocity','SteeringWheelAngle','difference','angles'].includes(name)){
         scale[1]=Math.max(1,Math.abs(scale[0]),Math.abs(scale[1])); scale[0]=-scale[1];
       }
       if(scale[0]===scale[1]){scale[0]--;scale[1]++;}
@@ -295,6 +335,24 @@
     cursor();
   }
 
+  function platformLanes(){
+    const channels=series[0].channels;
+    const items=Object.entries(channels).filter(([,c])=>c.formula).map(([k,c])=>
+      [k,c.label,'mm',k.endsWith('Mean')?'height':'difference']);
+    if($('platform-angles').checked) items.push(['Pitch','Pitch','° recorded','angles'],['Roll','Roll','° recorded','angles']);
+    if($('platform-driver').checked) items.push(...lanes.filter(l=>l[3]==='inputs'));
+    return items;
+  }
+  function setView(active){
+    platform=active;
+    $('wheel-view').setAttribute('aria-pressed',!active);
+    $('platform-view').setAttribute('aria-pressed',active);
+    deck.scrollTop=0;
+    render();
+  }
+  $('wheel-view').onclick=()=>setView(false);
+  $('platform-view').onclick=()=>setView(true);
+  $('platform-angles').onchange=$('platform-driver').onchange=render;
   function save(){
     const settings={pins:pins.filter(p=>p.checked).map(p=>p.value),span:$('wheel-span').value};
     try{localStorage.setItem(pref,JSON.stringify(settings));}catch{}

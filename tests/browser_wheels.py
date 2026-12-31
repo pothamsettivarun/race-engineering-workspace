@@ -74,6 +74,34 @@ def main():
                     mid = boxes[len(boxes)//2]
                     assert abs((mid['x']+mid['width']/2)-(plot['x']+plot['width']/2))<1
                     page.screenshot(path=shots/f'wheels22-{width}.png')
+                    page.click('#platform-view')
+                    expect(page.locator('.wheel-row')).to_have_count(9)
+                    expect(page.locator('[data-formula]')).to_have_count(7)
+                    expect(page.locator('#platform-label')).to_contain_text('Platform mean' if width==1440 else 'Diagonal')
+                    page.click('[data-formula="PlatformMean"]')
+                    expect(page.locator('#platform-equation')).to_have_text('(LF + RF + LR + RR) / 4')
+                    page.click('[data-formula="Diagonal"]')
+                    expect(page.locator('#platform-equation')).to_have_text('(LF + RR − RF − LR) / 2')
+                    expect(page.locator('#platform-values [data-side="0"]')).to_contain_text('-30.77')
+                    page.click('.wheel-row[data-channel="Diagonal"] [data-side="0"] .wheel-max')
+                    expect(sel).to_have_attribute('data-sample','1440')
+                    page.wait_for_function("""() => {
+                        const canvas=document.querySelector('.wheel-row canvas');
+                        return canvas.width===canvas.clientWidth && canvas.width>80 &&
+                            ['wheel-deck','wheel-inspector','platform-inspect'].every(id=>$(id).scrollWidth<=$(id).clientWidth+1);
+                    }""")
+                    page.screenshot(path=shots/f'platform23-{width}.png')
+                    page.click('#platform-driver')
+                    expect(page.locator('.wheel-row')).to_have_count(12)
+                    page.click('#platform-driver')
+                    page.click('#platform-angles')
+                    expect(page.locator('.wheel-row')).to_have_count(7)
+                    page.click('#platform-angles')
+                    page.click('#wheel-distance')
+                    expect(sel).to_have_attribute('data-sample','1440')
+                    page.click('#wheel-time')
+                    page.click('#wheel-view')
+                    expect(sel).to_have_attribute('data-sample','1440')
                 page.click('#wheel-distance')
                 expect(sel).to_have_attribute('data-sample','1440')
                 page.click('#wheel-pins input[value="inputs"]')
@@ -92,7 +120,7 @@ def main():
                 page.click('#wheel-close')
                 assert page.evaluate('state.lap===0 && state.reference===1 && state.zoom.join()==="0,100"')
                 other = root/'reference.ibt'
-                wheel_log(other,missing='RRshockVel')
+                wheel_log(other,missing=('RRshockVel','RRrideHeight'))
                 second = server.import_run(other)
                 page.reload()
                 page.click('[data-tab=lap-comparison]')
@@ -105,6 +133,13 @@ def main():
                 expect(ref).to_have_class('active')
                 page.click('#wheel-time')
                 assert ref.get_attribute('data-sample')==page.locator('.wheel-row[data-channel="LFshockVel"] [data-side="1"] .wheel-max').get_attribute('data-sample')
+                page.click('#platform-view')
+                page.click('[data-formula="Diagonal"]')
+                expect(page.locator('#platform-values [data-side="1"] output')).to_have_text('Unavailable')
+                expect(page.locator('#platform-values [data-side="1"]')).to_contain_text('Missing')
+                expect(page.locator('.wheel-row[data-channel="Diagonal"] [data-side="1"] .wheel-max')).to_be_disabled()
+                page.click('[data-formula="FrontMean"]')
+                expect(page.locator('#platform-values [data-side="1"] output')).to_contain_text('mm')
                 assert not errors,errors
                 browser.close()
                 print('Wheel inspection passed on desktop and phone including cross-file missing lanes and both axes.')

@@ -1110,6 +1110,15 @@ A missing header affects both laps in a file. A present channel can still have n
 
 The nearest reading is measured, with no interpolation. Gaps break the drawing and unavailable signals stay labeled. **Check units** means that the recorded type or unit does not support the requested display. Inspect its raw header in the catalog. Use **Attach original recording** in Telemetry for a summary-only run. For a window above 50,000 samples per lap, choose a shorter range.
 
+## Review platform motion
+
+1. Open **Four wheels** in Telemetry or Lap comparison. Select a peak, then switch from **Wheels** to **Platform**. The lap pair, original sample, map marker and distance or event-time window stay in place.
+2. Choose a channel name to see the equation, input heights and result for each lap. The four input columns always follow LF, RF, LR, RR. A missing required wheel disables only the dependent calculations. A dash in a required input marks a nonfinite sample. Gaps interrupt both the native and calculated traces.
+3. Compare **Front mean**, **Rear mean** and **Platform mean** on one height scale. The four differences use a common scale centered on zero. Positive **Rear − front** means the rear is higher. Positive **Front R − L** or **Rear R − L** means the right side is higher at that axle. Positive **Diagonal** means the LF/RR pair has the higher mean. See the [equations](VEHICLE_DYNAMICS_08.md#platform-definitions).
+4. Click a derived minimum or maximum to inspect its source tick. Return to **Wheels** to examine individual velocities and heights there. Add **Driver inputs** to compare brake, throttle and steering. **Recorded angles** shows native pitch and roll separately in degrees where available.
+
+The calculation uses unrounded simultaneous readings, including negative values. Display rounding can make a hand calculation differ slightly. A single low reading can move several traces together. Check the individual inputs before attributing the change to chassis motion or contact. A ride-height difference alone does not measure body angle or wheel load.
+
 ## Original telemetry and numbered corners (v0.3)
 Imports retain a content-addressed, checksum-verified original IBT in `data/recordings`.
 Existing runs have an **Attach original recording** action; attachment checks session,

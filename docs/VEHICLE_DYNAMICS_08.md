@@ -4,7 +4,7 @@
 
 **Proposed scope.** Help an engineer answer one question from a completed recording. When the car reacted at a particular corner, what moved first, how did the driver respond and did it happen again? The first useful delivery is a synchronized view of all four damper velocities, ride heights and driver inputs. Every value must lead back to the original samples.
 
-**M1 and M2 are implemented.** [Inspect one original channel](GUIDE.md#inspect-a-recorded-channel) or [compare four wheels](GUIDE.md#inspect-four-wheels). The workspace stays on `0.7.0-dev` during acceptance. M3–M6 remain planned. The offline tire models have separate validation requirements. No grip percentage, perfect lap prediction, damper force estimate or automatic setup adjustment is part of v0.8.
+**M1–M3 are implemented.** [Inspect one original channel](GUIDE.md#inspect-a-recorded-channel), [compare four wheels](GUIDE.md#inspect-four-wheels) or [review platform motion](GUIDE.md#review-platform-motion). The workspace stays on `0.7.0-dev` during acceptance. M4–M6 remain planned. The offline tire models have separate validation requirements. No grip percentage, perfect lap prediction, damper force estimate or automatic setup adjustment is part of v0.8.
 
 ## Evidence behind the priorities
 
@@ -82,9 +82,15 @@ The inspector holds up to four reads for the current opening, keyed by source fi
 
 The optional read-only check `python tests/validate_wheel_inspection.py data` compares the first two eligible laps in each retained file at full lap and 15–25% distance. On 16 local files, 64 windows yielded 704 matching signal arrays and 1,408 matching extreme indices after JSON transfer. The separate [Edge check](../tests/browser_wheels.py) uses generated data to check the cursor, both axes, a GPS marker, a missing reference wheel and desktop and phone layouts.
 
-## M3 next
+## M3 implementation
 
-Implement the platform equations above with original input indices, missing-wheel handling and symmetric and asymmetric synthetic checks. Show each formula beside its derived channel.
+The [reader](../wheel_inspection.py) accepts an optional `include_platform` boolean. The inspector requests all seven derived channels plus native Pitch and Roll in its original window. Switching views reuses the same sample arrays. Calculations use finite, simultaneous heights in mm. Each definition declares its own dependencies. A missing or incompatible RR channel leaves both front measurements usable. No smoothing, interpolation or zero fill is applied. Opening the equation shows full input membership and the readings at the active tick. Native pitch and roll use a separate scale in degrees.
+
+[Hand calculations](../tests/test_platform.py) cover symmetric, fore-aft, lateral and diagonal motion, negative readings, missing wheels, unit mismatches and nonfinite samples. The [local validator](../tests/validate_wheel_inspection.py) now checks 13 recorded and seven derived signals. Across 16 retained IBTs and 64 windows, the 832 native and 448 derived arrays matched independent calculations after JSON transfer, including all 896 derived extreme indices. The [browser check](../tests/browser_wheels.py) verifies switching axes and views, sample retention and a missing wheel on another recording.
+
+## M4 next
+
+Weight damper velocity bins by elapsed time, count underflow and overflow, separate invalid intervals and check identical motion at different sample rates. Keep the sign convention explicit until bump and rebound direction are verified.
 
 ## Release gates
 

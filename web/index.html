@@ -73,6 +73,10 @@
 <dialog id="wheel-inspector" aria-labelledby="wheel-title">
   <header>
     <h2 id="wheel-title">Four wheels</h2>
+    <div id="wheel-mode" role="group" aria-label="Inspection view">
+      <button type="button" id="wheel-view" aria-pressed="true">Wheels</button>
+      <button type="button" id="platform-view" aria-pressed="false">Platform</button>
+    </div>
     <label>Selected <select id="wheel-lap"></select></label>
     <label>Reference <select id="wheel-ref"></select></label>
     <button id="wheel-close" type="button">Close</button>
@@ -86,6 +90,10 @@
     <span id="wheel-position"></span>
   </div>
   <div id="wheel-status" role="status"></div>
+  <section id="platform-inspect" aria-label="Height calculation" hidden>
+    <div><b id="platform-label"></b><span id="platform-equation"></span></div>
+    <div id="platform-values"></div>
+  </section>
   <div id="wheel-work">
     <aside>
       <div id="wheel-map"></div>
@@ -94,6 +102,11 @@
         <label><input type="checkbox" value="velocity" checked/> Shock velocity</label>
         <label><input type="checkbox" value="height" checked/> Ride height</label>
         <label><input type="checkbox" value="inputs" checked/> Driver inputs</label>
+      </div>
+      <div id="platform-pins" hidden>
+        <label><input id="platform-angles" type="checkbox" checked/> Recorded angles</label>
+        <label><input id="platform-driver" type="checkbox"/> Driver inputs</label>
+        <p>Choose a height channel to see its inputs. Pitch and roll come directly from the recording.</p>
       </div>
       <p>Click or drag a trace to inspect a sample. Use the arrows to step through the active lap. Select a minimum or maximum to jump to it.</p>
     </aside>

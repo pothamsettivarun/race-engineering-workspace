@@ -25,9 +25,12 @@ def wheel_log(path,*,missing=None,rate=60):
     table = bytearray(raw[fields[7]:fields[7]+144*fields[6]])
     lf = list(log.headers).index('LFrideHeight')
     table[144*lf+112] = ord('m')
+    omitted = (missing,) if isinstance(missing,str) else (missing or ())
     extra = {w+k:unit for k,unit in [('shockVel','m/s'),('rideHeight','m')]
-             for w in ('LF','RF','LR','RR') if w+k not in ('LFrideHeight',missing)}
-    extra.update(Lat='deg',Lon='deg')
+             for w in ('LF','RF','LR','RR') if w+k not in ('LFrideHeight',*omitted)}
+    extra.update(Lat='deg',Lon='deg',Pitch='rad',Roll='rad')
+    for key in omitted:
+        extra.pop(key,None)
     for i,(name,unit) in enumerate(extra.items()):
         h = bytearray(144)
         struct.pack_into('<iii',h,0,4,log.row_size+4*i,1)
@@ -49,6 +52,7 @@ def wheel_log(path,*,missing=None,rate=60):
         phase = t-.25*lap
         brake = max(0.,math.cos(phase*.72))**6
         values = dict(Brake=brake,Throttle=1-.9*brake,SteeringWheelAngle=.6*math.sin(phase*.7),
+                      Pitch=.008*math.sin(phase*.9),Roll=.012*math.cos(phase*.7),
                       Lat=39.8+.006*math.cos(a)+.002*math.sin(3*a),Lon=-86.2+.007*math.sin(a))
         for j,w in enumerate(('LF','RF','LR','RR')):
             s = phase-.07*j

@@ -1092,7 +1092,9 @@ The [channel catalog](GUIDE.md#inspect-a-recorded-channel) extends this fixed st
 
 [Four wheels](GUIDE.md#inspect-four-wheels) opens from Telemetry, a suspension channel in the catalog or an active Lap comparison. Inspect the four signed damper velocities, four ride heights, brake, throttle and steering together. Each lap retains its own sample numbers and clock. Click an extreme to inspect its original tick, switch from distance to event time and step through the motion. The track marker follows the active lap distance on the selected map. The inspector keeps missing channels labeled and leaves the underlying worksheet unchanged.
 
-The [v0.8 plan](VEHICLE_DYNAMICS_08.md) next adds derived platform channels.
+Switch to [Platform](GUIDE.md#review-platform-motion) without losing the active sample. Seven calculated traces show front, rear and overall mean ride height, rear minus front, right minus left at both axles and the difference between diagonal pairs. Choosing a trace exposes its equation and original inputs on both laps. Only required inputs determine validity. Recorded pitch and roll have separate degree traces. Driver inputs can be added for context.
+
+The [v0.8 plan](VEHICLE_DYNAMICS_08.md) next adds time-weighted damper distributions.
 
 ### 9.3 Synchronized chart inspection
 

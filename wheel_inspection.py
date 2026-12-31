@@ -10,12 +10,53 @@ UNITS = {**{wheel+name:unit for wheel in ('LF','RF','LR','RR')
             for name,unit in [('shockVel','mm/s'),('rideHeight','mm')]},
          'Brake':'%', 'Throttle':'%', 'SteeringWheelAngle':'°'}
 MAX_SAMPLES = 50000
+ATTITUDE = {'Pitch':'°','Roll':'°'}
+# Signed integer coefficients in LF, RF, LR, RR order. Zero means no dependency.
+PLATFORM = {
+    'FrontMean':('Front mean','(LF + RF) / 2',(1,1,0,0),2),
+    'RearMean':('Rear mean','(LR + RR) / 2',(0,0,1,1),2),
+    'PlatformMean':('Platform mean','(LF + RF + LR + RR) / 4',(1,1,1,1),4),
+    'RearMinusFront':('Rear − front','(LR + RR − LF − RF) / 2',(-1,-1,1,1),2),
+    'FrontSplit':('Front R − L','RF − LF',(-1,1,0,0),1),
+    'RearSplit':('Rear R − L','RR − LR',(0,0,-1,1),1),
+    'Diagonal':('Diagonal','(LF + RR − RF − LR) / 2',(1,-1,-1,1),2),
+}
+
+
+def platform_channels(channels,count):
+    """Compute pointwise in mm. Never fill an absent corner or lose negative heights."""
+    result = {}
+    for key,(label,formula,coeff,divisor) in PLATFORM.items():
+        inputs = {w+'rideHeight':n for w,n in zip(('LF','RF','LR','RR'),coeff) if n}
+        unavailable = {name:channels[name]['status'] for name in inputs if channels[name]['status']!='available'}
+        c = dict(label=label,formula=formula,inputs=list(inputs),display='mm',unavailable=unavailable,
+                 status='unavailable',invalid=count)
+        result[key] = c
+        if unavailable:
+            continue
+        y = np.zeros(count)
+        for name,n in inputs.items():
+            x = np.asarray(channels[name]['values'],float)
+            if x.shape!=y.shape:
+                raise ValueError('Platform inputs must share the original sample axis.')
+            y += n*x
+        y /= divisor
+        valid = np.isfinite(y)
+        c['invalid'] = int((~valid).sum())
+        if valid.any():
+            c.update(status='available',values=np.where(valid,y,None).tolist())
+        else:
+            c['status'] = 'invalid'
+    return result
 
 
 def query(data,run,args):
     laps,ids,bounds = selection(run,args)
     if len(ids)!=1:
         raise ValueError('Choose one lap per synchronized read.')
+    include_platform = args.get('include_platform',False)
+    if type(include_platform)!=bool:
+        raise ValueError('Expected a boolean platform option.')
     lap = laps[ids[0]]
     result = dict(run_id=run['id'],lap_id=ids[0],number=lap['number'],distance_range=bounds)
     if not run.get('recording'):
@@ -39,7 +80,8 @@ def query(data,run,args):
     if len(spans)>1000:
         raise ValueError('Too many disjoint spans. Select a shorter interval.')
     channels = {}
-    for key,unit in UNITS.items():
+    units = UNITS | ATTITUDE if include_platform else UNITS
+    for key,unit in units.items():
         if key not in log.headers:
             channels[key] = dict(status='missing')
             continue
@@ -63,6 +105,8 @@ def query(data,run,args):
             c['status'] = 'invalid'
             continue
         c.update(status='available',values=np.where(valid,y,None).tolist())
+    if include_platform:
+        channels.update(platform_channels(channels,len(pos)))
     time = axis['SessionTime'].astype(float)
     if not np.isfinite(time[pos]).all() or not np.isfinite(time[0]):
         return dict(result,status='invalid_clock')

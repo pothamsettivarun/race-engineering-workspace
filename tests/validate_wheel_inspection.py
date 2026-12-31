@@ -17,7 +17,7 @@ from wheel_inspection import query
 def validate(data):
     checks = Counter()
     factors = {w+signal:1000 for w in ('LF','RF','LR','RR') for signal in ('shockVel','rideHeight')}
-    factors.update(Throttle=100,Brake=100,SteeringWheelAngle=180/np.pi)
+    factors.update(Throttle=100,Brake=100,SteeringWheelAngle=180/np.pi,Pitch=180/np.pi,Roll=180/np.pi)
     for path in (data/'recordings').glob('*.ibt'):
         source = dict(id='local',recording=dict(sha256=path.stem))
         log = open_recording(data,source)
@@ -30,7 +30,7 @@ def validate(data):
             axis = distance_view(arrays['LapDistPct'])*100
             elapsed = arrays['SessionTime'].astype(float)-float(arrays['SessionTime'][0])
             for bounds in ([0,100],[15,25]):
-                row = query(data,run,dict(lap_ids=[lap['id']],distance_range=bounds))
+                row = query(data,run,dict(lap_ids=[lap['id']],distance_range=bounds,include_platform=True))
                 if row['status']!='ready':
                     checks[row['status']] += 1
                     continue
@@ -55,6 +55,26 @@ def validate(data):
                         if row['sample'][i]!=start+ids[op(raw)]:
                             raise ValueError('Peak index mismatch.')
                         checks['extrema'] += 1
+                if all(row['channels'][w+'rideHeight']['status']=='available' for w in ('LF','RF','LR','RR')):
+                    lf,rf,lr,rr = [arrays[w+'rideHeight'][ids].astype(float)*1000 for w in ('LF','RF','LR','RR')]
+                    front,rear = (lf+rf)/2,(lr+rr)/2
+                    derived = dict(FrontMean=front,RearMean=rear,PlatformMean=(front+rear)/2,
+                                   RearMinusFront=rear-front,FrontSplit=rf-lf,RearSplit=rr-lr,
+                                   Diagonal=((rr-lr)-(rf-lf))/2)
+                    for key,expected in derived.items():
+                        c = row['channels'][key]
+                        if not np.isfinite(expected).any():
+                            if c['status']!='invalid':
+                                raise ValueError('Missing readings became valid.')
+                            continue
+                        values = np.array(c['values'],float)
+                        expected[~np.isfinite(expected)] = np.nan
+                        np.testing.assert_allclose(values,expected,atol=1e-10,rtol=0,equal_nan=True)
+                        checks['platform_signals'] += 1
+                        for op in (np.nanargmin,np.nanargmax):
+                            if row['sample'][op(values)]!=start+ids[op(expected)]:
+                                raise ValueError('Derived extreme moved.')
+                            checks['platform_extrema'] += 1
     if not checks['signals']:
         raise ValueError('No usable retained channels.')
     return checks
