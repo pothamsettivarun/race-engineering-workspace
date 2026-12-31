@@ -1,0 +1,117 @@
+"""Edge acceptance of native wheel inspection on generated IBTs."""
+from pathlib import Path
+import sys
+import tempfile
+import threading
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from playwright.sync_api import sync_playwright, expect
+import server
+from test_wheel_inspection import wheel_log
+
+
+def main():
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        server.DATA = root/'data'
+        server.API_KEY = ''
+        class Offline:
+            def status(self,force=False):
+                return dict(available=False,connected=False,login_pending=False)
+        server.CODEX = Offline()
+        path = root/'suspension.ibt'
+        wheel_log(path)
+        first = server.import_run(path)
+        shots = Path('test-results')
+        shots.mkdir(exist_ok=True)
+        http = server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler,remote_port=0)
+        threading.Thread(target=http.serve_forever,daemon=True).start()
+        try:
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(channel='msedge',headless=True)
+                page = browser.new_page(viewport=dict(width=1440,height=900))
+                errors = []
+                page.on('pageerror',lambda e:errors.append(str(e)))
+                page.goto(f'http://127.0.0.1:{http.server_port}')
+                page.click('[data-tab=telemetry]')
+                page.click('#catalog-open')
+                page.fill('#catalog-search','shock velocity')
+                expect(page.locator('#catalog-list button')).to_have_count(4)
+                page.click('#catalog-list button[data-name="LFshockVel"]')
+                page.click('#catalog-wheels')
+                expect(page.locator('.wheel-row')).to_have_count(11)
+                row = '[data-channel="RFrideHeight"]'
+                peak = '.wheel-row'+row+' [data-side="0"] .wheel-min'
+                expect(page.locator(peak)).to_have_attribute('data-sample','1440')
+                page.click(peak)
+                sel = page.locator('#wheel-evidence [data-side="0"]')
+                ref = page.locator('#wheel-evidence [data-side="1"]')
+                expect(sel).to_have_attribute('data-sample','1440')
+                expect(ref).to_have_attribute('data-sample','5040')
+                marker = page.locator('#wheel-marker')
+                expect(marker).to_be_visible()
+                point = marker.get_attribute('cx')
+                page.click('#wheel-time')
+                expect(sel).to_have_attribute('data-sample','1440')
+                expect(page.locator(peak)).to_have_attribute('data-sample','1440')
+                page.click('#wheel-next')
+                expect(sel).to_have_attribute('data-sample','1441')
+                page.keyboard.press('ArrowLeft')
+                expect(sel).to_have_attribute('data-sample','1440')
+                assert marker.get_attribute('cx')==point
+                for width,height in [(1440,900),(390,844)]:
+                    page.set_viewport_size(dict(width=width,height=height))
+                    page.wait_for_function("""() => {
+                        const canvas=document.querySelector('.wheel-row canvas');
+                        return canvas.width===canvas.clientWidth && canvas.width>80 &&
+                            ['wheel-deck','wheel-inspector'].every(id=>$(id).scrollWidth<=$(id).clientWidth+1);
+                    }""")
+                    ticks = page.locator('.wheel-axis>div:first-of-type span:visible')
+                    boxes = [tick.bounding_box() for tick in ticks.all()]
+                    assert len(boxes)==(7 if width>700 else 3)
+                    assert all(a['x']+a['width']<b['x'] for a,b in zip(boxes,boxes[1:]))
+                    plot = page.locator('.wheel-row canvas').first.bounding_box()
+                    mid = boxes[len(boxes)//2]
+                    assert abs((mid['x']+mid['width']/2)-(plot['x']+plot['width']/2))<1
+                    page.screenshot(path=shots/f'wheels22-{width}.png')
+                page.click('#wheel-distance')
+                expect(sel).to_have_attribute('data-sample','1440')
+                page.click('#wheel-pins input[value="inputs"]')
+                expect(page.locator('.wheel-row')).to_have_count(8)
+                page.click('#wheel-pins input[value="inputs"]')
+                page.select_option('#wheel-zone',index=2)
+                expect(page.locator('.wheel-row')).to_have_count(11)
+                page.select_option('#wheel-zone','full')
+                page.select_option('#wheel-lap','2')
+                page.select_option('#wheel-lap','0')
+                expect(page.locator(peak)).to_have_attribute('data-sample','1440')
+                page.keyboard.press('Escape')
+                page.set_viewport_size(dict(width=1440,height=900))
+                page.click('#wheel-open')
+                expect(page.locator(peak)).to_have_attribute('data-sample','1440')
+                page.click('#wheel-close')
+                assert page.evaluate('state.lap===0 && state.reference===1 && state.zoom.join()==="0,100"')
+                other = root/'reference.ibt'
+                wheel_log(other,missing='RRshockVel')
+                second = server.import_run(other)
+                page.reload()
+                page.click('[data-tab=lap-comparison]')
+                page.select_option('#lc-run-selected',first['id'])
+                page.wait_for_selector('#lc-lap-selected:enabled')
+                page.select_option('#lc-run-reference',second['id'])
+                page.click('#lc-wheels',timeout=12000)
+                expect(page.locator('.wheel-row[data-channel="RRshockVel"] [data-side="1"] b')).to_have_text('Missing')
+                page.click('.wheel-row[data-channel="LFshockVel"] [data-side="1"] .wheel-max')
+                expect(ref).to_have_class('active')
+                page.click('#wheel-time')
+                assert ref.get_attribute('data-sample')==page.locator('.wheel-row[data-channel="LFshockVel"] [data-side="1"] .wheel-max').get_attribute('data-sample')
+                assert not errors,errors
+                browser.close()
+                print('Wheel inspection passed on desktop and phone including cross-file missing lanes and both axes.')
+        finally:
+            http.shutdown()
+            http.server_close()
+
+
+if __name__=='__main__':
+    main()

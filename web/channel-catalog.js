@@ -94,6 +94,7 @@
       ['Type',c.type],['Count',c.count]];
     detail.innerHTML = `<h3>${esc(c.name)}</h3><dl>${fields.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       <p>${c.factor===1?'Raw values':`Recorded value × ${num(c.factor)}`} · ${esc(c.group)}</p>
+      ${c.group==='Suspension'?'<button type="button" id="catalog-wheels">Pin four wheels</button>':''}
       <div id="catalog-values">Reading samples…</div>`;
     detail.scrollTop=0;
     const box = $('catalog-values');
@@ -143,6 +144,11 @@
     if(button) inspect(channels.find(c=>c.name===button.dataset.name));
   };
   detail.onclick=e=>{
+    if(e.target.id==='catalog-wheels'){
+      dialog.close();
+      window.WheelInspection.telemetry(true);
+      return;
+    }
     const b=e.target.closest('button[data-group]');
     if(b){ group.value=b.dataset.group; search.value=''; filter(); search.focus(); }
   };

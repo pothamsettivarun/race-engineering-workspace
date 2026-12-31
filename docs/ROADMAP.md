@@ -23,7 +23,7 @@ python -m pip install -r requirements.txt
 python tests/verify_release.py
 ```
 
-The core run checks Python, the published Indianapolis data, Spotter logic and the syntax of every browser script. Add `--endurance` for both accelerated eight-hour workloads. Add `--browser` on Windows for fifteen Edge checks. These need Microsoft Edge, Windows OCR, Playwright, cryptography and an available loopback port 8443.
+The core run checks Python, the published Indianapolis data, Spotter logic and the syntax of every browser script. Add `--endurance` for both accelerated eight-hour workloads. Add `--browser` on Windows for sixteen Edge checks. These need Microsoft Edge, Windows OCR, Playwright, cryptography and an available loopback port 8443.
 
 ```powershell
 python -m pip install playwright cryptography
@@ -209,7 +209,7 @@ For the iRacing track, collect overlapping coast speeds in adjacent gears with c
 
 ## v0.8 · Vehicle dynamics
 
-The [v0.8 plan](VEHICLE_DYNAMICS_08.md) starts with original-sample channel access and four-wheel inspection. A local inventory across 16 IBTs found all four shock velocities, deflections and ride heights in every file. The proposed sequence then adds derived platform channels, time-weighted damper distributions, disturbance review with driver inputs and saved views. **M1 implemented.** The [channel catalog](GUIDE.md#inspect-a-recorded-channel) reads verified headers and previews one channel for two laps with sample quality and original indices. **M2 next.** Pin four corners and driver inputs, link the cursor and verify index identity between distance and time.
+The [v0.8 plan](VEHICLE_DYNAMICS_08.md) starts with original-sample channel access and four-wheel inspection. A local inventory across 16 IBTs found all four shock velocities, deflections and ride heights in every file. The proposed sequence then adds derived platform channels, time-weighted damper distributions, disturbance review with driver inputs and saved views. **M1 implemented.** The [channel catalog](GUIDE.md#inspect-a-recorded-channel) reads verified headers and previews one channel for two laps with sample quality and original indices. **M2 implemented.** [Four wheels](GUIDE.md#inspect-four-wheels) synchronizes 11 original signals with a corner, track marker and sample cursor across distance and event time. **M3 next.** Add axle means, left/right differences and diagonal platform motion with explicit validity rules.
 
 ## Later releases
 

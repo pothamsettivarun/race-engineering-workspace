@@ -4,7 +4,7 @@
 
 **Proposed scope.** Help an engineer answer one question from a completed recording. When the car reacted at a particular corner, what moved first, how did the driver respond and did it happen again? The first useful delivery is a synchronized view of all four damper velocities, ride heights and driver inputs. Every value must lead back to the original samples.
 
-**M1 is implemented.** [Inspect one original channel](GUIDE.md#inspect-a-recorded-channel) from Telemetry. The workspace stays on `0.7.0-dev` during acceptance. M2–M6 remain planned. The offline tire models have separate validation requirements. No grip percentage, perfect lap prediction, damper force estimate or automatic setup adjustment is part of v0.8.
+**M1 and M2 are implemented.** [Inspect one original channel](GUIDE.md#inspect-a-recorded-channel) or [compare four wheels](GUIDE.md#inspect-four-wheels). The workspace stays on `0.7.0-dev` during acceptance. M3–M6 remain planned. The offline tire models have separate validation requirements. No grip percentage, perfect lap prediction, damper force estimate or automatic setup adjustment is part of v0.8.
 
 ## Evidence behind the priorities
 
@@ -74,11 +74,17 @@ Label events as candidate disturbances. Define thresholds, rearm hysteresis, mer
 
 Run `python tests/validate_channel_catalog.py data` for the optional local check. It reanalyzes the originals in memory, takes up to two eligible laps per file (first lap if none qualify) and checks 15–25% distance against direct reads of all twelve corner suspension signals. The development set covered 16 files with 286–293 headers, 384 channel windows and 768 extrema. All checked values and original indices matched. This covers a fixed sample window and does not certify other recordings or M2 interactions.
 
-## M2 implementation ticket
+## M2 implementation
 
-On a retained recording, an engineer selects a lap and reference, searches for shock velocity and pins all four corners. The system reads only those original ranges, shows the four signed traces in mm/s and jumps from a visible extreme to the correct sample. A reference without one wheel retains an empty labeled lane. Switching to an older summary gives a clear path to attach the original. Existing plots and exports must still work with no reimport.
+The [native reader](../wheel_inspection.py) uses M1's verified recording, selection rules and conversions. It reads the alignment axes for one lap and the 11 signals in matching spans. The [inspector](../web/wheel-inspection.js) keeps every native tick and both axes together for up to 50,000 samples per lap. Minima and maxima use the first finite occurrence in the visible window. Breaks cover nonpositive or over-1.5-tick intervals, missing positions, distance reversals and session changes. No smoothing, interpolation or automatic impact classification is applied.
 
-Test the channel contract and sample index first. Then connect the existing channel selector and shared cursor in [web/app.js](../web/app.js). Use the current [server plot route](../server.py) where its range and channel limits suffice. Cache by source fingerprint, lap, window, channel definition, units and filter settings. Test rapid switching between laps so a delayed response cannot replace a newer selection.
+The inspector holds up to four reads for the current opening, keyed by source fingerprint, run, lap and distance range. The channel definition and units are fixed. An older response cannot replace a newer selection. Group visibility and time span use a versioned browser preference. Saved layouts and cross-file restoration remain M6 work.
+
+The optional read-only check `python tests/validate_wheel_inspection.py data` compares the first two eligible laps in each retained file at full lap and 15–25% distance. On 16 local files, 64 windows yielded 704 matching signal arrays and 1,408 matching extreme indices after JSON transfer. The separate [Edge check](../tests/browser_wheels.py) uses generated data to check the cursor, both axes, a GPS marker, a missing reference wheel and desktop and phone layouts.
+
+## M3 next
+
+Implement the platform equations above with original input indices, missing-wheel handling and symmetric and asymmetric synthetic checks. Show each formula beside its derived channel.
 
 ## Release gates
 

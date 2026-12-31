@@ -373,6 +373,7 @@
   }
   $('lc-refresh').onclick=async()=>{try{await refreshRuns();for(const side of sides)if(slots[side])await choose(side,slots[side].run.id,slots[side].lap);}catch(e){status(e.message,true);}};
   $('lc-sort').onchange=()=>{if(result)renderRows();};
+  $('lc-wheels').onclick=()=>window.WheelInspection.open(slots.selected,slots.reference,range);
   $('lc-full').onclick=()=>{range=[0,100];selectedSegment=null;mapView=null;renderCharts();renderRows();renderDetails();renderMap();};
   $('lc-zoom').onclick=()=>{const lo=Number($('lc-from').value),hi=Number($('lc-to').value);if(!Number.isFinite(lo)||!Number.isFinite(hi)||lo<0||hi>100||lo>=hi){status('Enter an increasing range within 0–100%.',true);return;}range=[lo,hi];renderCharts();};
   $('lc-fit').onclick=()=>{mapView=null;renderMap();};$('lc-map-in').onclick=()=>mapZoom(.7);$('lc-map-out').onclick=()=>mapZoom(1/.7);

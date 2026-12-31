@@ -1083,6 +1083,17 @@ For a full software check, install Node.js and run `python tests/verify_release.
 
 A missing header affects both laps in a file. A present channel can still have no samples or no finite readings in one window. Arrays and text show their metadata only. For summary-only runs use **Attach original recording** in the Circuit pane. Restore an unavailable or unverified retained file before inspecting it. The catalog never substitutes cached chart values.
 
+## Inspect four wheels
+
+1. Open **Telemetry → Four wheels** at the desired zoom, or search for `shock velocity` in **Channel catalog**, select a suspension channel and choose **Pin four wheels**. To inspect two separate recordings, select matching layouts in **Lap comparison** and open **Four wheels** from its results.
+2. Choose the laps and a corner or zone. **Current range** restores the original worksheet window. **Full lap** widens it. A flagged lap can be reviewed, even if it is excluded from pace comparisons.
+3. Read the solid blue selected lap and dashed white reference. Each wheel group shares one vertical scale. Velocity is signed in mm/s and height is in mm. A negative height or sharp spike alone cannot establish floor contact. Check the neighboring wheel traces and driver inputs.
+4. Click **Min** or **Max** in either lap's row to jump to the first matching original sample in the visible window. The gold line follows that lap. Click or drag a trace or use the arrow keys to step through recorded ticks. The side panel shows both sample numbers, elapsed lap times and actual measured distances. The marker uses the nearest point on the selected track outline where available.
+5. Choose **Event time**. Each lap starts at zero on its own measured tick nearest the chosen distance. Compare the preceding and following 1, 2 or 5 seconds. Only samples from the loaded distance range are shown. Widen the range before selecting a peak near an edge. Switching back to **Distance** keeps the active original sample and matches the other lap again by distance.
+6. Toggle velocity, height and driver groups as needed. The browser remembers these groups and the time span. Close or press Escape to return without changing the worksheet.
+
+The nearest reading is measured, with no interpolation. Gaps break the drawing and unavailable signals stay labeled. **Check units** means that the recorded type or unit does not support the requested display. Inspect its raw header in the catalog. Use **Attach original recording** in Telemetry for a summary-only run. For a window above 50,000 samples per lap, choose a shorter range.
+
 ## Original telemetry and numbered corners (v0.3)
 Imports retain a content-addressed, checksum-verified original IBT in `data/recordings`.
 Existing runs have an **Attach original recording** action; attachment checks session,

@@ -550,3 +550,90 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
  #catalog-detail td small{display:block}
  #catalog-detail h3{font-size:16px}
 }
+
+/* Shared wheel inspection for Telemetry and Lap comparison. */
+#wheel-open{font-size:11px;padding:1px 6px;min-height:18px;white-space:nowrap}
+#wheel-inspector{width:min(1660px,98vw);height:96dvh;max-height:98dvh;max-width:99vw;padding:0;--wheel-grid:104px minmax(0,1fr) 206px;font-variant-numeric:tabular-nums}
+#wheel-inspector[open]{display:flex;flex-direction:column}
+#wheel-inspector header,#wheel-tools{display:flex;gap:9px;align-items:center;padding:7px 12px;border-bottom:1px solid #354554;flex-wrap:wrap}
+#wheel-inspector header{background:#101820}
+#wheel-inspector h2{margin:0 12px 0 0;color:white;font-size:16px}
+#wheel-inspector header label{display:flex;gap:7px;align-items:center}
+#wheel-inspector header label:first-of-type{color:#5bbaff}
+#wheel-inspector header select{width:160px}
+#wheel-inspector button,#wheel-inspector select{padding:4px 8px;font-size:12px;line-height:1.25;min-height:26px}
+#wheel-close,#wheel-position{margin-left:auto}
+#wheel-tools button[aria-pressed=true]{border-color:#299cff;background:#0d3454;color:white}
+#wheel-span{width:76px}
+#wheel-zone{width:155px;max-width:170px}
+#wheel-position{font:13px Consolas,monospace;color:#d1eaff}
+#wheel-status:not(:empty){padding:9px 12px;color:#ffd478}
+#wheel-work:not([hidden]){flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 202px}
+#wheel-inspector aside{grid-column:2;grid-row:1;background:#090e14;padding:10px;border-left:1px solid #354554;overflow:auto}
+#wheel-map{color:#a6b6c5;text-align:center;margin:4px 0 14px}
+#wheel-map svg{width:100%;display:block}
+#wheel-evidence>div{display:grid;gap:4px;border-left:2px solid #52616e;padding:6px 9px;margin-bottom:10px;color:#ecf2f6}
+#wheel-evidence>div.active{background:#101e29;border-left-color:#49afff}
+#wheel-evidence b{font-size:12px}
+#wheel-evidence [data-side="0"] b,.wheel-stats[data-side="0"]{color:#56baff}
+#wheel-pins{display:grid;gap:10px;border-top:1px solid #354554;padding:12px 0}
+#wheel-pins label{display:flex;gap:6px;align-items:center}
+#wheel-inspector aside p{line-height:1.6;color:#a3b5c4}
+#wheel-deck{grid-column:1;grid-row:1;min-width:0;display:flex;flex-direction:column;overflow:auto;outline-offset:-1px}
+.wheel-row,.wheel-axis{display:grid;grid-template-columns:var(--wheel-grid);border-bottom:1px solid #2a353f}
+.wheel-axis{font-size:11px;position:sticky;top:0;z-index:2;color:#b6c6d4;background:#101820;flex:0 0 27px;align-items:center}
+.wheel-axis>b{padding-left:9px}
+.wheel-axis>div:first-of-type{position:relative;height:1.3em}
+.wheel-axis>div:first-of-type span{position:absolute;transform:translateX(-50%)}
+.wheel-axis>div:first-of-type span:first-child{transform:none}
+.wheel-axis>div:first-of-type span:last-child{transform:translateX(-100%)}
+.wheel-row{min-height:54px;flex:1}
+.wheel-name,.wheel-numbers{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:0 8px;gap:3px}
+.wheel-name b{color:#edf2f8;font-weight:500}
+.wheel-name span{font-size:10px;color:#9eb0c1}
+.wheel-numbers{padding:0;gap:0}
+.wheel-stats{display:grid;grid-template-columns:38% 31% 31%;align-items:center;text-align:right;color:#eef4fc}
+.wheel-stats>*{min-width:0;padding-right:6px}
+.wheel-stats b{font-weight:500}
+#wheel-inspector .wheel-stats button{border:1px solid transparent;font:inherit;text-align:right;padding:3px 5px;color:inherit;min-height:21px}
+#wheel-inspector .wheel-stats button:enabled:hover{border-color:#569ed1;background:#0e2136}
+.wheel-plot{position:relative;min-width:0;background:#030609}
+.wheel-plot:after{content:"";pointer-events:none;position:absolute;inset:0 auto 0 var(--wheel-x);border-left:1px dashed #ffd166}
+.wheel-plot canvas{display:block;width:100%;height:100%;position:absolute;inset:0;cursor:crosshair;touch-action:pan-y}
+@media(max-width:950px){
+ #wheel-work:not([hidden]){display:flex;flex-direction:column}
+ #wheel-inspector aside{display:flex;align-items:center;gap:10px;padding:5px 8px;flex:none;border:0;border-bottom:1px solid #354554}
+ #wheel-map{width:114px;margin:0}
+ #wheel-evidence{display:flex;gap:7px}
+ #wheel-evidence>div{margin:0}
+ #wheel-pins{display:flex;flex-wrap:wrap;gap:7px;padding:0;border:0}
+ #wheel-inspector aside p{display:none}
+ #wheel-deck{flex:1}
+}
+@media(max-width:700px){
+ #wheel-inspector{--wheel-grid:65px minmax(0,1fr) 122px;width:99vw;height:98dvh}
+ #wheel-inspector header,#wheel-tools{gap:5px;padding:5px 6px}
+ #wheel-inspector h2{font-size:14px;width:65%}
+ #wheel-close{order:-1}
+ #wheel-title{order:-2}
+ #wheel-inspector header label{flex:1;min-width:44%;font-size:10px;gap:4px}
+ #wheel-inspector header select{width:0;min-width:0;flex:1}
+ #wheel-inspector select,#wheel-inspector button{font-size:11px;padding:4px}
+ #wheel-span{width:60px}
+ #wheel-zone{max-width:115px;min-width:76px;flex:1}
+ #wheel-position{font-size:11px}
+ #wheel-inspector aside{flex-wrap:wrap;gap:4px}
+ #wheel-map{width:21%;font-size:10px}
+ #wheel-evidence{flex:1;gap:4px;font-size:10px}
+ #wheel-evidence>div{padding:4px;gap:2px;flex:1}
+ #wheel-evidence b,#wheel-pins{font-size:10px}
+ #wheel-pins{width:100%;justify-content:space-between}
+ #wheel-pins label{gap:3px}
+ .wheel-name{padding:0 3px;font-size:10px}
+ .wheel-row{min-height:68px;font-size:10px}
+ .wheel-axis{font-size:9px}
+ .wheel-axis>b{padding-left:3px}
+ .wheel-axis>div:first-of-type span:not(:nth-child(3n+1)){display:none}
+ .wheel-stats>*{padding-right:2px;overflow-wrap:anywhere}
+ #wheel-inspector .wheel-stats button{padding:4px 1px;min-height:28px}
+}

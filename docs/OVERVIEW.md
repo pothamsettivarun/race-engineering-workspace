@@ -1090,7 +1090,9 @@ The ride-height selection displays four individual traces for the selected lap.
 
 The [channel catalog](GUIDE.md#inspect-a-recorded-channel) extends this fixed stack with a searchable list of the verified recording's headers. Open it from Telemetry or Channels. Inspect a numeric scalar for the selected and reference laps in the current distance range. The preview reports the recording rate, native type and element count, raw and display units, valid samples, invalid readings, timing gaps and original sample indices at the extremes. It distinguishes arrays, text, missing recordings and empty ranges. Unknown units stay raw. No reimport is required for retained originals.
 
-The [v0.8 plan](VEHICLE_DYNAMICS_08.md) next adds synchronized four-wheel inspection. The current catalog previews one signal at a time.
+[Four wheels](GUIDE.md#inspect-four-wheels) opens from Telemetry, a suspension channel in the catalog or an active Lap comparison. Inspect the four signed damper velocities, four ride heights, brake, throttle and steering together. Each lap retains its own sample numbers and clock. Click an extreme to inspect its original tick, switch from distance to event time and step through the motion. The track marker follows the active lap distance on the selected map. The inspector keeps missing channels labeled and leaves the underlying worksheet unchanged.
+
+The [v0.8 plan](VEHICLE_DYNAMICS_08.md) next adds derived platform channels.
 
 ### 9.3 Synchronized chart inspection
 

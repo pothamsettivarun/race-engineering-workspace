@@ -84,7 +84,7 @@ def inspect_lap(log,lap,channel,bounds,pixels):
     return dict(row,available=True,status='available',trace=trace)
 
 
-def query(data,run,args):
+def selection(run,args):
     ids = args.get('lap_ids')
     laps = {lap['id']:lap for lap in run['laps']}
     if (not isinstance(ids,list) or not 1<=len(ids)<=2
@@ -95,6 +95,11 @@ def query(data,run,args):
             or any(type(x) not in (int,float) or not math.isfinite(x) for x in bounds)
             or not 0<=bounds[0]<bounds[1]<=100):
         raise ValueError('Choose increasing lap distance within 0–100%.')
+    return laps,ids,bounds
+
+
+def query(data,run,args):
+    laps,ids,bounds = selection(run,args)
     pixels = args.get('pixels',640)
     if type(pixels)!=int or not 40<=pixels<=4096:
         raise ValueError('Choose a trace width of 40–4096 pixels.')
