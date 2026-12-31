@@ -50,8 +50,19 @@ Reviewed the top-level Python import graph, numerical entry points, development 
 
 **99.99% remains an ambition for the whole simulation.** No common denominator or independent data currently supports that number. Predeclare absolute and normalized tolerances per channel, avoid relative error near zero, and report held-out tail error, confidence intervals by session and unsupported fractions. A repeated random seed tests random variation. New recordings from independent sessions test predictive validity. Keep the design set, calibration set and untouched evaluation set distinct.
 
+## C1 single-wheel work
+
+**First implementation.** [V27](TRANSIENT_TIRE_RESEARCH.md#brush-v27-frozen-trajectory-replay) now drives the [single-wheel ledger](../wheel_work.py) with prescribed motion. Each endpoint identifies the source, session, setup, tire, wheel, model revision, motion and force provenance, sample, quality and time. Road force acts on the tire. Forward is +x, left is +y and positive angular speed rolls forward. The synthetic LF designation is a coordinate label. The KIT archive fingerprint identifies the pure curves only.
+
+Integrate endpoint powers by the trapezoid rule at the recorded time steps. Translation uses `Fx vx + Fy vy`, rotation uses `−Fx ω R`, and relative slip uses `−Fx (vx − ω R) − Fy vy`. The three works must sum to zero within roundoff (absolute residual at most 10⁻⁸ J per V27 interval). The cancellation checks bookkeeping. It cannot verify a tire's force response. Given endpoint elastic energies, subtract their change from slip work. Keep signed results for diagnosis. Without storage evidence, dissipation stays unknown. No brake energy or thermal source is injected.
+
+[Hand cases](../tests/test_wheel_work.py) cover pure rolling, drive, braking, lateral reversal, elastic return, unloading and restart. The one-joule quadratic case reduces integration error fourfold at each rate doubling. [Trajectory checks](../tests/test_trajectory27.py) compare with a direct force integral. Across eight V27 reference paths, the maximum absolute change was 0.1104 J from 100 to 200 Hz and 0.0277 J or less from 200 to 400 Hz. The largest 100 to 400 Hz difference was 0.138 J on paths spanning 15.1–25.1 kJ. These are numerical checks on smooth prescribed inputs.
+
+C1 remains open. Invalid quality, lost samples, time gaps, unloading and identity changes break the interval. State reconstruction after a break, force uncertainty, transient elastic storage, road and air boundaries and the heat partition still need independent checks. Keep thermal feedback off.
+
 ## Next work
 
-- **V27** freeze competing force laws and test held-out trajectories with a generator outside the fitted family. Compare the ensemble against a single-law baseline and add a wheel-level work ledger.
-- **T15** test calibration expiry with partial drift transfer, reference bias and an independent second check. Reject unsupported calibration before coupling driven heat.
+- **V28** cross generator direction and force lag independently on the same frozen commands. Compare ramp and release residuals against the V27 controls.
+- **T16** challenge [T15](TIRE_HEAT.md#t15-calibration-expiry) with a separately traceable reference, incomplete checks and a shared systematic error.
+- **C1 → C2** close the elastic storage and restart cases first. Then compare a prescribed heat partition with a separate interval balance before enabling feedback.
 - **Data collection** prioritize paired coasts, progressive braking, steady cornering and combined transitions with repeated baselines across sessions. Publish only aggregate results. Where iRacing lacks an observable, record the limitation and avoid treating a fitted estimate as ground truth.

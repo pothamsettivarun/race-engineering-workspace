@@ -1049,6 +1049,18 @@ python thermal_reference.py --seed 23011 --output output/t14.json
 
 Compare [third-command selection](TRANSIENT_TIRE_RESEARCH.md#brush-v26-third-command-selection) across loads. Take square roots of the stored force and parameter mean squares for RMS. Compare the matched and stale controls in the [rim reference study](TIRE_HEAT.md#t14-independent-rim-reference). The [architecture review](SIMULATION_REVIEW.md) explains the validation limits.
 
+### Check Brush V27 and Thermal T15
+
+Use the KIT archive described below. Supply new report paths for each run. Repeat with seeds 2702 and 23012. The thermal experiment needs no archive.
+
+```powershell
+python brush_trajectory27.py output/kit.tar --seed 2701 --output output/v27.json
+python thermal_expiry.py --seed 23011 --output output/t15.json
+python -m unittest discover -s tests -p test_wheel_work.py
+```
+
+Compare [force RMS and signed work](TRANSIENT_TIRE_RESEARCH.md#brush-v27-frozen-trajectory-replay) separately. The [C1 ledger](SIMULATION_REVIEW.md#c1-single-wheel-work) leaves heat unresolved. For [reference expiry](TIRE_HEAT.md#t15-calibration-expiry), inspect both stable and drift under `results.both`. Compare the shared-bias control with the valid control before trusting the rejection count.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

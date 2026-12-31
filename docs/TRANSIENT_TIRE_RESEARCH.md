@@ -464,3 +464,22 @@ Pure fits use [Philipp Bühler, KIT, 2025](https://doi.org/10.35097/p0rr2jc5wmf0
 Each row has 2,304 paired trials across two pure fits, four generating laws, four off-grid truths, nine offsets and eight noise repeats. Seed 2602 selected 3° at 4% and 4° at 3% respectively. Held error improved in all eight comparisons across both seeds. The command choice and parameter recovery were less consistent. This transfers the design only. Each synthetic fit still uses the target load's own pure axes. Neither randomization nor cross-load selection supplies measured validation.
 
 Pure fits use [Philipp Bühler, KIT, 2025](https://doi.org/10.35097/p0rr2jc5wmf0drf8), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived tables stay local.
+
+## Brush V27 frozen trajectory replay
+
+[Run V27](GUIDE.md#check-brush-v27-and-thermal-t15) · [Fit and replay](../brush_trajectory27.py) · [Wheel ledger](SIMULATION_REVIEW.md#c1-single-wheel-work)
+
+Can four competing steady models anticipate a trajectory when all four miss part of the physics? Use two pure-axis fits at each of 4 and 6 kN from [Philipp Bühler, KIT, 2025](https://doi.org/10.35097/p0rr2jc5wmf0drf8), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep the archive and derived reports local. Only the underlying pure curves come from the bench. All maneuver targets are synthetic.
+
+Freeze V26's two base commands and one of its proposed third commands (1% at 3°, 7% at 4°, 4% at 3°, all braking). Generate static readings using the V19 dissipation direction with a +5% lateral stiffness and −3% lateral peak perturbation. Add independent noise of 0.5% of load per component. Fit the 441-point grid independently for each of the four V22 laws and save the per-law indices and the minimum-loss winner before replay. The arithmetic mean uses equal force weights. No test trajectory selects a law or weight.
+
+Each two-second path runs from 38 to 26 m/s. Braking varies slip with a smooth pulse while angle rises. Turn-in relaxes braking while angle rises and falls. The generator follows its equilibrium force through an illustrative 40 ms lag with linear forcing between ticks. Candidates remain static. This deliberately confounds direction and memory. The generator shares the pure curves and underlying brush structure, so this tests a specific mismatch only.
+
+| Seed 2701, two fits × 32 trials per row | Speed law | Training winner | Equal mean | Mean absolute work error, speed / winner / mean |
+| --- | ---: | ---: | ---: | ---: |
+| 4 kN braking | 7.10% | 6.58% | 6.86% | 86 / 32 / 40 J |
+| 4 kN turn-in | 7.62% | 6.66% | 7.09% | 99 / 72 / 49 J |
+| 6 kN braking | 10.29% | 9.60% | 10.00% | 145 / 74 / 33 J |
+| 6 kN turn-in | 10.75% | 9.77% | 10.28% | 232 / 176 / 58 J |
+
+Force columns average the per-trial vector RMS divided by load. Seed 2702 repeated the same force ranking and the same split in work winners. The ensemble gave the smallest integrated work error in three of four rows, even though the calibration winner always had lower force RMS. Opposite signed errors can cancel over a whole maneuver. Fewer than 0.2% of samples in each pooled row had both target components inside the four-law ranges. Do not use model spread as a confidence interval. V28 should vary lag and direction separately, then score onset and release as well as total work.

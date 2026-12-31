@@ -330,3 +330,19 @@ On seed 23012 the adaptive model crossed half for 413 drifting sensors and only 
 | Capacity | 0.182 | 0.193 | 0.216 | — |
 
 All errors are W/K. In the drift case the constrained correction reduced redraw indications above half from 394 to 44. Stale calibration yielded 322. Seed 23012 gave 29 vs 335. Stable and matched-drift results coincide after correction because the paired synthetic drift cancels exactly, leaving the same reference noise. That ideal transfer assumption is strong. Pressure RMSE in the drift case stayed near 0.58 kPa on seed 23011. Fresh calibration did little for a real thermal ramp or changed capacity. Test partial transfer and independent rechecks before using this technique outside the study.
+
+## T15 calibration expiry
+
+[Run T15](GUIDE.md#check-brush-v27-and-thermal-t15) · [Experiment](../thermal_expiry.py)
+
+Repeat T14 with a second set of eight independent reference pairs. Compare the two estimated changes over the observation period. Each estimate has a 0.25 K noise scale. A difference above twice the combined standard deviation (0.707 K) expires the first check. This is an experimental discrepancy rule. It gives no time-based lifetime. Missing checks cannot authorize transfer. All simulated replacements use a complete new reference. Compare retaining the first, selectively refreshing and always replacing it with the second. All three use T14's three-point uncertainty treatment.
+
+| Drift case, seed 23011, 512 paired trials | First reference expired | Link RMSE retained → selective refresh → latest (W/K) |
+| --- | ---: | ---: |
+| Both valid | 16 | 0.204 → 0.202 → 0.201 |
+| Half the drift transferred | 247 | 0.323 → 0.237 → 0.201 |
+| Stale, no transfer | 507 | 0.483 → 0.208 → 0.201 |
+| First reference biased by +1 K | 383 | 0.282 → 0.215 → 0.201 |
+| Both biased by +1 K | 16 | 0.282 → 0.286 → 0.294 |
+
+Stable controls reverse the old and current rig conditions. Across stable and drift, seeds 23011 and 23012 expired 504–509 fully stale and 247–304 partially transferred checks per 512. The shared offset cancels exactly, giving the same 16 and 26 expirations as valid controls. Pressure does not reliably expose this failure either. With drift on seed 23011, selective refresh reduced link error for partial transfer while pressure RMSE rose from 0.574 to 0.576 kPa. The second noise draw is independent, but the reference method may share a systematic error. T16 needs an independent physical reference or known input and a way to abstain when that evidence is absent.
