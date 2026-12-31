@@ -396,3 +396,23 @@ Each entry averages per-fit vector RMS divided by load across the two loads, two
 Selecting by mean error across both angles at 4 kN chose gated. At 6 kN it improved on speed by 0.520 percentage points. Selecting at 6 kN chose lateral, improving by just 0.047 points at 4 kN. The rule transfers with target-load pure curves supplied. Selection is retrospective and the perturbed rows share measurements. Keep the default and next test sensitivity to lateral stiffness and peak variation independently at intermediate angles.
 
 Data from [Philipp Bühler, KIT, 2025](https://doi.org/10.35097/p0rr2jc5wmf0drf8), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived rows stay local.
+
+## Brush V23 lateral stiffness and peak
+
+[Run V23](GUIDE.md#inspect-brush-v23-sensitivity). Apply a 3 × 3 grid of 0.95, 1 and 1.05 multipliers independently to lateral stiffness and lateral peak force. Keep the dimensionless tails, longitudinal fit, V22 row labels, both pure fits and nine offset pairs unchanged. Recompute the adhesion boundary and direction inside each prediction. All nominal errors must replay V22 to within 10⁻¹² of load. These offsets probe sensitivity. They have no assigned calibration probability.
+
+| Perturbation | 1° speed | 1° gated | 5° lateral |
+| --- | ---: | ---: | ---: |
+| Nominal | 5.689% | 5.693% | 4.408% |
+| Stiffness −5% | 5.818% | 5.826% | 3.942% |
+| Stiffness +5% | 5.726% | 5.723% | 4.936% |
+| Peak −5% | 5.488% | 5.495% | 4.613% |
+| Peak +5% | 5.902% | 5.902% | 6.698% |
+
+Values are means of normalized vector RMS over the two loads, repeats and offset pairs for each angle. At 1°, speed won six of nine property combinations, gated won two and demand won one. All three changes of winner occur at +5% stiffness. At 5°, lateral won all nine, yet its error rose to 7.451% when both parameters increased. The ranking alone conceals substantial parameter sensitivity. No adjustment is promoted.
+
+### Virtual test design
+
+At 2°, 3° and 4° with 1–8% braking slip, estimate the derivatives of normalized Fx and Fy against fractional stiffness and peak changes using central ±5% steps. Stack the two 2 × 2 matrices for each command pair. Score the pair by the smallest singular value in the least favorable load, fit and direction law. Equal weight on both force axes and parameters is a design assumption. The best of 276 pairs was **2° at 1% braking and 4° at 6% braking**, scoring 0.362 versus a median 0.129. This is a local sensitivity proposal. Neither command supplies measured intermediate-angle validation. Next check command placement against force noise, angle offsets and smaller derivative steps.
+
+Source [Philipp Bühler, KIT, 2025](https://doi.org/10.35097/p0rr2jc5wmf0drf8), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived rows stay local.

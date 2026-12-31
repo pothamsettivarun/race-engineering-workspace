@@ -260,3 +260,26 @@ With the fixed T2 fit, generate independent noise and bias for 128 captures at e
 Seed 22011 repeated the joint results at 0.841 and 0.654 kPa. Both seeds use the same physics. Under nominal properties and the first seed, skin and pressure alone slightly favored the fixed forecast (0.464 vs 0.477 kPa). On the half-link control with both extra probes, joint averaging reduced error from 0.822 to 0.407 kPa.
 
 **Identification remains open.** In the first off-grid run, skin and pressure alone gave coupling RMSE of 1.275 W/K for joint averaging versus 0.750 W/K for fixed nominal coupling. Brake temperature error remained 38.68 K. With both probes the corresponding joint errors were 0.719 W/K and 0.53 K. A better pressure prediction can mask a worse physical parameter estimate. Next, combine multiple starting temperatures with shared properties, then forecast a separate cooling run and check grid resolution. No real brake or tire accuracy is inferred.
+
+## T11 multi-run identification
+
+[Run T11](GUIDE.md#compare-thermal-t11-cooling-runs). Can earlier unpowered cooling runs identify the brake-to-rim heat path for a separate run? Reuse the T10 likelihood, T2 calibration and sensor assumptions. Compare 81 candidates with a nested 135-candidate grid adding conductance factors 0.75 and 1.25. The finer grid also changes the discrete prior mass. Test 16 intermediate combinations of link (0.8 or 1.2 times nominal), capacity (0.9 or 1.1 independently) and pressure gain (0.993 or 1.007). Keep the starting tire temperatures constant and vary brake temperature relative to the rim. There are 32 draws per combination per seed.
+
+Each run has independent sensor noise, pressure bias and inferred initial temperatures. The two training protocols reuse paired noise. The target has a separate noise draw and starts 70 K above the rim. Only readings through 300 s enter inference. Score the target pressure from 360 s onward.
+
+- **Target** uses the target history alone.
+- **Repeat** combines two earlier +70 K runs with the target.
+- **Frozen** weights properties using +10 K and +130 K runs. Target readings update the local state and screen physical feasibility.
+- **Varied** adds target evidence to those two varied histories.
+
+Add log evidence across independent runs for each shared property candidate. Suppress a candidate only where its posterior mean contains a nonpositive absolute temperature. Abort if none remain. This heuristic screen leaves the underlying Gaussian update unconstrained. In the shared fine grid with skin and pressure alone, seed 23011 rejected 384, 0, 33, 39 and 35 out of 69,120 candidate evaluations per respective run (low, hot, two repeats, target). The layout with both extra probes rejected none. Every capture retained support.
+
+| Fine grid, seed 23011 | Target | Repeat | Frozen | Varied |
+| --- | ---: | ---: | ---: | ---: |
+| Shared link, skin and pressure, link RMSE (W/K) | 0.992 | 1.410 | 1.036 | 1.181 |
+| Shared link, both extra probes, link RMSE (W/K) | 0.258 | 0.209 | 0.158 | 0.159 |
+| Shared link, both extra probes, pressure RMSE (kPa) | 0.568 | 0.578 | 0.583 | 0.577 |
+| Changed link, both extra probes, link RMSE (W/K) | 0.253 | 0.768 | 1.342 | 0.985 |
+| Changed link, both extra probes, pressure RMSE (kPa) | 0.567 | 0.596 | 0.675 | 0.613 |
+
+The shift switches target conductance between 0.8 and 1.2 times nominal while preserving training histories and noise. A finer grid with both probes lowered shared-link error for varied histories from 0.619 to 0.159 W/K. Seed 23012 reproduced 0.161 W/K on the shared case and 0.990 W/K after the change. Pressure improvement was inconsistent across seeds. With skin and pressure alone, the shared estimate still confounds properties. Next test partial pooling and an explicit change model against independent cooling sequences before reusing a previous fit. These are synthetic stress tests only.

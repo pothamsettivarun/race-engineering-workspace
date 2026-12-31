@@ -999,6 +999,22 @@ python thermal_coupling.py --repeats 128 --seed 22010 --output output/coupling.j
 
 Repeat with seed 22011 and a fresh path. In [T10](TIRE_HEAT.md#t10-heat-path-uncertainty) compare `results` for latent and both-probe layouts, especially pressure and link RMSE under `off_grid`. Effective model count is the mean reciprocal sum of squared weights. All captures are synthetic.
 
+### Inspect Brush V23 sensitivity
+
+```powershell
+python brush_sensitivity23.py output/kit.tar --output output/sensitivity23.json
+```
+
+Use the same KIT archive as V22. In [V23](TRANSIENT_TIRE_RESEARCH.md#brush-v23-lateral-stiffness-and-peak), compare `summary` at 1° and 5° for isolated and paired property changes. The two `virtual_design` commands are proposals for future testing.
+
+### Compare Thermal T11 cooling runs
+
+```powershell
+python thermal_multirun.py --seed 23011 --repeats 32 --output output/multirun.json
+```
+
+Repeat with seed 23012 and a new path. In [T11](TIRE_HEAT.md#t11-multi-run-identification), compare `shared` and `shift` for both grids. Read the rejected candidates under `screen` alongside link and pressure errors. The target run uses a separate synthetic capture.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

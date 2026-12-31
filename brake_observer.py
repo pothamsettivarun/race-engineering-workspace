@@ -71,7 +71,7 @@ class Observer:
         for name,(b,j) in [('unchanged',(base,jac)),('scheduled',linear(True))]:
             self.forward[name] = (b[held,3],j[held,3])
 
-    def estimate(self,observations,*,evidence=False):
+    def _update(self,observations):
         y = np.asarray(observations,float)
         if y.ndim!=3 or y.shape[1]!=len(self.center) or y.shape[2]<=max(self.columns) or not len(y):
             raise ValueError('Pass only the complete observation window.')
@@ -80,6 +80,17 @@ class Observer:
             raise ValueError('Missing selected sensor data.')
         delta = residual.reshape(len(y),-1)@self.gain.T
         initial = self.prior+delta
+        return initial,delta,residual
+
+    def admissible(self,observations):
+        """Check temperature support separately for each independent observation."""
+        initial,_,_ = self._update(observations)
+        if not np.isfinite(initial).all():
+            raise ValueError('Nonfinite inferred state.')
+        return (initial[:,:-1]>0).all(axis=1)
+
+    def estimate(self,observations,*,evidence=False):
+        initial,delta,residual = self._update(observations)
         if not np.isfinite(initial).all() or initial[:,:-1].min()<=0:
             raise ValueError('Unphysical inferred temperatures.')
         forecasts = {key:b+delta@j.T for key,(b,j) in self.forward.items()}
@@ -88,7 +99,7 @@ class Observer:
         # Marginal log density up to a constant shared by equal sensor layouts.
         # Evaluate the ridge objective directly to avoid subtracting large terms.
         z = delta/self.widths
-        err = residual.reshape(len(y),-1)-z@self.design.T
+        err = residual.reshape(len(initial),-1)-z@self.design.T
         return initial,forecasts,-.5*((err*err).sum(axis=1)+(z*z).sum(axis=1)+self.logdet)
 
 
