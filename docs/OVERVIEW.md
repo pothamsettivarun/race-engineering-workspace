@@ -1668,6 +1668,8 @@ The local HTML experiment report records the setup differences, active checks, p
 
 [Pre-session checks](GUIDE.md#run-pre-session-checks) give each saved experiment a run sheet, acquisition checklist and rehearsal using a historical IBT. Check the channel, setup, session and tire evidence before reserving new recordings for scoring. Manual confirmations are exported on request and reset on reload.
 
+[Post-run verification](GUIDE.md#verify-runs-and-resume-an-experiment) checks one to four new recordings against the frozen run order and keeps progress snapshots separate from scored results. Resume or export a saved revision, review matched pair counts and see which setup comes next without exposing the pace comparison.
+
 [Same-setup drift](GUIDE.md#check-against-same-setup-drift) compares a saved crossover with a matching earlier A/A result. Stint checks eight distinct recordings in four chronological sessions, separates telemetry and tire-documented evidence, and reports how the comparison changes when each session loses one pair. Export retains the selected result IDs.
 
 [Cross-event repeatability](GUIDE.md#check-repeatability-across-events) groups exact candidate signatures by verified original event ID. It pools matched laps within each event and compares the event medians, reporting direction counts, median absolute deviation and sensitivity to removing one event. It requires two events containing both setups with comparable laps. Selecting the same settings instead measures drift against a common earliest reference. The local experiment export includes the last loaded event summary. The automatic inventory also lists repeated settings and recurring comparisons using original lap eligibility.

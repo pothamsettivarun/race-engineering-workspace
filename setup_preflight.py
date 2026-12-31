@@ -39,6 +39,12 @@ def rehearsal(data,plan,run):
     sha = (run.get('recording') or {}).get('sha256')
     if sha not in plan['recordings']:
         raise ValueError('Choose an original from the frozen plan history. New test data stays separate.')
+    return inspect_run(data,plan,run)[0]
+
+
+def inspect_run(data,plan,run):
+    """Shared native-sample audit. The caller controls history vs fresh eligibility."""
+    sha = run['recording']['sha256']
     log = open_recording(data,run)
     row = source(analyze(log.path,recording_sha=sha))
     if list(scope(row))!=plan['scope']:
@@ -83,8 +89,9 @@ def rehearsal(data,plan,run):
         issues.append('At the minimum. Allow one extra matched pair for the removal check.')
     if documented<plan['minimum']:
         issues.append('Insufficient tire records. Document all four wheels and any service.')
-    return dict(filename=run['filename'],sha256=sha,setup=code,session_known=bool(group),eligible=len(row['laps']),
+    report = dict(filename=run['filename'],sha256=sha,setup=code,session_known=bool(group),eligible=len(row['laps']),
                 usable=usable,documented=documented,issues=issues,missing_channels=missing,excluded=dict(exclusions))
+    return report,dict(row,session_group=group,context=ctx)
 
 
 def prepare(data,key,folders,briefs,lookup,load,rid=None):

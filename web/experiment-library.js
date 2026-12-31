@@ -157,6 +157,67 @@ const ExperimentLibrary=(()=>{
       }catch(e){loaded=false;body.textContent=e.message;}
     };
   }
+  function progress(host,history,plan,checks,change){
+    const items=history.items;
+    const order=plan.orders.join('');
+    function show(selected){
+      const item=items[selected],report=item?.check,runs=report?.runs||[],n=runs.length;
+      const next=n===4?'All four runs checked':'Next · Session '+(1+Math.floor(n/2))+' · Run '+(1+n%2)+' · Setup '+order[n];
+      const summary=n<4?'':!report.enough_pairs?'Too few usable pairs to meet the plan.':
+        !report.enough_documented?'Telemetry minimum met. Tire records are incomplete or differ.':
+        'Both pair minimums met. Score separately to reveal pace.';
+      const options=items.map((it,i)=>'<option value="'+i+'" '+(i===selected?'selected':'')+'>'+
+        esc(date(it.saved_at))+' · '+it.check.runs.length+' / 4 · '+esc(it.id.slice(0,7))+(it.stale?' · Review':'')+'</option>');
+      const revision=items.length?'<div class="result-actions"><label>Saved progress<select class="progress-revision">'+
+        options.join('')+'</select></label><button type="button" class="resume-runs">Select saved runs</button>'+
+        '<button type="button" class="export-check">Export check</button></div>':'';
+      const rows=[...order].map((code,i)=>{
+        const r=runs[i];
+        return ['S'+(1+Math.floor(i/2))+' · '+(1+i%2)+' · '+code,r?.filename??(i===n?'Next':'—'),
+          r?r.usable+' / '+r.eligible:'—',r?.documented??'—'];
+      });
+      const sessions=(report?.sessions||[]).map((s,i)=>{
+        const detail=[s.reason,...Object.entries(s.excluded).map(([k,v])=>k+' × '+v)].filter(Boolean);
+        return '<p><b>Session '+(i+1)+'</b> · '+s.usable+' usable pairs · '+s.documented+' with tire records'+
+          (detail.length?'<br><span class="quiet">'+esc(detail.join(' · '))+'</span>':'')+'</p>';
+      }).join('');
+      const issues=runs.map((r,i)=>{
+        const reasons=[...r.issues,...Object.entries(r.excluded).map(([k,v])=>k+' × '+v)];
+        return reasons.length?'<p><b>'+esc(r.filename)+'</b> · '+esc(reasons.join(' · '))+'</p>':'';
+      }).join('');
+      host.innerHTML=revision+(history.issues?'<p class="reverse">Unreadable checks skipped · '+history.issues+'</p>':'')+
+        '<p class="progress-next"><b>'+n+' / 4</b> '+next+'</p>'+
+        (item?.stale?'<p class="reverse">Original missing or tire records changed. Restore the files or verify again.</p>':'')+
+        (n?table(['Run','Recording','Usable / eligible','Tire records'],rows)+sessions:'')+
+        (summary?'<p class="'+(report.enough_documented?'quiet':'reverse')+'">'+summary+'</p>':'')+
+        (issues?'<details><summary>Run warnings and exclusions</summary>'+issues+'</details>':'')+
+        (n<4&&n?'<p class="quiet">To resume, select saved runs and add the next recording.</p>':'');
+      if(!n)return;
+      host.querySelector('select').onchange=e=>{
+        checks.forEach(x=>x.checked=false);
+        change();
+        show(Number(e.target.value));
+      };
+      host.querySelector('.export-check').onclick=()=>download(JSON.stringify(item,null,2),'stint-progress-'+item.id.slice(0,10));
+      const button=host.querySelector('.resume-runs');
+      const saved=new Set(runs.map(r=>r.run_id));
+      if(checks.filter(x=>saved.has(x.value)).length!==n){
+        button.disabled=true;
+        button.textContent='Runs unavailable';
+      }
+      button.onclick=()=>{
+        checks.forEach(x=>x.checked=saved.has(x.value));
+        change();
+      };
+    }
+    show(0);
+    return item=>{
+      const i=items.findIndex(x=>x.id===item.id);
+      if(i>=0)items[i]=item;
+      else items.unshift(item);
+      show(i>=0?i:0);
+    };
+  }
   function display(data,preferred){
     const {frozen:f,results}=data,p=f.plan,k=p.setting;
     const options=data.candidates;
@@ -166,12 +227,15 @@ const ExperimentLibrary=(()=>{
       <p>${p.orders.join(' / ')} · ${p.minimum}+ pairs per session · ${esc(p.scope[2]||'Default layout')} · Build ${esc(p.scope[3])}</p>
       <button type="button" class="export-plan">Download plan</button>
       <details class="preflight"><summary>Pre-session checks</summary><div class="prep-body"></div></details>
-      <details class="choose-test" ${results.length?'':'open'}><summary>Score four new recordings</summary>
-      <p class="quiet">Select two runs from each of two new sessions. Stint checks order by recording time and rebuilds lap eligibility from the originals. Worksheet exclusions do not apply.</p>
+      <details class="choose-test" ${results.length?'':'open'}><summary>Post-run checks · Score four new recordings</summary>
+      <div class="run-progress"></div>
+      <p>Select all runs so far to verify without revealing pace. Scoring needs two runs from each of two fresh sessions.</p>
+      <p class="quiet">Stint checks original files in recording order. Worksheet exclusions do not apply.</p>
       ${options.length?'<div class="test-files">'+options.map(r=>'<label><input type="checkbox" value="'+esc(r.id)+'"><span>'+esc(r.filename)+
         ' · '+esc(date(r.recorded_at))+'</span></label>').join('')+'</div>':''}
-      ${options.length<4?'<p>Found '+options.length+' newer recordings for this car, layout and build. Import four qualifying runs and select Refresh.</p>':''}
-      <button type="button" class="score-test" disabled>Score selected runs</button> <span class="chosen-count">0 / 4</span>
+      ${options.length<4?'<p>Found '+options.length+' newer recordings. Select Refresh after each import.</p>':''}
+      <div class="result-actions"><button type="button" class="verify-runs" disabled>Verify and save progress</button>
+      <button type="button" class="score-test" disabled>Score selected runs</button> <span class="chosen-count">0 / 4 selected</span></div>
       <p role="status" class="score-status"></p></details>
       ${results.length?`<div class="result-actions"><label>Saved results<select class="test-history">
       ${results.map((r,i)=>'<option value="'+i+'">'+esc(date(r.saved_at))+' · '+r.evidence.result.events.map(e=>e.provisional.pairs.length).join(' / ')+' pairs</option>').join('')}
@@ -180,22 +244,45 @@ const ExperimentLibrary=(()=>{
     q('.export-plan').onclick=()=>download(data.download,'stint-plan-'+active.slice(0,10));
     const checks=[...target.querySelectorAll('.test-files input')],chosen=()=>checks.filter(x=>x.checked).map(x=>x.value);
     const score=q('.score-test'),status=q('.score-status');
+    const verify=q('.verify-runs'),host=q('.run-progress');
     function change(){
+      status.textContent='';
       const n=chosen().length;
+      verify.disabled=!n;
       checks.forEach(x=>x.disabled=!x.checked&&n>=4);
       score.disabled=n!==4;
-      q('.chosen-count').textContent=n+' / 4';
+      q('.chosen-count').textContent=n+' / 4 selected';
     }
     checks.forEach(x=>x.onchange=change);
+    const saved=progress(host,data.progress,p,checks,change);
+    verify.onclick=async()=>{
+      const id=revision;
+      verify.disabled=score.disabled=true;
+      host.inert=true;
+      checks.forEach(x=>x.disabled=true);
+      status.textContent='Verifying original recordings and matching completed sessions…';
+      try{
+        const item=await post('/api/experiments/verify',{id:active,runs:chosen()});
+        if(id===revision){
+          saved(item);
+          change();
+          status.textContent='Progress saved. Pace remains hidden.';
+          host.scrollIntoView({block:'center'});
+        }
+      }catch(e){if(id===revision){change();status.textContent=e.message;}}
+      finally{host.inert=false;}
+    };
     score.onclick=async()=>{
       const id=revision;
-      score.disabled=true;
+      verify.disabled=score.disabled=true;
+      host.inert=true;
       checks.forEach(x=>x.disabled=true);
       status.textContent='Checking original recordings and tire service evidence…';
       try{
         const res=await post('/api/experiments/score',{id:active,runs:chosen()});
         if(id===revision)await refresh(active,res.result_id);
-      }catch(e){if(id===revision){status.textContent=e.message;change();}}
+      }catch(e){if(id===revision){change();status.textContent=e.message;}}
+      finally{host.inert=false;}
     };
     if(results.length){
       const select=q('.test-history');

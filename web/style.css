@@ -485,6 +485,12 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
 #experiment-library .preflight .result-actions label{margin:0}
 #experiment-library .prep-list label{display:flex;align-items:start;gap:8px;line-height:1.4;padding:5px 0;margin:0}
 #experiment-library .prep-list input{margin:2px 0 0}
+#experiment-library .choose-test .chosen-count{align-self:center;color:#b2bac3}
+#experiment-library .run-progress{border-bottom:1px solid var(--line);margin:8px 0}
+#experiment-library .run-progress .result-actions label{margin:0}
+#experiment-library .progress-next{display:flex;gap:12px;align-items:center}
+#experiment-library .progress-next b{font-size:17px;color:var(--blue);white-space:nowrap}
+#experiment-library .run-progress :is(th,td):nth-child(2){width:34%;text-align:left}
 #experiment-library .prep-report:not(:empty){padding-left:10px;border-left:2px solid var(--line)}
 #experiment-library .score-panels{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 #experiment-library .drift-dates{display:flex;gap:4px 18px;flex-wrap:wrap;line-height:1.4;margin-bottom:6px}

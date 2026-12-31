@@ -7,6 +7,7 @@ import gzip
 import garage
 import experiment_library
 import setup_preflight
+import setup_progress
 from functools import lru_cache
 import hashlib
 import json
@@ -740,6 +741,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(experiment_library.catalog(DATA))
                 else:
                     item = experiment_library.detail(DATA,key)
+                    item['progress'] = setup_progress.history(DATA,key)
                     item['repeats'] = experiment_library.repeat_options(DATA,item['frozen']['plan']) if item['results'] else []
                     item['candidates'] = experiment_library.candidates(item['frozen']['plan'],catalog(DATA)['runs'],worksheet_run)
                     self.reply(item)
@@ -911,6 +913,8 @@ class Handler(BaseHTTPRequestHandler):
                                                    setup_summary,load_run,rid))
             elif url.path == '/api/experiments/validate':
                 self.reply(experiment_library.validate_results(DATA,body))
+            elif url.path == '/api/experiments/verify':
+                self.reply(setup_progress.verify(DATA,body.get('id'),body.get('runs'),load_run,atomic_json,LOCK))
             elif url.path == '/api/experiments/score':
                 self.reply(experiment_library.evaluate(DATA,body.get('id'),body.get('runs'),load_run,atomic_json,LOCK))
             elif url.path == '/api/spotter/fuel':

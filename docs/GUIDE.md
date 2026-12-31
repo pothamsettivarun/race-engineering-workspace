@@ -551,6 +551,16 @@ Open a saved plan under **Compare Stints → Experiment library → Pre-session 
 
 A successful historical check cannot guarantee valid pairs across files. After collecting two fresh sessions, score the recordings and check the exclusions.
 
+#### Verify runs and resume an experiment
+
+After logging stops, import each completed IBT. Open **Compare Stints → Experiment library**, choose the frozen plan and select **Refresh**. Open **Post-run checks**. Verification is optional and does not reveal pace differences or change the saved plan.
+
+1. Select all recordings collected so far, starting with session 1, run 1. Choose **Verify and save progress**. Stint orders them by recording time. A setup mismatch, tied timestamp, wrong session or reused file prevents a new snapshot. The previous check remains intact.
+2. Review the four slots and the next requested setup. Usable counts are individual laps. Once both recordings of a session exist, Stint matches them under the frozen rules and shows usable pairs and the subset with comparable tire documentation. Expand warnings for exclusion reasons. Four checked files can still yield too few pairs.
+3. To continue after reload, choose a saved revision, click **Select saved runs**, add the next recording and verify again. Switching revisions clears the current file selection. Identical evidence reuses its snapshot. **Export check** saves a private JSON record with filenames, recording and service fingerprints, counts and warnings.
+4. Review flags on refresh if an original is absent or a service sheet changed. Reverify to check the full file contents and save revised evidence. A stored check describes its original inputs. Missing or damaged records must be restored before they can be relied on.
+5. When ready, select the four recordings and choose **Score selected runs** to compute pace and save a separate result. Scoring reopens the recordings and current tire records. A progress snapshot is never substituted for a source file.
+
 #### Check against same-setup drift
 
 Start with two same-setup A/A sessions, then run a separate two-session crossover. Save both plans with the same A configuration, car, layout, simulator build, analysis settings and pair minimum. Aim for at least one more eligible pair per session than the frozen minimum. Document tires for every run.
