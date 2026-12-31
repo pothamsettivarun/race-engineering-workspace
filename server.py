@@ -738,6 +738,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(experiment_library.catalog(DATA))
                 else:
                     item = experiment_library.detail(DATA,key)
+                    item['repeats'] = experiment_library.repeat_options(DATA,item['frozen']['plan']) if item['results'] else []
                     item['candidates'] = experiment_library.candidates(item['frozen']['plan'],catalog(DATA)['runs'],worksheet_run)
                     self.reply(item)
             elif url.path == '/api/runs':
@@ -901,6 +902,8 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == '/api/experiments/save':
                 with LOCK:
                     self.reply(experiment_library.save(DATA,body.get('frozen'),body.get('name'),atomic_json))
+            elif url.path == '/api/experiments/validate':
+                self.reply(experiment_library.validate_results(DATA,body))
             elif url.path == '/api/experiments/score':
                 self.reply(experiment_library.evaluate(DATA,body.get('id'),body.get('runs'),load_run,atomic_json,LOCK))
             elif url.path == '/api/spotter/fuel':

@@ -540,6 +540,18 @@ Open **Compare Stints → Experiment library**. The library is local to this Sti
 
 Plans and scored snapshots live in `data/setup-experiments/`. The saved results describe the files at scoring time. A later change to the evidence does not silently update those snapshots. Refresh and score again to check the new evidence. A damaged record is skipped and counted in the library. Preserve the local file for investigation.
 
+#### Check against same-setup drift
+
+Start with two same-setup A/A sessions, then run a separate two-session crossover. Save both plans with the same A configuration, car, layout, simulator build, analysis settings and pair minimum. Aim for at least one more eligible pair per session than the frozen minimum. Document tires for every run.
+
+1. Score each plan in the library. Select the crossover and the result revision you want to review.
+2. Open **Check against same-setup drift**, select the earlier A/A result and choose **Check drift**. The menu shows the save time and short result ID. The report shows recording starts. Four distinct sessions and eight distinct files are required, with both A/A sessions first.
+3. Read the telemetry and tire-documented panels separately. A/A measures second run minus first. AB and BA both measure B minus A. Opposite signs or a zero median prevent a consistent direction.
+4. Compare the smaller absolute crossover median with the larger absolute A/A median. Equality counts as within drift. The removal column gives the minimum and maximum medians across all ways to omit one pair in that session. A dash means the remaining pairs would fall below the frozen minimum.
+5. The removal margin uses the weakest crossover change in the original direction minus the largest absolute A/A shift, allowing a deletion in each session. A nonpositive margin means the separation can disappear. **Export drift check** saves a private JSON report with both plan IDs, both result IDs, session IDs, timestamps and per-session summaries.
+
+These are descriptive checks on saved evidence. A positive margin does not establish statistical significance or control for every weather, tire or driver difference. The comparison uses the selected revisions even if newer records exist. Rescore the underlying experiments when evidence changes.
+
 #### Score the four new recordings
 
 For offline scoring, save the downloaded plan as `output/plan.json`. Substitute the paths to your four new recordings below. Use unique output filenames.

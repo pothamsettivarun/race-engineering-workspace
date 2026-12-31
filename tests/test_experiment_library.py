@@ -32,6 +32,19 @@ def document(ids):
         (folder/(sha+'.json')).write_text(json.dumps(sheet),encoding='utf8')
 
 
+def repeat_fixture(root,frozen):
+    saved=library.save(server.DATA,frozen,'A/A baseline',server.atomic_json)
+    ids=[]
+    for i,seconds in enumerate([60,60.04,60,59.97]):
+        path=root/f'repeat-{i}.ibt'
+        make_log(path,controlled=True,epoch=1700004000+700*i,event_id=301+i//2,
+                 arb=4,tire_offset=0,lap_seconds=seconds)
+        ids.append(server.import_run(path)['id'])
+    document(ids)
+    result=library.evaluate(server.DATA,saved['plan_id'],ids,server.load_run,server.atomic_json,server.LOCK)
+    return saved['plan_id'],result['result_id']
+
+
 class LibraryTests(unittest.TestCase):
     def setUp(self):
         folder=tempfile.TemporaryDirectory()
@@ -64,6 +77,38 @@ class LibraryTests(unittest.TestCase):
         bad.mkdir()
         (bad/'plan.json').write_text('invalid')
         self.assertEqual(library.catalog(self.data)['issues'],1)
+
+    def test_validate_two_pinned_snapshots(self):
+        from setup_validation import compare
+        from experiment import fingerprint
+        import copy
+        self.save()
+        plan=server.check_repeatability(server.load_run(self.b),server.load_run(self.a),dict(minimum=2))
+        key,token=repeat_fixture(self.root,plan)
+        ids=fixtures(self.root,2,6)
+        request=dict(repeat_plan=key,repeat_result=token,contrast_plan=self.key,
+                     contrast_result=self.score(ids)['result_id'])
+        first=library.validate_results(self.data,request)
+        self.assertEqual(first['documented']['status'],'insufficient')
+        self.assertEqual(first['provisional']['status'],'mixed_direction')
+        self.assertAlmostEqual(first['provisional']['max_drift_s'],.04,places=3)
+        document(ids)
+        later=dict(request,contrast_result=self.score(ids)['result_id'])
+        self.assertEqual(library.validate_results(self.data,later)['documented']['status'],'mixed_direction')
+        self.assertEqual(library.validate_results(self.data,request),first)
+        with self.assertRaisesRegex(ValueError,'missing'):
+            library.validate_results(self.data,dict(request,repeat_result='0'*64))
+        control=library.detail(self.data,key)['results'][0]
+        for kind in ['session','files','time']:
+            row=copy.deepcopy(library.detail(self.data,self.key)['results'][0])
+            e=row['evidence']['result']['events'][0]
+            if kind=='time':
+                row['evidence']['files'][e['files'][0]]['recorded_at']='2000-01-01T00:00:00Z'
+            else:
+                e[kind]=control['evidence']['result']['events'][0][kind]
+            row['id']=fingerprint(row['evidence'])
+            with self.assertRaisesRegex(ValueError,'distinct'):
+                compare(plan,control,self.frozen,row)
 
     def test_score_reuse_and_service_revision(self):
         self.save()

@@ -47,6 +47,56 @@ const ExperimentLibrary=(()=>{
           (Object.keys(e.excluded).length?'<p>Exclusion reasons · '+reasons(e.excluded)+'</p>':'')+'</details>';
       }).join('');
   }
+  function validationPanel(host,repeats,record){
+    const box=document.createElement('details');
+    box.className='drift-check';
+    box.innerHTML='<summary>Check against same-setup drift</summary>';
+    host.append(box);
+    if(!repeats.length){
+      box.innerHTML+='<p>Score an earlier A/A test with the same baseline, car, layout, build, analysis rules and pair minimum to compare drift.</p>';
+      return;
+    }
+    box.innerHTML+='<div class="result-actions"><label>Earlier A/A result<select>'+
+      repeats.map((r,i)=>'<option value="'+i+'">'+esc(r.name)+' · '+esc(date(r.saved_at))+' · '+esc(r.result_id.slice(0,7))+'</option>').join('')+
+      '</select></label><button type="button">Check drift</button></div><div role="status"></div>';
+    const choice=box.querySelector('select'),button=box.querySelector('button'),output=box.querySelector('[role=status]');
+    const labels={
+      insufficient:'Too few pairs in at least one session.',
+      mixed_direction:'The crossover changed direction.',
+      zero_contrast:'One or both crossover medians were zero.',
+      within_drift:'At least one crossover median falls within A/A drift.',
+      at_minimum:'Both exceeded drift. Too few pairs to check removal.',
+      pair_sensitive:'Removing pairs can erase the margin over drift.',
+      separated:'Both exceed drift even after removing pairs.'
+    };
+    function panel(title,v){
+      const precise=v=>v==null?'—':(v>=0?'+':'')+v.toFixed(v===Number(v.toFixed(3))?3:5)+' s';
+      const range=([a,b])=>a===b?precise(a):precise(a)+' to '+precise(b);
+      return '<section><h4>'+title+'</h4><p class="'+(v.status==='separated'?'':'reverse')+'">'+labels[v.status]+'</p>'+
+        (v.max_drift_s==null?'':'<p>Largest A/A drift <b>'+precise(v.max_drift_s).slice(1)+'</b>'+
+          (v.deletion_margin_s==null?'':' · Margin after removal <b>'+precise(v.deletion_margin_s)+'</b>')+'</p>')+
+        table(['Order','Pairs','Median','Remove one pair'],v.sessions.map((r,i)=>[
+          i<2?'AA '+(i+1):r.order,r.pairs,precise(r.median_s),r.deletion_range_s?range(r.deletion_range_s):'—']))+'</section>';
+    }
+    choice.onchange=()=>output.replaceChildren();
+    button.onclick=async()=>{
+      const r=repeats[choice.selectedIndex];
+      button.disabled=choice.disabled=true;
+      output.textContent='Checking four sessions…';
+      try{
+        const check=await post('/api/experiments/validate',{repeat_plan:r.plan_id,repeat_result:r.result_id,
+          contrast_plan:record.evidence.result.plan_id,contrast_result:record.id});
+        const start=i=>esc(date(check.recording_times_s[i]*1000));
+        output.innerHTML='<div class="quiet drift-dates"><span>First A/A run '+start(0)+'</span><span>First crossover run '+start(4)+'</span></div>'+
+          '<div class="score-panels">'+panel('Telemetry checks',check.provisional)+
+          panel('With tire records',check.documented)+'</div>'+
+          '<p class="quiet">A/A measures second run minus first. AB and BA measure B minus A. A dash means too few pairs. Removal tests drop one pair per session. Four sessions cannot establish a general advantage.</p>'+
+          '<button type="button">Export drift check</button>';
+        output.querySelector('button').onclick=()=>download(JSON.stringify(check,null,2),'stint-drift-'+record.id.slice(0,10)+'-'+r.result_id.slice(0,10));
+      }catch(e){output.textContent=e.message;}
+      finally{button.disabled=choice.disabled=false;}
+    };
+  }
   function display(data,preferred){
     const {frozen:f,results}=data,p=f.plan,k=p.setting;
     const options=data.candidates;
@@ -89,7 +139,11 @@ const ExperimentLibrary=(()=>{
       const select=q('.test-history');
       if(preferred)select.selectedIndex=Math.max(0,results.findIndex(r=>r.id===preferred));
       const current=()=>results[select.selectedIndex];
-      select.onchange=()=>q('.test-analysis').innerHTML=resultView(current());
+      select.onchange=()=>{
+        const host=q('.test-analysis');
+        host.innerHTML=resultView(current());
+        if(k)validationPanel(host,data.repeats,current());
+      };
       select.onchange();
       q('.export-result').onclick=()=>download(JSON.stringify(current(),null,2),'stint-result-'+current().id.slice(0,10));
     }

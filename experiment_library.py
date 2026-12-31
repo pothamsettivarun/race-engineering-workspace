@@ -11,6 +11,7 @@ from controlled_setup import checked_plan, score
 from experiment import fingerprint
 from recordings import digest, open_recording
 from setup_evidence import source
+from setup_validation import compare, compatible
 from stint_evidence import native_context
 
 
@@ -127,6 +128,34 @@ def detail(data,key):
     item=read(data,key)
     results,issues=_results(data,key)
     return dict(frozen=item,download=json.dumps(item,ensure_ascii=False,indent=2),results=results,issues=issues)
+
+
+def repeat_options(data,plan):
+    """Only list A/A snapshots matching the crossover protocol and baseline."""
+    if not plan['setting']:
+        return []
+    options = []
+    for summary in catalog(data)['items']:
+        if summary['setting'] or not summary['results']:
+            continue
+        key = summary['plan_id']
+        saved = read(data,key)
+        if compatible(saved['plan'],plan):
+            for r in _results(data,key)[0]:
+                options.append(dict(plan_id=key,name=saved['name'],result_id=r['id'],saved_at=r['saved_at']))
+    return options
+
+
+def validate_results(data,body):
+    def selected(prefix):
+        key = _id(body.get(prefix+'_plan'))
+        token = _id(body.get(prefix+'_result'))
+        item = read(data,key)
+        for r in _results(data,key)[0]:
+            if r['id']==token:
+                return item,r
+        raise ValueError('Selected evidence missing or damaged. Refresh the library.')
+    return compare(*selected('repeat'),*selected('contrast'))
 
 
 def evaluate(data,key,run_ids,load,write,lock):

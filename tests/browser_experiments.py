@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 import server
 from controlled_setup import checked_plan
-from test_experiment_library import fixtures, document
+from test_experiment_library import fixtures, document, repeat_fixture
 
 
 def check(browser,url,root):
@@ -19,6 +19,7 @@ def check(browser,url,root):
     errors=[]
     page.on('pageerror',lambda e: errors.append(str(e)))
     a,b=fixtures(root,0,2)
+    repeat=server.check_repeatability(server.load_run(b),server.load_run(a),dict(minimum=2))
     page.goto(url)
     page.locator(f'.run-button[data-run="{b}"]').click()
     page.wait_for_function('id => state.run?.id===id',arg=b)
@@ -75,6 +76,33 @@ def check(browser,url,root):
         page.set_viewport_size({'width':w,'height':max(h, int(lib.bounding_box()['height'])+230)})
         lib.evaluate("el=>el.scrollIntoView({block:'center'})")
         lib.screenshot(path=f'test-results/library-full-{w}.png')
+    drift=lib.locator('.drift-check')
+    drift.locator('summary').click()
+    assert 'Score an earlier' in drift.inner_text()
+    _,token=repeat_fixture(root,repeat)
+    lib.locator('.refresh-tests').click()
+    drift.locator('select').wait_for(state='attached')
+    drift.locator('summary').click()
+    drift.get_by_text('Check drift',exact=True).click()
+    drift.get_by_text('Export drift check').wait_for()
+    assert drift.inner_text().count('changed direction')==2
+    assert '0.040 s' in drift.inner_text()
+    with page.expect_download() as event:
+        drift.get_by_text('Export drift check').click()
+    check=json.loads(event.value.path().read_text(encoding='utf8'))
+    assert check['repeat_result']==token and check['documented']['status']=='mixed_direction'
+    for w,h in [(1440,900),(390,844)]:
+        page.set_viewport_size({'width':w,'height':h})
+        page.set_viewport_size({'width':w,'height':max(h,int(drift.bounding_box()['height'])+310)})
+        drift.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert drift.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        drift.screenshot(path=f'test-results/library-drift-{w}.png')
+    lib.locator('.test-history').select_option(index=1)
+    assert not drift.locator('[role=status]').text_content()
+    drift.locator('summary').click()
+    drift.get_by_text('Check drift',exact=True).click()
+    drift.get_by_text('Too few pairs in at least one session.').wait_for()
     assert not errors,errors
     page.close()
 
