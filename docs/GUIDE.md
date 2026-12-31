@@ -1015,6 +1015,18 @@ python thermal_multirun.py --seed 23011 --repeats 32 --output output/multirun.js
 
 Repeat with seed 23012 and a new path. In [T11](TIRE_HEAT.md#t11-multi-run-identification), compare `shared` and `shift` for both grids. Read the rejected candidates under `screen` alongside link and pressure errors. The target run uses a separate synthetic capture.
 
+### Check Brush V24 and Thermal T12
+
+Run these offline studies with a local KIT archive as described below and fresh output paths.
+
+```powershell
+python brush_robustness24.py output/kit.tar --output output/v24.json
+python thermal_adaptive.py --seed 23011 --output output/t12.json
+python thermal_adaptive.py --seed 23012 --output output/t12-repeat.json
+```
+
+In [V24](TRANSIENT_TIRE_RESEARCH.md#brush-v24-command-robustness), compare the worst joint fractional parameter RMS against the V23 pair for each noise and offset case. In [T12](TIRE_HEAT.md#t12-adaptive-conductance), compare adaptive estimates with target and varied histories across both grids. Read the redraw score alongside held-out pressure error. All simulated test commands and cooling runs are exploratory.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

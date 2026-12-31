@@ -283,3 +283,20 @@ Add log evidence across independent runs for each shared property candidate. Sup
 | Changed link, both extra probes, pressure RMSE (kPa) | 0.567 | 0.596 | 0.675 | 0.613 |
 
 The shift switches target conductance between 0.8 and 1.2 times nominal while preserving training histories and noise. A finer grid with both probes lowered shared-link error for varied histories from 0.619 to 0.159 W/K. Seed 23012 reproduced 0.161 W/K on the shared case and 0.990 W/K after the change. Pressure improvement was inconsistent across seeds. With skin and pressure alone, the shared estimate still confounds properties. Next test partial pooling and an explicit change model against independent cooling sequences before reusing a previous fit. These are synthetic stress tests only.
+
+## T12 adaptive conductance
+
+[T12](../thermal_adaptive.py) replays T11 with two explicit hypotheses. The brake-to-rim conductance persists or is drawn again uniformly from the grid. The second hypothesis preserves the joint training distribution of both capacities and pressure gain. It allows a redraw to the same value. Mix these priors with a 10% or 50% chance of redrawing, apply the first 300 s of target evidence once and average forecasts over both branches. Hold back pressure from 360 s onward for scoring. Neither truth labels nor future pressure choose the branch.
+
+Each row below uses 512 synthetic targets, seed 23011, fine grid and the 10% prior. The last column counts cases where posterior redraw mass exceeded half. It is a diagnostic threshold only.
+
+| Sensors and target | Target alone | Always pool varied starts | Adaptive | Above half |
+| --- | ---: | ---: | ---: | ---: |
+| Skin and pressure, stable | 0.992 | 1.181 | 1.170 | 0/512 |
+| Skin and pressure, changed | 0.987 | 1.273 | 1.253 | 0/512 |
+| Add rim and brake, stable | 0.258 | 0.159 | 0.183 | 23/512 |
+| Add rim and brake, changed | 0.253 | 0.985 | 0.258 | 512/512 |
+
+Errors are conductance RMSE in W/K. With both extra probes, the changed case recovered close to target-only performance. Seed 23012 gave 0.223 W/K and 511/512 above half. Stable-case error rose relative to unconditional pooling. On the coarse grid, only 24.8% of changed cases crossed half even with both probes. A 50% prior on the fine grid raised stable crossings to 13.1%. Initial-state uncertainty and the T11 admissibility screen still apply.
+
+Changed-case pressure RMSE with both probes and the fine grid was 0.575 vs 0.567 kPa for target alone on seed 23011 and 0.583 vs 0.590 on seed 23012. There is no consistent forecast gain. The shift was large, instantaneous and confined to one property. Test smaller changes and confounding sensor or capacity shifts before treating these scores as change probabilities in service.

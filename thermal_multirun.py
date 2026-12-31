@@ -65,7 +65,7 @@ def captures(net,run,start,row,noise,*,shift=False):
     return readings,target_link
 
 
-def experiment(seed=23011,repeats=32):
+def experiment(seed=23011,repeats=32,*,protocols=forecast):
     if type(repeats)!=int or repeats<1:
         raise ValueError('Require positive replicates.')
     data,known = demo()
@@ -116,12 +116,12 @@ def experiment(seed=23011,repeats=32):
             for label,grid in [('coarse',GRID),('fine',FINE)]:
                 ix = [FINE.index(row) for row in grid]
                 log_grid = np.stack(logs,axis=1)[:,ix]
-                estimates = forecast(grid,log_grid,np.asarray(pressure)[ix],np.asarray(brake)[ix])
+                estimates = protocols(grid,log_grid,np.asarray(pressure)[ix],np.asarray(brake)[ix])
                 def metrics(pred):
                     def score(k):
                         e = pred[k]-truth[k]
                         return dict(rmse=float(np.sqrt(np.mean(e*e))),bias=float(e.mean()))
-                    return dict(effective_models=float(pred['effective_models'].mean()),
+                    return dict(**pred.get('diagnostics',{}),effective_models=float(pred['effective_models'].mean()),
                                 **{k:score(k) for k in truth})
                 out[label] = {name:metrics(pred) for name,pred in estimates.items()}
                 out[label]['screen'] = dict(rejected_by_run=np.isneginf(log_grid).sum(axis=(1,2)).tolist(),

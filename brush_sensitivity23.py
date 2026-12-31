@@ -25,12 +25,14 @@ def perturb(a,stiffness,peak):
     return replace(a,brush=replace(b,stiffness_y_n=b.stiffness_y_n*stiffness,peak_y_n=b.peak_y_n*peak))
 
 
-def sensitivities(a,k,angle,law):
+def sensitivities(a,k,angle,law,step=STEP):
     """Force change per unit fractional parameter change, normalized by load."""
     def force(s,p):
         return predict(perturb(a,s,p),k,angle,law)/a.load_n
-    return np.stack([(force(1+STEP,1)-force(1-STEP,1))/(2*STEP),
-                     (force(1,1+STEP)-force(1,1-STEP))/(2*STEP)],axis=-1)
+    if not 0<step<1:
+        raise ValueError('Require a fractional step between zero and one.')
+    return np.stack([(force(1+step,1)-force(1-step,1))/(2*step),
+                     (force(1,1+step)-force(1,1-step))/(2*step)],axis=-1)
 
 
 def design(anchors):

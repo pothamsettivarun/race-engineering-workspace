@@ -416,3 +416,20 @@ Values are means of normalized vector RMS over the two loads, repeats and offset
 At 2°, 3° and 4° with 1–8% braking slip, estimate the derivatives of normalized Fx and Fy against fractional stiffness and peak changes using central ±5% steps. Stack the two 2 × 2 matrices for each command pair. Score the pair by the smallest singular value in the least favorable load, fit and direction law. Equal weight on both force axes and parameters is a design assumption. The best of 276 pairs was **2° at 1% braking and 4° at 6% braking**, scoring 0.362 versus a median 0.129. This is a local sensitivity proposal. Neither command supplies measured intermediate-angle validation. Next check command placement against force noise, angle offsets and smaller derivative steps.
 
 Source [Philipp Bühler, KIT, 2025](https://doi.org/10.35097/p0rr2jc5wmf0drf8), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived rows stay local.
+
+## Brush V24 command robustness
+
+[V24](../brush_robustness24.py) repeats the V23 virtual design on the same four pure fits. The original weakest-direction winner survives fractional derivative steps of 5%, 2%, 1% and 0.5%. The preferred pair changes when the objective becomes expected squared parameter error under hypothetical measurement noise.
+
+For each pair, stack the four normalized forces, whiten rows by assumed independent force standard deviations and use the local least-squares inverse G. Compute the nonlinear difference d in whitened force at a common command offset applied to both tests. Score the square root of ‖Gd‖² + ‖G‖²_F. This is joint RMS error in fractional lateral stiffness and peak, conditional on the same law generating and fitting the forces. Minimize the worst result over both loads, repeats, four laws and included offsets. Exclude pairs with a smallest singular value at most 10⁻¹⁰ times the largest in any model (15 of 276).
+
+| Assumed noise Fx / Fy as % load | Common offsets | Best angle and braking slip | Joint RMS | V23 pair |
+| --- | --- | --- | ---: | ---: |
+| 0.5 / 0.5 | None | 2° at 1%, 4° at 5% | 1.57% | 1.57% |
+| 0.5 / 0.5 | Angle only | 4° at 1%, 4° at 8% | 4.03% | 6.26% |
+| 0.5 / 0.5 | Both | 3° at 1%, 4° at 7% | 6.17% | 7.55% |
+| 0.5 / 1.0 | Both | 3° at 1%, 4° at 5% | 9.96% | 11.21% |
+
+Table uses 1% derivative steps. Offset hypotheses are 0 and ±0.1° in angle, 0 and ±0.001 in signed slip. Each row kept its winner across all four steps. These are sensitivity probes with assumed noise, independent force axes and common offsets. Next check held-out nonlinear recovery when the generating and fitted laws disagree. Independent intermediate-angle measurements remain necessary.
+
+Source [Philipp Bühler, KIT, 2025](https://doi.org/10.35097/p0rr2jc5wmf0drf8), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived results remain local.

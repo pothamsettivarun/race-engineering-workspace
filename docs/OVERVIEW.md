@@ -1776,7 +1776,7 @@ Stint has an optional [offline bench experiment](GUIDE.md#run-the-tire-bench-stu
 
 [Brush V21](GUIDE.md#probe-brush-v21-braking) tests both fits on shared braking rows and compares predictions at a virtual intermediate load. [Thermal T9](GUIDE.md#compare-thermal-t9-sensors) compares simulated rim and brake probes when assumed tire properties or cooling differ from the test.
 
-[Brush V22](GUIDE.md#compare-brush-v22-direction-laws) tests whether reducing force rotation at small lateral demand transfers between braking loads. [Thermal T10](GUIDE.md#compare-thermal-t10-forecasts) compares pressure forecasts and physical parameter errors across 81 synthetic model variants. [Brush V23](GUIDE.md#inspect-brush-v23-sensitivity) varies lateral stiffness and peak force independently. [Thermal T11](GUIDE.md#compare-thermal-t11-cooling-runs) evaluates shared heat-transfer properties across synthetic cooling runs, including a changed target.
+[Brush V22](GUIDE.md#compare-brush-v22-direction-laws) tests whether reducing force rotation at small lateral demand transfers between braking loads. [Thermal T10](GUIDE.md#compare-thermal-t10-forecasts) compares pressure forecasts and physical parameter errors across 81 synthetic model variants. [Brush V23](GUIDE.md#inspect-brush-v23-sensitivity) varies lateral stiffness and peak force independently. [Thermal T11](GUIDE.md#compare-thermal-t11-cooling-runs) evaluates shared heat-transfer properties across synthetic cooling runs, including a changed target. [V24 and T12](GUIDE.md#check-brush-v24-and-thermal-t12) rank virtual command pairs under force noise and test whether early cooling measurements justify carrying a previous conductance estimate forward.
 
 #### Predicted wheel speeds and brake modulation
 
