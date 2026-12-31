@@ -948,6 +948,14 @@ Choose new local output names. [V19](TRANSIENT_TIRE_RESEARCH.md#brush-v19-slidin
 
 [T7](TIRE_HEAT.md#t7-independent-shifts-and-robust-bands) needs no files. It generates fresh calibration and test data. Each `rho` pair lists the capacity correlation first and the volume and pressure correlation second. Compare `covered` with `mean_half_width` for the same target and weighting. Use seeds 19007 through 19011 with separate output paths for the five splits. The default counts are per group.
 
+### Compare Brush V20 transitions
+
+```powershell
+python brush_transition.py output/kit.tar --output output/transition.json
+```
+
+Use the same KIT measurements as V19 and a new output path. In [V20](TRANSIENT_TIRE_RESEARCH.md#brush-v20-continuous-sliding-direction), compare each transition with `speed` in `summary`, then inspect `fold_regions` for reversals by load, direction and repeat. The lateral variant was added after inspecting the first two. All cases preserve the same exclusions.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

@@ -19,6 +19,10 @@ def predict(anchor, k, angle, case):
     """Keep the V18 adhesion boundary. Change only the integrated sliding force."""
     if case not in CASES:
         raise ValueError('Unknown sliding law.')
+    return sliding_force(anchor,k,angle,case)
+
+
+def sliding_force(anchor,k,angle,case,transition=None):
     model = anchor.brush
     x,y = anchor.longitudinal,anchor.lateral
     base = forces(model,k,angle,slip_direction=True,tails=(x,y))
@@ -31,13 +35,24 @@ def predict(anchor, k, angle, case):
     radii = np.column_stack((model.peak_x_n*x.scale(q[:,0]),model.peak_y_n*y.scale(q[:,1])))
     # The maximum-work point on the kinetic ellipse is P^2 v / ||P v||.
     ray = velocity*radii**2 if case in ('dissipation','both') else velocity
-    norm = np.hypot(*(ray/radii).T)[:,None]
-    limit = np.divide(ray,norm,out=np.zeros_like(ray),where=norm>0)
+    def project(direction):
+        norm = np.hypot(*(direction/radii).T)[:,None]
+        return np.divide(direction,norm,out=np.zeros_like(direction),where=norm>0)
+    limit = project(ray)
     s = base['sliding_length_fraction'][:,None]
+    if transition is not None:
+        # Interpolate directions, then return to the same kinetic ellipse.
+        weight = transition(s)
+        mixed = (1-weight)*limit+weight*project(velocity*radii**2)
+        limit = np.where(weight==0,limit,project(mixed))
     return base['adhesion_n']+limit*s**2*(3-2*s)
 
 
 def study(sweeps):
+    return compare_laws(sweeps,CASES,predict,'brush-v19-1')
+
+
+def compare_laws(sweeps,cases,predictor,version):
     original = baseline(sweeps)
     by_id = {s.run:s for s in sweeps}
     batches = {}
@@ -62,8 +77,8 @@ def study(sweeps):
         ids = idx[keep]
         observed = np.column_stack((test.fx[ids],test.fy[ids]))
         for repeat,anchor in anchors.items():
-            for case in CASES:
-                pred = predict(anchor,test.slip[ids],test.angle[ids],case)
+            for case in cases:
+                pred = predictor(anchor,test.slip[ids],test.angle[ids],case)
                 terms = decompose(pred,observed)
                 for j,pos in enumerate(np.flatnonzero(keep)):
                     r = folds[repeat][pos]
@@ -79,8 +94,8 @@ def study(sweeps):
                        ('load_n','direction','region'),('load_n','angle','region'),('run','repeat')]:
             label = ','.join(f'{k}={r[k]}' for k in fields) or 'all'
             groups.setdefault(label,{}).setdefault(r['case'],[]).append(r)
-    return dict(version='brush-v19-1',scope='Retrospective static test. Fixed V18 regions. No combined fitting.',
-                summary={k:{c:summarize(group[c]) for c in CASES} for k,group in groups.items()},
+    return dict(version=version,scope='Retrospective static test. Fixed V18 regions. No combined fitting.',
+                summary={k:{c:summarize(group[c]) for c in cases} for k,group in groups.items()},
                 excluded=excluded,samples=rows,
                 **{k:original[k] for k in ('source','attribution','license','sha256')})
 

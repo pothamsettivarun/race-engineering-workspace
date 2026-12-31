@@ -334,3 +334,31 @@ Exclude 12 of the 171 measured rows because the resultant input exceeds at least
 Speed reduced overall vector error on 15 of 16 sweep and fit combinations with one numerical tie. Full traction still overpredicted magnitude by 10.00% of load on average. At 5° partial sliding, dissipation reduced the direction component from 4.42% to 1.47% of load. Vector error there fell at both 4 kN (4.34 to 3.91%) and 6 kN (6.11 to 3.04%). Its braking penalty prevents a global switch.
 
 Keep the current default. Test a continuous transition between the two directions against both loads and signs before extending the transient law. This is a retrospective comparison on [Philipp Bühler’s KIT tests](https://doi.org/10.35097/p0rr2jc5wmf0drf8), 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The archive and derived rows stay local.
+
+## Brush V20 continuous sliding direction
+
+V19 found a tradeoff between the speed law under braking and the maximum-work direction at 5° partial sliding. V20 keeps the speed law's kinetic radii, adhesion boundary and underlying pure fits. The two direction endpoints are the V19 speed and both predictions for the sliding portion, before adding adhesion. This is an experimental interpolation inspired by the alternative [combined-slip directions in Svendenius](https://lucris.lub.lu.se/ws/files/4401399/27004.pdf#page=25). The transition itself is a Stint hypothesis.
+
+Let s be the model's sliding fraction, a the start of the transition, and u = min(1, (1 − s)/(1 − a)). Weight the maximum-work endpoint by u²(3 − 2u) and the speed endpoint by the remaining weight. Project the mixed vector back onto the kinetic ellipse to avoid losing magnitude by interpolating across its interior. The transition has zero end slopes. Full sliding returns the exact speed endpoint. There is no sign switch, angle threshold or fitted combined-force coefficient.
+
+- **Smooth** starts blending at a = 0.
+- **Late** starts at a = 0.5.
+- **Lateral** is an exploratory follow-up after inspecting those two comparisons. Multiply the late weight by tan²(α) / (κ² + tan²(α)), defined as zero at zero slip. This reduces rotation under longitudinally dominated slip.
+
+### Matched results
+
+All V19 baselines, exclusions and predictions reproduced on 159 distinct measurements from eight sweeps. Each has two fits sharing the same measurements. Vector RMS error is normalized by nominal wheel load and shown in percent. Regions refer to modeled sliding.
+
+| Region | V19 speed | V19 both | Smooth | Late | Lateral |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Overall | 8.363 | 8.822 | 8.323 | 8.295 | 8.260 |
+| Partial braking | 5.207 | 5.526 | 5.290 | 5.415 | 4.946 |
+| Partial traction | 6.673 | 5.357 | 6.400 | 6.088 | 6.380 |
+| 1° partial | 6.605 | 6.856 | 6.574 | 6.684 | 6.549 |
+| 5° partial | 5.293 | 3.497 | 5.071 | 4.658 | 4.720 |
+| Full braking | 7.049 | 9.969 | 7.049 | 7.049 | 7.049 |
+| Full traction | 11.480 | 11.223 | 11.480 | 11.480 | 11.480 |
+
+Each transition improved partial sliding on 11 of 16 sweep and fit combinations compared with speed. The lateral taper reduced partial braking error at 6 kN from 4.677% to 4.044%, but increased it at 4 kN from 5.688% to 5.708%. All four 1° partial braking comparisons worsened. The improved mean cannot establish transfer. The full-sliding identity is by construction.
+
+Keep the existing default. Freeze these candidates for a separate check of direction under braking at intermediate angles and loads. The [KIT archive](https://doi.org/10.35097/p0rr2jc5wmf0drf8) has no third load for combined slip. Additional measurements are required for independent validation. Philipp Bühler, KIT, 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived rows stay local.
