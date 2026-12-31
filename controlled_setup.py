@@ -109,10 +109,25 @@ def _score(rows, plan, order, service_dir):
                 provisional=outcome(provisional), documented=outcome(documented))
 
 
+def checked_plan(frozen):
+    """Preserve the old plan ID when browser JSON drops trailing .0 on known fields."""
+    try:
+        p = frozen['plan']
+        if p['protocol'] != PROTOCOL:
+            raise ValueError('Plan protocol changed.')
+        if fingerprint(p) != frozen['plan_id']:
+            if type(p['latest_history_s']) is not int:
+                raise ValueError('Plan contents changed.')
+            p = dict(p, protocol=PROTOCOL, latest_history_s=float(p['latest_history_s']))
+        if fingerprint(p) != frozen['plan_id']:
+            raise ValueError('Plan contents changed.')
+        return p
+    except (KeyError, TypeError, OverflowError) as exc:
+        raise ValueError('Invalid controlled setup plan.') from exc
+
+
 def score(frozen, records, service_dir=None):
-    plan = frozen['plan']
-    if fingerprint(plan) != frozen['plan_id'] or plan['protocol'] != PROTOCOL:
-        raise ValueError('Plan contents or protocol changed.')
+    plan = checked_plan(frozen)
     if service_dir is not None and not Path(service_dir).is_dir():
         raise ValueError('Supply an existing service sheet directory.')
     sessions, files = defaultdict(list), set(plan['recordings'])

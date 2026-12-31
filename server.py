@@ -5,6 +5,7 @@ import argparse
 import atexit
 import gzip
 import garage
+import experiment_library
 from functools import lru_cache
 import hashlib
 import json
@@ -731,6 +732,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply({'product': 'stint', 'version': VERSION, **ai_status(),
                             'server_pid': os.getpid(), 'code_revision': SERVER_CODE_REVISION,
                             'project': project_profile(), 'telemetry_folders': [str(p) for p in telemetry_dirs()]})
+            elif url.path == '/api/experiments':
+                key = query.get('id',[None])[0]
+                if key is None:
+                    self.reply(experiment_library.catalog(DATA))
+                else:
+                    item = experiment_library.detail(DATA,key)
+                    item['candidates'] = experiment_library.candidates(item['frozen']['plan'],catalog(DATA)['runs'],worksheet_run)
+                    self.reply(item)
             elif url.path == '/api/runs':
                 with LOCK:
                     result = catalog(DATA)
@@ -789,7 +798,8 @@ class Handler(BaseHTTPRequestHandler):
                     if url.path == '/api/compare/plan':
                         options = dict(setting=query.get('setting',[''])[0], first=query.get('first',['AB'])[0],
                                        minimum=int(query.get('minimum',['3'])[0]))
-                        self.reply(check_repeatability(current, baseline, options))
+                        frozen = check_repeatability(current, baseline, options)
+                        self.reply(dict(**frozen,download=json.dumps(frozen,ensure_ascii=False,indent=2)))
                     elif url.path == '/api/compare/repeatability':
                         self.reply(check_repeatability(current, baseline))
                     else:
@@ -826,7 +836,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 filename = {'/': 'index.html', '/spotter': 'index.html', '/spotter.js': 'spotter.js',
                             '/spotter-state.js': 'spotter-state.js',
-                            '/recording.js': 'recording.js', '/review.js': 'review.js', '/garage.js': 'garage.js', '/app.js': 'app.js', '/live.js': 'live.js',
+                            '/recording.js': 'recording.js', '/review.js': 'review.js', '/experiment-library.js': 'experiment-library.js', '/garage.js': 'garage.js', '/app.js': 'app.js', '/live.js': 'live.js',
                             '/live-controls.js': 'live-controls.js', '/lap-comparison.js': 'lap-comparison.js', '/style.css': 'style.css'}.get(url.path)
                 if not filename:
                     self.reply({'error': 'Not found.'}, 404)
@@ -888,7 +898,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply({'id': run['id']})
                 return
             body = self.body()
-            if url.path == '/api/spotter/fuel':
+            if url.path == '/api/experiments/save':
+                with LOCK:
+                    self.reply(experiment_library.save(DATA,body.get('frozen'),body.get('name'),atomic_json))
+            elif url.path == '/api/experiments/score':
+                self.reply(experiment_library.evaluate(DATA,body.get('id'),body.get('runs'),load_run,atomic_json,LOCK))
+            elif url.path == '/api/spotter/fuel':
                 self.reply(read_fuel_image(body))
             elif url.path == '/api/live/plan':
                 if type(body.get('revision')) is not int:

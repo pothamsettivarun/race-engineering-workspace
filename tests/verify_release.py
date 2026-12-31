@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Explicit lists keep live command scripts and private recording checks out.
 BROWSER = (
     'smoke', 'recovery', 'recordings', 'detection', 'lap_comparison', 'evidence', 'review', 'matched',
-    'response_formatting', 'live', 'fuel', 'decisions', 'remote', 'spotter',
+    'experiments', 'response_formatting', 'live', 'fuel', 'decisions', 'remote', 'spotter',
 )
 ENDURANCE = ('live', 'remote')
 

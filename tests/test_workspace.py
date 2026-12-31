@@ -19,12 +19,17 @@ from telemetry import IBT, TelemetryError
 
 
 def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4,
-             repeat_time=False, clock_reset=False, event_id=None, tire_offset=None, tread_offsets=None, cooling=False, driver_probe=False):
+             repeat_time=False, clock_reset=False, event_id=None, tire_offset=None, tread_offsets=None, cooling=False, driver_probe=False,
+             controlled=False, epoch=1700000000, lap_seconds=60.):
     names = [('SessionTime', 5), ('Lap', 2), ('LapDistPct', 4), ('Speed', 4),
              ('Throttle', 4), ('Brake', 4), ('SteeringWheelAngle', 4), ('FuelLevel', 4),
              ('PlayerTrackSurface', 2), ('PlayerCarMyIncidentCount', 2), ('OnPitRoad', 1),
              ('TrackTemp', 4), ('AirTemp', 4), ('WindVel', 4), ('TrackWetness', 2)]
     units = {'LapDistPct': b'%', 'Throttle': b'%', 'Brake': b'%', 'Speed': b'm/s', 'SteeringWheelAngle': b'rad'}
+    if controlled:
+        names.extend((k,4) for k in ('CarDistAhead','CarDistBehind','dcBrakeBias','dcABS',
+                                      'dcTractionControl','PlayerTireCompound'))
+        units.update(CarDistAhead=b'm',CarDistBehind=b'm')
     if pit and tire_offset is not None:
         names.extend([('PlayerCarInPitStall', 1), ('PitSvFlags', 3)])
         units['PitSvFlags'] = b'irsdk_PitSvFlags'
@@ -55,7 +60,7 @@ def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4
     header = bytearray(144)
     struct.pack_into('<10i', header, 0, 2, 1, 2, 0, len(info), info_offset, len(names), 144, 1, row_size)
     struct.pack_into('<4i', header, 48, 1, data_offset, 0, 0)
-    struct.pack_into('<Qddii', header, 112, 1700000000, 0, 180, 3, records)
+    struct.pack_into('<Qddii', header, 112, epoch, 0, 180, 3, records)
     with Path(path).open('wb') as f:
         f.write(header)
         for name, kind in names:
@@ -79,6 +84,9 @@ def make_log(path, *, incident=False, pit=False, gap=False, track_temp=30, arb=4
                       'PlayerCarMyIncidentCount': int(incident and i>=150),
                       'OnPitRoad': pit and 130<=i<=140, 'TrackTemp': track_temp,
                       'AirTemp': 20, 'WindVel': 2, 'TrackWetness': 1}
+            if controlled:
+                values.update(CarDistAhead=150,CarDistBehind=190,dcBrakeBias=54.,dcABS=2,
+                              dcTractionControl=2,PlayerTireCompound=1,SessionTime=sample_time*lap_seconds/60)
             if tire_offset is not None:
                 values['SessionNum'] = 1
                 for j, w in enumerate(('LF', 'RF', 'LR', 'RR')):

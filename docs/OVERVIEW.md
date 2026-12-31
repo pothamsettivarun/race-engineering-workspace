@@ -1664,6 +1664,8 @@ The local HTML experiment report records the setup differences, active checks, p
 
 [Controlled tests](GUIDE.md#plan-a-controlled-setup-test) use two new sessions with two recordings each. The planner exports either a baseline repeat or one recorded change in reversed order across sessions. The offline scorer checks the frozen settings, evidence and schedule before comparing lap times. It reports provisional and fully documented tire comparisons separately, with session spread, reversal and run-order effects.
 
+[Experiment library](GUIDE.md#use-the-experiment-library) stores plans and scored results locally in Compare Stints. Save from the planner or import a plan. Pick four newer recordings, score from the originals and compare telemetry-only and service-documented pairs. Results show session medians, sensitivity to order, reversals, per-lap differences and exclusions. Previous evidence snapshots stay available for inspection and export. Repeated scoring of identical files and service evidence reuses the existing result.
+
 [Cross-event repeatability](GUIDE.md#check-repeatability-across-events) groups exact candidate signatures by verified original event ID. It pools matched laps within each event and compares the event medians, reporting direction counts, median absolute deviation and sensitivity to removing one event. It requires two events containing both setups with comparable laps. Selecting the same settings instead measures drift against a common earliest reference. The local experiment export includes the last loaded event summary. The automatic inventory also lists repeated settings and recurring comparisons using original lap eligibility.
 
 #### Offline circuit reference

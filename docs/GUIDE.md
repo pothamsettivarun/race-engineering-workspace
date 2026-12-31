@@ -524,13 +524,25 @@ Open **Compare Stints → Plan a controlled test** with the original recordings 
 - **Repeat baseline** uses two A runs in each session. Measure second-run drift before interpreting a small setup difference.
 - **One change** uses A then B in the first session and B then A in the second, or the reverse. Choose the starting order before recording. Keep the same driver, warm-up, starting fuel target, weather, time of day and service procedure. Give each session a distinct positive iRacing SubSessionID and record two separate IBTs per session.
 
-Set the minimum usable pairs **per session**. Three is an exploratory default. Plan extra laps for out-laps, traffic and other exclusions. Choose **Build test plan** and **Download plan**. Editing a control clears the prior preview. The local JSON records the schedule, both candidate sets, matching rules, library recording hashes and known session groups. Keep the original file. Its fingerprint detects accidental edits. Library counts indicate whether the runs are present by setup alone. Resolve skipped imports first.
+Set the minimum usable pairs **per session**. Three is an exploratory default. Plan extra laps for out-laps, traffic and other exclusions. Choose **Build test plan**, name the experiment and choose **Save to library**. Use **Download plan** for a separate copy. Editing a control clears the prior preview. The local JSON records the schedule, both candidate sets, matching rules, library recording hashes and known session groups. Keep the original file. Its fingerprint detects accidental edits. Library counts indicate whether the runs are present by setup alone. Resolve skipped imports first.
 
 The two sessions serve as blocks, following the [NIST discussion of blocking](https://www.itl.nist.gov/div898/handbook/pri/section3/pri332.htm). The schedule is counterbalanced. It does not randomize the starting order or remove carryover, driver learning or changing track effects.
 
+### Use the experiment library
+
+Open **Compare Stints → Experiment library**. The library is local to this Stint workspace. You can return to saved tests without rebuilding the original comparison.
+
+1. Choose a saved plan or use **Import plan** with a previously downloaded Stint plan JSON. The plan fingerprint identifies it. Saving the same plan again keeps its original name and results. A modified schedule or changed pair threshold requires a new plan.
+2. Import your four new IBTs normally. Choose **Refresh**, open **Score four new recordings** and select two recordings from each session. The list checks recording date, car, track, configuration and simulator build. It hides duplicate files. Scoring also checks the original files, session IDs, exact setup values, analysis version and order.
+3. Choose **Score selected runs**. Stint uses the same scoring rules as the offline workflow. It reads the retained originals and any [service sheets](#document-tire-service-and-reuse), independently of worksheet exclusions. Keep the recordings and sheets unchanged while scoring.
+4. Compare **Telemetry checks** with **With tire records**. Open each session to see run filenames, lap numbers, paired changes, tire matches and exclusions. A direction warning means one session favored A and the other B. For A/A it means the drift reversed. Read the individual medians before acting on the combined value.
+5. Choose a prior result in **Saved results**. Scoring identical evidence reopens the same result. A changed service sheet or a new set of runs can add a result without overwriting earlier scores. **Download plan** retrieves the frozen plan. **Export result** saves the selected evidence, including recording names and fingerprints. Keep exports private.
+
+Plans and scored snapshots live in `data/setup-experiments/`. The saved results describe the files at scoring time. A later change to the evidence does not silently update those snapshots. Refresh and score again to check the new evidence. A damaged record is skipped and counted in the library. Preserve the local file for investigation.
+
 #### Score the four new recordings
 
-Save the downloaded plan as `output/plan.json`. Substitute the paths to your four new recordings below. Use unique output filenames.
+For offline scoring, save the downloaded plan as `output/plan.json`. Substitute the paths to your four new recordings below. Use unique output filenames.
 
 ```powershell
 python calibration.py session1-first.ibt session1-second.ibt session2-first.ibt session2-second.ibt --output output/test.json

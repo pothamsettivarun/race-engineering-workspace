@@ -1202,12 +1202,24 @@ const Review=(()=>{
           <p>Verify the setting in the garage. Match fuel within ${p.protocol.matching.fuel_l} L, track temperature within
             ${p.protocol.matching.track_c} °C and the same wetness. Keep controls stable, avoid traffic and log all four tires.</p>
           <p>Target · ${p.minimum}+ matched pairs in each session. Compare ${s?'B minus A':'second minus first'} in seconds.</p>
-          <button type="button" class="plan-save">Download plan</button>
+          <div class="plan-options"><label>Experiment name<input class="test-name" maxlength="90"></label>
+          <button type="button" class="keep-plan">Save to library</button>
+          <button type="button" class="plan-save">Download plan</button></div><p class="plan-status" role="status"></p>
           <span class="quiet"> ${esc(result.plan_id.slice(0,10))} · local JSON</span>
-          <details><summary>How to score the test</summary><p>Import four new recordings into a local inventory with calibration.py, then run controlled_setup.py with the saved plan and inventory. See the Stint guide for commands.</p></details>`;
+          <details><summary>How to score the test</summary><p>Save the plan, import four new recordings and select them in the experiment library. The Stint guide also covers offline scoring.</p></details>`;
+        const name=one('.test-name'),keep=one('.keep-plan'),status=one('.plan-status');
+        name.value=(s?s.split(' / ').slice(-2).join(' · '):'Baseline repeat').slice(0,90);
+        keep.onclick=async()=>{
+          keep.disabled=true;
+          try{
+            await ExperimentLibrary.save(result,name.value);
+            status.textContent='Saved in the experiment library.';
+          }catch(e){status.textContent=e.message;}
+          finally{keep.disabled=false;}
+        };
         one('.plan-save').onclick=()=>{
           const link=document.createElement('a');
-          link.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));
+          link.href=URL.createObjectURL(new Blob([result.download],{type:'application/json'}));
           link.download='stint-plan-'+result.plan_id.slice(0,10)+'.json';
           link.click();
           setTimeout(()=>URL.revokeObjectURL(link.href),1000);
