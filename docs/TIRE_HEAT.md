@@ -300,3 +300,19 @@ Each row below uses 512 synthetic targets, seed 23011, fine grid and the 10% pri
 Errors are conductance RMSE in W/K. With both extra probes, the changed case recovered close to target-only performance. Seed 23012 gave 0.223 W/K and 511/512 above half. Stable-case error rose relative to unconditional pooling. On the coarse grid, only 24.8% of changed cases crossed half even with both probes. A 50% prior on the fine grid raised stable crossings to 13.1%. Initial-state uncertainty and the T11 admissibility screen still apply.
 
 Changed-case pressure RMSE with both probes and the fine grid was 0.575 vs 0.567 kPa for target alone on seed 23011 and 0.583 vs 0.590 on seed 23012. There is no consistent forecast gain. The shift was large, instantaneous and confined to one property. Test smaller changes and confounding sensor or capacity shifts before treating these scores as change probabilities in service.
+
+## T13 gradual changes and sensor drift
+
+[T13](../thermal_drift.py) reuses the T12 fine grid and 10% redraw prior. Across 16 off-grid configurations and 32 noise replicates per seed, the stable case replayed T12 conductance and held pressure error to within 10⁻¹². Preserve the two training captures. Change only the target, scoring conductance at 300 s and pressure from 360 s onward. The last sensor reading before cutoff is about 264 s.
+
+Change conductance by 0.3 W/K toward nominal, either immediately or over 300 s using 20 midpoint steps carrying all ten temperatures. Separately, drift only the rim sensor by ±1.5 K over 300 s in the same direction, or raise tread heat capacity 10%. For both extra probes, also test a drift-aware variant that averages target likelihoods over equally likely −2, 0 and +2 K drift scenarios. Mix pressure forecasts conditional on each scenario's evidence. The true drift magnitude lies between the hypotheses.
+
+| Target, seed 23011 | Adaptive link RMSE (W/K) | With drift hypotheses | Adaptive redraws above half | With drift hypotheses |
+| --- | ---: | ---: | ---: | ---: |
+| Stable | 0.183 | 0.412 | 23/512 | 109/512 |
+| Immediate change | 0.352 | 0.538 | 193/512 | 209/512 |
+| Gradual change | 0.409 | 0.552 | 61/512 | 129/512 |
+| Rim sensor drift only | 0.547 | 0.318 | 394/512 | 117/512 |
+| Tread capacity only | 0.182 | 0.470 | 23/512 | 159/512 |
+
+On seed 23012 the adaptive model crossed half for 413 drifting sensors and only 39 gradual physical changes. With skin and pressure alone the score never crossed half in either seed. Explicit drift hypotheses helped the drifting sensor but increased stable error in both seeds. Under changed capacity even the original adaptive model had pressure RMSE 0.739 kPa vs 0.581 for the target alone on seed 23011. A good link estimate can coexist with a poor forecast. Keep the diagnostic experimental. Next test independent sensor calibration and tighter drift priors across unseen shifts.

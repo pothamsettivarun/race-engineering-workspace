@@ -433,3 +433,19 @@ For each pair, stack the four normalized forces, whiten rows by assumed independ
 Table uses 1% derivative steps. Offset hypotheses are 0 and ±0.1° in angle, 0 and ±0.001 in signed slip. Each row kept its winner across all four steps. These are sensitivity probes with assumed noise, independent force axes and common offsets. Next check held-out nonlinear recovery when the generating and fitted laws disagree. Independent intermediate-angle measurements remain necessary.
 
 Source [Philipp Bühler, KIT, 2025](https://doi.org/10.35097/p0rr2jc5wmf0drf8), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived results remain local.
+
+## Brush V25 nonlinear recovery
+
+[V25](../brush_recovery25.py) tests the V23 pair and the two V24 combined-offset winners with a nonlinear grid search. Keep the four KIT pure fits fixed. Generate fractional lateral stiffness and peak changes of ±5% and ±3% in all four combinations. Fit over ±20% in 2% steps, so the truths lie between grid points. Use all nine common command offsets and 16 paired Gaussian noise draws per condition. The assumed force standard deviations are 0.5% of load for Fx and either 0.5% or 1% for Fy. Apply offsets only to the generating commands, fit at nominal input and compare all 16 ordered pairs of direction laws.
+
+Score each fitted model on three separate noiseless commands at 2° and 4% braking, 3° and 5%, and 4° and 2%. These test the response surface of the generating law. All rows below use different generating and fitting laws, seed 2501, 27,648 trials each. Joint parameter RMS combines both fractional errors. Held vector RMS uses force divided by load.
+
+| Test pair | Parameter RMS, equal noise | Held RMS, equal | Parameter RMS, higher Fy noise | Held RMS, higher Fy noise |
+| --- | ---: | ---: | ---: | ---: |
+| V23 · 2° / 1%, 4° / 6% | 5.21% | 2.05% | 6.76% | 2.09% |
+| V24 · 3° / 1%, 4° / 7% | 4.04% | 1.87% | 6.21% | 1.91% |
+| V24 · 3° / 1%, 4° / 5% | 5.08% | 1.77% | 7.00% | 1.80% |
+
+Both seeds (2501, 2502) favored 7% for recovering parameters and 5% for predicting held forces under mismatch. For the 7% pair and equal noise, matching laws reduced held RMS to 0.87% from 1.87% with mismatched laws. The higher-noise 5% pair hit a parameter bound in 1.05% of mismatched trials on seed 2501. Keep these fits in the score. Next test whether a third command can distinguish the direction law while preserving parameter recovery. Synthetic predictions cannot validate real intermediate-angle response.
+
+Pure fits use [Philipp Bühler, KIT, 2025](https://doi.org/10.35097/p0rr2jc5wmf0drf8), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep derived files local.
