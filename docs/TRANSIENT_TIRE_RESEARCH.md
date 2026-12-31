@@ -294,3 +294,21 @@ The separate H-axis measurements cover 4 and 6 kN, braking and traction, and nom
 The wider window reduced low-slip error from 3.621% to 3.244% at 4 kN and increased it from 4.327% to 4.441% at 6 kN. The earlier origin improved full-range error at 4 kN and degraded it at 6 kN. At 5° all full-range means were close to 10%. Keep the current model. Next separate force magnitude and direction errors by load, slip and saturation before changing the combined-force law. No 1,250 N combined or transient response claim follows.
 
 Static measurements by Philipp Bühler, [KIT dry-asphalt tests](https://doi.org/10.35097/p0rr2jc5wmf0drf8), 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived outputs stay local.
+
+## Brush V18 magnitude and direction
+
+Reconstruct the original V17 fits on their exact supported rows and verify each fold's vector RMSE before decomposing it. For predicted and observed force lengths p and q and unit vectors u and v, squared error equals (p − q)² + pq ‖u − v‖². The first term measures magnitude, the second direction. When either length is zero, all error is magnitude and the angle is undefined. Positive signed magnitude means the model predicts too much force. Signed angle runs from measured to predicted in the Fx/Fy plane.
+
+Average squared errors normalized by load squared first over rows in a region, then over available fits, then over available sweeps. Take the square root last. This preserves the identity across the aggregate. V17 averaged individual RMS values, so its 8.474% and the 8.93% below use different aggregation. The two fits share the same 171 measured samples. Reported region counts include both fits. Full sliding means the model predicts a sliding length fraction of one. No measured saturation labels are available.
+
+| Region | Rows with repeats | Vector RMS / load | Signed magnitude / load | Direction share of squared error |
+| --- | ---: | ---: | ---: | ---: |
+| All | 342 | 8.93% | +5.81% | 20.30% |
+| Partial sliding | 140 | 5.99% | +2.34% | 48.29% |
+| Full sliding | 202 | 10.18% | +8.14% | 14.14% |
+| 5° partial | 62 | 5.30% | +1.89% | 69.60% |
+| 5° full | 114 | 12.00% | +10.06% | 14.86% |
+| Traction full | 113 | 12.28% | +11.09% | 10.01% |
+| Nonzero through 3% slip | 72 | 4.21% | +0.76% | 55.20% |
+
+A single global force reduction would miss the change in error mechanism. Prioritize a separate test of high-slip traction magnitude and partial-sliding force direction. Preserve the original law until a comparison transfers across loads and directions. These are retrospective static checks on [Philipp Bühler’s KIT measurements](https://doi.org/10.35097/p0rr2jc5wmf0drf8), 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived output stays local.

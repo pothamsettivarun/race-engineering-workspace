@@ -75,9 +75,15 @@ def study(data):
     if mode not in ('shared','evaluation_only'):
         raise ValueError('Choose shared or evaluation_only capacity uncertainty.')
     prepared = []
+    # Pressure-only variations share a cooling fit for these training traces.
+    calibrations = {}
     for row in cases:
         net = scenario(data['network'],row)
-        calibration = fit(net if mode=='shared' else data['network'],train)
+        training_net = net if mode=='shared' else data['network']
+        key = tuple(training_net['capacities_j_k'])
+        if key not in calibrations:
+            calibrations[key] = fit(training_net,train)
+        calibration = calibrations[key]
         if calibration['status']!='fitted':
             return dict(status='unresolved',scenario=row['name'],reason=calibration['reason'])
         prepared.append((net,calibration))

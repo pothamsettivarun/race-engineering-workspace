@@ -56,6 +56,9 @@ def fit(network, runs):
         return np.concatenate([((response(network,r,np.exp(z))[0][:,:3]-_observed(r))
                                 /np.sqrt(len(r['time_s'])*3*len(runs))).ravel() for r in runs])
     z = np.zeros(3)
+    # Near a stationary point the loss change can fall below the resolution of
+    # the thermal eigensolve. Require contraction as well as bounded loss there.
+    polishing = None
     for iteration in range(41):
         e=residual(z)
         j=np.column_stack([(residual(z+d)-residual(z-d))/.0002 for d in .0001*np.eye(3)])
@@ -63,12 +66,22 @@ def fit(network, runs):
         if len(singular)<3 or singular[-1]<=max(1e-8,singular[0]*1e-6):
             return dict(status='unresolved',reason='Insufficient independent cooling excitation.')
         step=np.linalg.lstsq(j,-e,rcond=None)[0]
-        if np.max(abs(step))<1e-7:
+        size = np.max(abs(step))
+        if polishing is not None and size>=polishing:
+            break
+        if size<1e-7:
             if np.max(abs(z))>=np.log(10)-1e-8:
                 break
             return dict(status='fitted',scales=dict(zip(NAMES,np.exp(z).tolist())),iterations=iteration,
                         sensitivity_singular_k=singular.tolist(),condition=float(singular[0]/singular[-1]),
                         training_rmse_k=float(np.linalg.norm(e)))
+        if size<1e-5 and np.max(abs(z+step))<np.log(10)-1e-8:
+            trial = residual(z+step)
+            if np.linalg.norm(trial)<=np.linalg.norm(e)+1e-11:
+                polishing = size
+                z = z+step
+                continue
+        polishing = None
         for i in range(18):
             candidate=np.clip(z+step*2.**(-i),-np.log(10),np.log(10))
             if np.linalg.norm(residual(candidate))<np.linalg.norm(e):

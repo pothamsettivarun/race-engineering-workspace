@@ -1760,6 +1760,8 @@ Stint has an optional [offline bench experiment](GUIDE.md#run-the-tire-bench-stu
 
 [Brush V17 and Thermal T5](GUIDE.md#check-brush-v17-and-t5-uncertainty) compare six stiffness hypotheses with measured combined-slip forces and propagate weighted thermal and pressure-reference assumptions. The reports separate loads, training repeats and slip bands for the brush model, and conditional uncertainty from model disagreement for the thermal network.
 
+[Brush V18 and Thermal T6](GUIDE.md#diagnose-brush-v18-and-calibrate-t6-bands) separate force magnitude from direction errors by sliding region and check calibrated pressure bands under changing thermal parameter dependencies. These are offline research tools.
+
 #### Predicted wheel speeds and brake modulation
 
 The experiment follows the separation between wheel torque and vehicle motion in MathWorks’ [Longitudinal Wheel](https://www.mathworks.com/help/vdynblks/ref/longitudinalwheel.html) and [Vehicle Body](https://www.mathworks.com/help/vdynblks/ref/vehiclebody1doflongitudinal.html) references. The [tire-road interaction reference](https://www.mathworks.com/help/sdl/ref/tireroadinteractionmagicformula.html) describes the signed slip convention. The [ABS example](https://www.mathworks.com/help/simulink/slref/modeling-an-anti-lock-braking-system.html) illustrates feedback from predicted slip. The friction curve, controller rates and vehicle assumptions here are illustrative choices. No Corvette coefficients came from those examples.

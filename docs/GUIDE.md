@@ -925,6 +925,15 @@ Use new output paths. [V17](TRANSIENT_TIRE_RESEARCH.md#brush-v17-combined-slip-t
 
 For [T5](TIRE_HEAT.md#t5-physical-parameter-uncertainty), copy the demo's `inputs` object, supply controlled T4 captures and run with `--input captures.json`. Set `capacity_scope` to `shared` to recalibrate with each capacity assumption or `evaluation_only` for variation after calibration. Give each scenario a distinct name, positive weight and all seven positive multipliers. Weights must sum to one. Include joint changes explicitly to represent dependencies. Check the calibration status, then compare `conditional_sd`, `scenario_sd` and `total_sd`. No probability of model correctness is inferred.
 
+### Diagnose Brush V18 and calibrate T6 bands
+
+```powershell
+python brush_residuals.py output/kit.tar --output output/force-errors.json
+python thermal_dependencies.py --workers 4 --output output/dependency-test.json
+```
+
+Choose new output paths. [V18](TRANSIENT_TIRE_RESEARCH.md#brush-v18-magnitude-and-direction) needs the original KIT archive. Inspect signed magnitude, direction share and predicted sliding region together. [T6](TIRE_HEAT.md#t6-dependency-stress-and-calibration) generates synthetic captures. Use `--calibration`, `--evaluation` and `--seed` to reproduce another split. Compare the frozen multipliers, covered trace counts and half-widths on matched and shifted groups separately.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

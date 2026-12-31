@@ -107,3 +107,22 @@ For each initial temperature, sensor bias and forecast sensor reading, return th
 | Evaluation only | 323.289 K | 0.270 K | 0.610 K | 0.667 K |
 
 With shared capacities, the pressure bias SD rises from 0.141 kPa within scenarios to 0.955 kPa overall. Calibration can absorb some capacity changes. Reference errors can look like sensor offsets. Neither effect is resolved by increasing the sample count alone. The scenarios still assume known initial skin, fixed boundaries, constant gas mass and volume, and unpowered cooling. Independent fill measurements and physical cooling experiments remain necessary.
+
+## T6 dependency stress and calibration
+
+Use the T5 shared-capacity network with 16 joint scenarios. Vary skin and tread capacities by ±15% and the volume ratio and reference absolute pressure by ±1%. Each binary input has equal marginal probabilities. The two pairs are independent of one another. Within each pair the signs have correlation ρ, with joint probability (1 + ρ st) / 4 for signs s and t. Compare weights for ρ = 0 and +0.8 on identical observations. This is a deliberate synthetic stress test. The correlations are hypothetical.
+
+For each capture regenerate two T2 training traces, independent evaluation noise and one instrument bias. Observe through 300 s and forecast from 360 s. Use separate [split conformal calibration](https://aefresearch.site.hw.ac.uk/wp-content/uploads/sites/63/2024/12/AEF_WP_2024-13_Conformal_prediction.pdf) scores for initial gas, bias and the pressure trace. Divide absolute residuals by the corresponding T5 total SD. Take the maximum over the 13 future pressure samples so one trace contributes one score. Freeze the ascending rank ceil(0.90 × (96 + 1)) = 88 per target and weighting scheme. Multiply future SDs by these frozen scores. The three targets do not have simultaneous coverage guarantees. Marginal coverage relies on exchangeability of calibration and future captures and does not guarantee 90% in a finite batch.
+
+At seed 18006 all 96 calibration and 256 evaluation captures completed. A near-stationary T2 fit on calibration capture 35 exposed a numerical stall. Small log steps can now advance through a loss change within 1e-11 K if the next step contracts. The original 1e-7 convergence threshold, bounds and rank checks still apply. No capture was removed.
+
+| Assumed dependence | Target | Matched ρ +0.8 | Shifted ρ −0.8 | Matched mean half-width |
+| --- | --- | ---: | ---: | ---: |
+| Independent | Initial gas | 120 / 128 | 100 / 128 | 1.018 K |
+| Dependent | Initial gas | 121 / 128 | 78 / 128 | 0.850 K |
+| Independent | Bias | 122 / 128 | 41 / 128 | 5.442 kPa |
+| Dependent | Bias | 122 / 128 | 78 / 128 | 5.686 kPa |
+| Independent | Entire pressure trace | 113 / 128 | 78 / 128 | 1.885 kPa |
+| Dependent | Entire pressure trace | 108 / 128 | 47 / 128 | 1.762 kPa |
+
+Changing only the dependence structure broke transfer. Even the matched dependent pressure band covered just 84.4% in this batch. Keep the interval study offline. Next test multiple independent calibration splits and robustness across a range of dependency strengths. Independent physical evidence is needed for the input distribution.
