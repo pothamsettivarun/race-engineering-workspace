@@ -559,7 +559,8 @@ After logging stops, import each completed IBT. Open **Compare Stints → Experi
 2. Review the four slots and the next requested setup. Usable counts are individual laps. Once both recordings of a session exist, Stint matches them under the frozen rules and shows usable pairs and the subset with comparable tire documentation. Expand warnings for exclusion reasons. Four checked files can still yield too few pairs.
 3. To continue after reload, choose a saved revision, click **Select saved runs**, add the next recording and verify again. Switching revisions clears the current file selection. Identical evidence reuses its snapshot. **Export check** saves a private JSON record with filenames, recording and service fingerprints, counts and warnings.
 4. Review flags on refresh if an original is absent or a service sheet changed. Reverify to check the full file contents and save revised evidence. A stored check describes its original inputs. Missing or damaged records must be restored before they can be relied on.
-5. When ready, select the four recordings and choose **Score selected runs** to compute pace and save a separate result. Scoring reopens the recordings and current tire records. A progress snapshot is never substituted for a source file.
+5. After verifying all four runs, choose **Score selected runs**. To score a previous check, choose that revision and **Select saved runs** first. Stint matches recordings by their contents, so reimporting the same IBT under a new workspace ID still works. Scoring reopens the originals and checks each tire record against the selected revision.
+6. If the evidence changed, review the files and choose **Verify and save progress** again before scoring. Earlier checks and results remain available. Changing a checkbox starts a manual selection. Scoring a manual selection uses current evidence without requiring a saved check.
 
 #### Check against same-setup drift
 

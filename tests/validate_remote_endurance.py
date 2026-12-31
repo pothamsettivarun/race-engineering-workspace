@@ -20,25 +20,30 @@ def main():
   clock=[0.];sdk=FakeSDK();live=LiveService(directory,sdk,clock=lambda:clock[0])
   gateway=RemoteGateway(directory,Path(__file__).resolve().parents[1],live,port=0)
   gateway.configure({'enabled':True,'origin':ORIGIN,'users':[{'login':ENGINEER,'role':'engineer'}]})
-  stopped=threading.Event();counts=[0]*8;errors=[];responses=[];threads=[]
+  stopped=threading.Event();counts=[0]*8;errors=[];threads=[]
   frame=sample(car_count=1);v=frame['values'];v.update(SessionLapsTotal=1000,PitSvFlags=112,PitSvFuel=12,PitstopActive=False)
   live.ingest(frame)
   def reader(index,response):
    try:
     while not stopped.is_set():
      line=response.readline()
-     if not line:break
+     if not line:
+      if not stopped.is_set():raise EOFError('Remote stream ended early')
+      break
      if line.startswith(b'data: '):
       snapshot=json.loads(line[6:]);assert len(snapshot['trace'])<=3;assert len(snapshot['pit_control']['commands'])<=12
       counts[index]+=1
-   except (OSError,ValueError,AssertionError) as exc:
-    if not stopped.is_set():errors.append(str(exc))
+   except Exception as exc:
+    errors.append((index,repr(exc)))
+   finally:
+    try:response.close()
+    except Exception as exc:errors.append((index,repr(exc)))
   start=time.perf_counter()
   try:
    base=f'http://127.0.0.1:{gateway.http.server_port}'
    for i in range(8):
     response=request.urlopen(request.Request(base+'/api/live/events',headers={'Tailscale-User-Login':ENGINEER}),timeout=10)
-    responses.append(response);thread=threading.Thread(target=reader,args=(i,response),daemon=True);thread.start();threads.append(thread)
+    thread=threading.Thread(target=reader,args=(i,response),daemon=True);thread.start();threads.append(thread)
    assert len(gateway.streams)==8
    for tick in range(8*3600*20+1):
     t=tick/20;clock[0]=t;lap=int(t/60);pct=t%60/60
@@ -59,11 +64,12 @@ def main():
     live.ingest(frame);snapshot=live.snapshot();assert len(snapshot['cars'])==64
    average=(time.perf_counter()-start_load)/100
    assert average<.05,average
-   print(f'Passed: 576,001 samples, 480 laps, eight remote streams, bounded trace/observations/client state; 64-car ingest + snapshot {average*1000:.2f} ms average; wall time {time.perf_counter()-start:.1f}s.',flush=True)
   finally:
    stopped.set();gateway.close();live.close()
-   for r in responses:r.close()
    for thread in threads:thread.join(timeout=2)
+  assert not any(thread.is_alive() for thread in threads), 'Remote reader failed to stop'
+  assert not errors,errors
+  print(f'Passed: 576,001 samples, 480 laps, eight remote streams, bounded trace/observations/client state; 64-car ingest + snapshot {average*1000:.2f} ms average; wall time {time.perf_counter()-start:.1f}s.',flush=True)
 
 
 if __name__=='__main__':main()

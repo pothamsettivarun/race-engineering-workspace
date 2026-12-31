@@ -84,10 +84,15 @@ def check(browser,url,root):
     lib.locator('.verify-runs').click()
     progress.get_by_text('Next · Session 2',exact=False).wait_for()
     assert '3 usable pairs' in progress.inner_text()
+    # Reimport the same original under another run ID. Resume by content.
+    replacement=server.import_run(root/'Morning A.ibt')['id']
+    server.remove_run(ids[0])
+    ids[0]=replacement
     page.reload()
     page.click('[data-tab=compare]')
     lib.locator(':scope > summary').click()
     progress.locator('.resume-runs').click()
+    assert files.nth(0).get_attribute('value')==replacement
     assert files.nth(0).is_checked() and files.nth(1).is_checked()
     files.nth(2).check()
     lib.locator('.verify-runs').click()
@@ -123,7 +128,22 @@ def check(browser,url,root):
     assert 'Insufficient evidence' in lib.inner_text()
     document(ids)
     lib.locator('.choose-test > summary').click()
-    score()
+    progress.locator('.resume-runs').click()
+    lib.locator('.score-test').click()
+    lib.get_by_text('changed since verification',exact=False).wait_for()
+    assert lib.locator('.score-test').is_disabled()
+    assert lib.locator('.verify-runs').is_enabled()
+    assert lib.locator('.test-history option').count()==1
+    for w,h in [(1440,900),(390,844)]:
+        page.set_viewport_size({'width':w,'height':h})
+        box=lib.locator('.choose-test')
+        page.set_viewport_size({'width':w,'height':max(h,int(box.bounding_box()['height'])+310)})
+        box.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert box.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        box.screenshot(path=f'test-results/library-recheck-{w}.png')
+    lib.locator('.verify-runs').click()
+    progress.get_by_text('Both pair minimums met.',exact=False).wait_for()
+    lib.locator('.score-test').click()
     lib.locator('.test-history option').nth(1).wait_for(state='attached')
     assert lib.locator('.test-analysis .reverse').count()==2
     with page.expect_download() as event:

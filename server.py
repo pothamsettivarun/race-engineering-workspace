@@ -916,7 +916,8 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == '/api/experiments/verify':
                 self.reply(setup_progress.verify(DATA,body.get('id'),body.get('runs'),load_run,atomic_json,LOCK))
             elif url.path == '/api/experiments/score':
-                self.reply(experiment_library.evaluate(DATA,body.get('id'),body.get('runs'),load_run,atomic_json,LOCK))
+                self.reply(experiment_library.evaluate(DATA,body.get('id'),body.get('runs'),load_run,atomic_json,
+                                                       LOCK,progress_id=body.get('progress_id')))
             elif url.path == '/api/spotter/fuel':
                 self.reply(read_fuel_image(body))
             elif url.path == '/api/live/plan':

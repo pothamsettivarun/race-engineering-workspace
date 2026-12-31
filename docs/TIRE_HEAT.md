@@ -125,4 +125,19 @@ At seed 18006 all 96 calibration and 256 evaluation captures completed. A near-s
 | Independent | Entire pressure trace | 113 / 128 | 78 / 128 | 1.885 kPa |
 | Dependent | Entire pressure trace | 108 / 128 | 47 / 128 | 1.762 kPa |
 
-Changing only the dependence structure broke transfer. Even the matched dependent pressure band covered just 84.4% in this batch. Keep the interval study offline. Next test multiple independent calibration splits and robustness across a range of dependency strengths. Independent physical evidence is needed for the input distribution.
+Changing only the dependence structure broke transfer. Even the matched dependent pressure band covered just 84.4% in this batch. Keep the interval study offline. Independent physical evidence is needed for the input distribution.
+
+### Five calibration splits
+
+Seeds 18006 through 18010 each used a separate calibration set of 96 captures and two evaluation sets of 128. All 1,760 synthetic captures completed. Each row pools the five evaluation sets per condition, with the thresholds fitted separately for each seed. Both weighting schemes used the same captures.
+
+| Assumed dependence | Target | Matched | Shifted |
+| --- | --- | ---: | ---: |
+| Independent | Initial gas | 576 / 640 | 466 / 640 |
+| Dependent | Initial gas | 557 / 640 | 338 / 640 |
+| Independent | Bias | 592 / 640 | 109 / 640 |
+| Dependent | Bias | 592 / 640 | 156 / 640 |
+| Independent | Entire pressure trace | 588 / 640 | 482 / 640 |
+| Dependent | Entire pressure trace | 565 / 640 | 340 / 640 |
+
+Under dependent weighting, matched pressure coverage ranged from 104 to 123 out of 128 across splits. Shifted coverage ranged from 47 to 78. All five splits lost coverage on all three targets under each weighting scheme. The dependent pressure bands had mean half-widths of 1.85 kPa on matched captures and 1.92 kPa after the shift. The independent bands were wider at 2.06 and 2.24 kPa, respectively. Independent weighting retained more pressure traces after the shift, but gave the worst shifted bias coverage. Check a range of correlation strengths and interval widths before choosing a method. These tests say nothing about the prevalence of those dependencies in real tires.

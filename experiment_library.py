@@ -15,6 +15,9 @@ from setup_validation import compare, compatible
 from stint_evidence import native_context
 
 
+PROGRESS_VERSION = 'setup-progress-1'
+
+
 def _id(value):
     if not isinstance(value,str) or not re.fullmatch('[0-9a-f]{64}',value):
         raise ValueError('Invalid experiment identifier.')
@@ -50,7 +53,8 @@ def _folder(data, key):
 def read(data, key):
     folder=_folder(data,key)
     item=json.loads((folder/'plan.json').read_text(encoding='utf8'))
-    if validate(item)['plan_id']!=key or not isinstance(item.get('name'),str):
+    if (validate(item)['plan_id']!=key or not isinstance(item.get('name'),str)
+            or not isinstance(item.get('saved_at'),str)):
         raise ValueError('Invalid saved experiment.')
     return item
 
@@ -118,7 +122,8 @@ def candidates(plan,briefs,load):
                     or not run.get('recording') or run['recording']['sha256'] in seen):
                 continue
             seen.add(run['recording']['sha256'])
-            candidates.append(dict(id=run['id'],filename=run['filename'],recorded_at=meta['recorded_at']))
+            candidates.append(dict(id=run['id'],filename=run['filename'],recorded_at=meta['recorded_at'],
+                                   sha256=run['recording']['sha256']))
         except (ValueError,OSError,KeyError,TypeError):
             continue
     return sorted(candidates,key=lambda r:r['recorded_at'])
@@ -158,12 +163,27 @@ def validate_results(data,body):
     return compare(*selected('repeat'),*selected('contrast'))
 
 
-def evaluate(data,key,run_ids,load,write,lock):
+def _verified_inputs(data,key,token):
+    """Bind an explicitly resumed check to its recording contents and service revisions."""
+    path=_folder(data,key)/('progress-'+_id(token)+'.json')
+    try:
+        saved=json.loads(path.read_text(encoding='utf8'))
+        check=saved['check']
+        if (check['plan_id']==key and check['version']==PROGRESS_VERSION and fingerprint(check)==token
+                and isinstance(saved['saved_at'],str) and len(check['runs'])==4):
+            return {_id(r['sha256']):r['service_sha256'] for r in check['runs']}
+    except (OSError,KeyError,TypeError,ValueError):
+        pass
+    raise ValueError('Saved verification is incomplete or unavailable. Verify the four recordings again.')
+
+
+def evaluate(data,key,run_ids,load,write,lock,*,progress_id=None):
     """Rebuild from verified originals, independent of mutable worksheet exclusions."""
     item=read(data,key)
     if (not isinstance(run_ids,list) or len(run_ids)!=4 or not all(isinstance(v,str) for v in run_ids)
             or len(set(run_ids))!=4):
         raise ValueError('Choose four different recordings.')
+    expected=_verified_inputs(data,key,progress_id) if progress_id is not None else None
     rows,files,logs=[],{},{}
     directory=Path(data)/'tire-service'
     def service(sha):
@@ -184,6 +204,8 @@ def evaluate(data,key,run_ids,load,write,lock):
         files[sha]=dict(filename=run['filename'],recorded_at=fresh['recorded_at'],laps=lap_labels)
         logs[sha]=service(sha)
         rows.append(fresh)
+    if expected is not None and expected!=logs:
+        raise ValueError('Recordings or tire records changed since verification. Verify and save progress again.')
     result=score(item,rows,directory if directory.is_dir() else None)
     if any(service(sha)!=sig for sha,sig in logs.items()):
         raise ValueError('Service evidence changed. Score again.')
@@ -193,7 +215,8 @@ def evaluate(data,key,run_ids,load,write,lock):
     with lock:
         if path.exists():
             existing=json.loads(path.read_text(encoding='utf8'))
-            if not isinstance(existing,dict) or fingerprint(existing.get('evidence'))!=token:
+            if (not isinstance(existing,dict) or not isinstance(existing.get('saved_at'),str)
+                    or fingerprint(existing.get('evidence'))!=token):
                 raise ValueError('Existing result damaged. Preserve and inspect the local file before retrying.')
         else:
             write(path,dict(saved_at=_now(),evidence=evidence))

@@ -1668,7 +1668,7 @@ The local HTML experiment report records the setup differences, active checks, p
 
 [Pre-session checks](GUIDE.md#run-pre-session-checks) give each saved experiment a run sheet, acquisition checklist and rehearsal using a historical IBT. Check the channel, setup, session and tire evidence before reserving new recordings for scoring. Manual confirmations are exported on request and reset on reload.
 
-[Post-run verification](GUIDE.md#verify-runs-and-resume-an-experiment) checks one to four new recordings against the frozen run order and keeps progress snapshots separate from scored results. Resume or export a saved revision, review matched pair counts and see which setup comes next without exposing the pace comparison.
+[Post-run verification](GUIDE.md#verify-runs-and-resume-an-experiment) checks one to four new recordings against the frozen run order and keeps progress snapshots separate from scored results. Resume or export a saved revision, review matched pair counts and see which setup comes next without exposing the pace comparison. Stint can find an identical reimport by content. When scoring a verified four-run selection, it requires the original contents and the tire record versions from that check. A manual selection uses current evidence.
 
 [Same-setup drift](GUIDE.md#check-against-same-setup-drift) compares a saved crossover with a matching earlier A/A result. Stint checks eight distinct recordings in four chronological sessions, separates telemetry and tire-documented evidence, and reports how the comparison changes when each session loses one pair. Export retains the selected result IDs.
 
@@ -2577,7 +2577,7 @@ The following capabilities are either documented in the backlog or absent from t
 
 The [release check command](../tests/verify_release.py) runs the core checks and checks the syntax of every browser script. The [roadmap](ROADMAP.md#repeat-the-software-checks) covers the optional Windows browser checks and both accelerated eight-hour workloads. The [offline acceptance record](ROADMAP.md#offline-acceptance-record) documents where player-only playback and the original recordings differ.
 
-The [automated test workflow](../.github/workflows/tests.yml) runs the Python suite, the published Indianapolis measurements and the Spotter logic checks on Windows and Linux. These checks work without a simulator. Node.js is needed for JavaScript verification. Running Stint itself requires no Node.js installation.
+The [automated test workflow](../.github/workflows/tests.yml) uses the [core release runner](../tests/verify_release.py) on Windows and Linux for the Python suite, published Indianapolis measurements, Spotter logic and syntax checks on every browser script. These checks work without a simulator. Node.js is needed for JavaScript verification. Running Stint itself requires no Node.js installation.
 
 ```sh
 python -m unittest discover -s tests -v

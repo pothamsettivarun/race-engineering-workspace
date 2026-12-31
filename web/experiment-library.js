@@ -200,14 +200,14 @@ const ExperimentLibrary=(()=>{
       };
       host.querySelector('.export-check').onclick=()=>download(JSON.stringify(item,null,2),'stint-progress-'+item.id.slice(0,10));
       const button=host.querySelector('.resume-runs');
-      const saved=new Set(runs.map(r=>r.run_id));
-      if(checks.filter(x=>saved.has(x.value)).length!==n){
+      const saved=new Set(runs.map(r=>r.sha256));
+      if(checks.filter(x=>saved.has(x.dataset.sha)).length!==n){
         button.disabled=true;
         button.textContent='Runs unavailable';
       }
       button.onclick=()=>{
-        checks.forEach(x=>x.checked=saved.has(x.value));
-        change();
+        checks.forEach(x=>x.checked=saved.has(x.dataset.sha));
+        change(n===4?item.id:null,item.stale);
       };
     }
     show(0);
@@ -231,7 +231,7 @@ const ExperimentLibrary=(()=>{
       <div class="run-progress"></div>
       <p>Select all runs so far to verify without revealing pace. Scoring needs two runs from each of two fresh sessions.</p>
       <p class="quiet">Stint checks original files in recording order. Worksheet exclusions do not apply.</p>
-      ${options.length?'<div class="test-files">'+options.map(r=>'<label><input type="checkbox" value="'+esc(r.id)+'"><span>'+esc(r.filename)+
+      ${options.length?'<div class="test-files">'+options.map(r=>'<label><input type="checkbox" value="'+esc(r.id)+'" data-sha="'+esc(r.sha256)+'"><span>'+esc(r.filename)+
         ' · '+esc(date(r.recorded_at))+'</span></label>').join('')+'</div>':''}
       ${options.length<4?'<p>Found '+options.length+' newer recordings. Select Refresh after each import.</p>':''}
       <div class="result-actions"><button type="button" class="verify-runs" disabled>Verify and save progress</button>
@@ -245,15 +245,23 @@ const ExperimentLibrary=(()=>{
     const checks=[...target.querySelectorAll('.test-files input')],chosen=()=>checks.filter(x=>x.checked).map(x=>x.value);
     const score=q('.score-test'),status=q('.score-status');
     const verify=q('.verify-runs'),host=q('.run-progress');
-    function change(){
-      status.textContent='';
+    let progressID=null;
+    function change(token=null,stale=false){
+      progressID=token;
+      status.classList.remove('reverse');
+      status.textContent=token?'Scoring will check the saved recording and tire record versions.':'';
       const n=chosen().length;
       verify.disabled=!n;
       checks.forEach(x=>x.disabled=!x.checked&&n>=4);
       score.disabled=n!==4;
+      if(stale&&token){
+        score.disabled=true;
+        status.classList.add('reverse');
+        status.textContent='Saved evidence changed. Verify and save progress again before scoring.';
+      }
       q('.chosen-count').textContent=n+' / 4 selected';
     }
-    checks.forEach(x=>x.onchange=change);
+    checks.forEach(x=>x.onchange=()=>change());
     const saved=progress(host,data.progress,p,checks,change);
     verify.onclick=async()=>{
       const id=revision;
@@ -265,11 +273,15 @@ const ExperimentLibrary=(()=>{
         const item=await post('/api/experiments/verify',{id:active,runs:chosen()});
         if(id===revision){
           saved(item);
-          change();
-          status.textContent='Progress saved. Pace remains hidden.';
+          change(item.check.runs.length===4?item.id:null);
+          status.textContent=progressID?'Progress saved. Scoring will recheck these files and tire records.':'Progress saved. Pace remains hidden.';
           host.scrollIntoView({block:'center'});
         }
-      }catch(e){if(id===revision){change();status.textContent=e.message;}}
+      }catch(e){if(id===revision){
+        change(progressID,true);
+        status.classList.add('reverse');
+        status.textContent=e.message;
+      }}
       finally{host.inert=false;}
     };
     score.onclick=async()=>{
@@ -279,9 +291,13 @@ const ExperimentLibrary=(()=>{
       checks.forEach(x=>x.disabled=true);
       status.textContent='Checking original recordings and tire service evidence…';
       try{
-        const res=await post('/api/experiments/score',{id:active,runs:chosen()});
+        const res=await post('/api/experiments/score',{id:active,runs:chosen(),progress_id:progressID});
         if(id===revision)await refresh(active,res.result_id);
-      }catch(e){if(id===revision){change();status.textContent=e.message;}}
+      }catch(e){if(id===revision){
+        change(progressID,true);
+        status.classList.add('reverse');
+        status.textContent=e.message;
+      }}
       finally{host.inert=false;}
     };
     if(results.length){

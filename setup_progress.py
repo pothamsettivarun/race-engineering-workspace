@@ -4,12 +4,9 @@ from pathlib import Path
 
 from controlled_setup import _date, _score
 from experiment import fingerprint
-from experiment_library import _folder, _id, _now, read
+from experiment_library import PROGRESS_VERSION, _folder, _id, _now, read
 from recordings import digest
 from setup_preflight import inspect_run
-
-VERSION = 'setup-progress-1'
-
 
 def service(data,sha):
     path = Path(data)/'tire-service'/(_id(sha)+'.json')
@@ -24,7 +21,7 @@ def history(data,key):
             saved = json.loads(path.read_text(encoding='utf8'))
             check = saved['check']
             token = fingerprint(check)
-            if (path.stem!='progress-'+token or check['plan_id']!=key or check['version']!=VERSION
+            if (path.stem!='progress-'+token or check['plan_id']!=key or check['version']!=PROGRESS_VERSION
                     or not isinstance(saved['saved_at'],str) or not 1<=len(check['runs'])<=4):
                 raise ValueError('Invalid progress record.')
             stale = False
@@ -82,7 +79,7 @@ def verify(data,key,ids,load,write,lock):
                                  reason=event['reason'],usable=len(event['provisional']['pairs']),
                                  documented=len(event['documented']['pairs'])))
     count = len(runs)
-    check = dict(version=VERSION,plan_id=key,runs=runs,sessions=sessions,minimum=plan['minimum'],
+    check = dict(version=PROGRESS_VERSION,plan_id=key,runs=runs,sessions=sessions,minimum=plan['minimum'],
                  next_setup=order[count] if count<4 else None,
                  enough_pairs=count==4 and all(s['usable']>=plan['minimum'] for s in sessions),
                  enough_documented=count==4 and all(s['documented']>=plan['minimum'] for s in sessions))
