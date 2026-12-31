@@ -312,3 +312,25 @@ Average squared errors normalized by load squared first over rows in a region, t
 | Nonzero through 3% slip | 72 | 4.21% | +0.76% | 55.20% |
 
 A single global force reduction would miss the change in error mechanism. Prioritize a separate test of high-slip traction magnitude and partial-sliding force direction. Preserve the original law until a comparison transfers across loads and directions. These are retrospective static checks on [Philipp Bühler’s KIT measurements](https://doi.org/10.35097/p0rr2jc5wmf0drf8), 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived output stays local.
+
+## Brush V19 sliding force laws
+
+Use [Svendenius’s combined-slip formulation](https://lucris.lub.lu.se/ws/files/4401399/27004.pdf#page=25) as motivation for testing alternative sliding directions on a friction ellipse. Keep the pure fits, adhesion force, sliding fraction and weighting from V18. Two independent changes give four predictions on every retained row.
+
+- **Speed** uses the length of v = (κ, −tan α) to evaluate the longitudinal post-peak curve. This is a normalized sliding speed proxy. The lateral curve keeps its own input. No speed in m/s is inferred.
+- **Dissipation** selects the point on the kinetic ellipse maximizing the force projected on v. For diagonal force radii P it is P²v / ‖Pv‖, with zero output at zero slip. The original ray used v / ‖P⁻¹v‖.
+- **Both** changes the longitudinal radius first, then selects the maximum-work point. All four cases agree on supported pure axes.
+
+Exclude 12 of the 171 measured rows because the resultant input exceeds at least one pure longitudinal fit's range. All four variants share 159 rows across eight sweeps and two fits per sweep. Recompute the baseline on those rows. All values below are vector RMS error as a percentage of nominal vertical load. Rows are grouped by **predicted** sliding.
+
+| Region | Original | Speed | Dissipation | Both |
+| --- | ---: | ---: | ---: | ---: |
+| All | 8.56 | 8.36 | 9.17 | 8.82 |
+| Full traction | 11.80 | 11.48 | 11.73 | 11.22 |
+| Full braking | 7.28 | 7.05 | 10.46 | 9.97 |
+| 5° partial | 5.30 | 5.29 | 3.50 | 3.50 |
+| 1° partial | 6.61 | 6.61 | 6.86 | 6.86 |
+
+Speed reduced overall vector error on 15 of 16 sweep and fit combinations with one numerical tie. Full traction still overpredicted magnitude by 10.00% of load on average. At 5° partial sliding, dissipation reduced the direction component from 4.42% to 1.47% of load. Vector error there fell at both 4 kN (4.34 to 3.91%) and 6 kN (6.11 to 3.04%). Its braking penalty prevents a global switch.
+
+Keep the current default. Test a continuous transition between the two directions against both loads and signs before extending the transient law. This is a retrospective comparison on [Philipp Bühler’s KIT tests](https://doi.org/10.35097/p0rr2jc5wmf0drf8), 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The archive and derived rows stay local.

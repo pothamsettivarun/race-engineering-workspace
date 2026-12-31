@@ -141,3 +141,28 @@ Seeds 18006 through 18010 each used a separate calibration set of 96 captures an
 | Dependent | Entire pressure trace | 565 / 640 | 340 / 640 |
 
 Under dependent weighting, matched pressure coverage ranged from 104 to 123 out of 128 across splits. Shifted coverage ranged from 47 to 78. All five splits lost coverage on all three targets under each weighting scheme. The dependent pressure bands had mean half-widths of 1.85 kPa on matched captures and 1.92 kPa after the shift. The independent bands were wider at 2.06 and 2.24 kPa, respectively. Independent weighting retained more pressure traces after the shift, but gave the worst shifted bias coverage. Check a range of correlation strengths and interval widths before choosing a method. These tests say nothing about the prevalence of those dependencies in real tires.
+
+## T7 independent shifts and robust bands
+
+T6 changed two correlations together. T7 varies the skin–tread capacity correlation and the volume–reference pressure correlation separately, retaining the T6 amplitudes, equal marginal probabilities, independence between pairs, instrument model and frozen inference weights. Each axis ranges from −0.8 to +0.8. Repeating one correlation for both axes reproduces the T6 generator.
+
+For each seed, draw 192 calibration captures at each of the four corners of that rectangle. For each target and weighting scheme, take the [split conformal rank](https://climb.berkeley.edu/wp-content/uploads/2022/11/RyanTibs-NoPause.pdf#page=8) ceil(0.90 × 193) = 174 within each corner. The matched baseline uses the (+0.8, +0.8) multiplier. The robust band uses the largest of the four. Freeze both before scoring 128 independent captures at each of nine combinations of −0.8, 0 and +0.8. Score all 13 future pressure readings together.
+
+**Why the corners matter.** The probability of each discrete scenario is linear in either correlation when the other is fixed. Every interior population is therefore a mixture of the four corner populations. The robust interval contains every corresponding corner interval for every input. Under exchangeability within each corner, its marginal coverage over calibration and new captures transfers to each fixed mixture in this family. This reasoning assumes unchanged conditional measurements and noise. It gives no joint guarantee across targets, no guarantee conditional on a particular calibration set and no guarantee for an actual tire.
+
+### Five-split results
+
+Seeds 19007 through 19011 completed all 9,600 synthetic captures. Each weighting used the same 3,840 calibration and 5,760 evaluation captures. Each grid location has 640 evaluation captures across the five splits. The worst group below is the lowest of those nine pooled rates. Half-width is the average distance from center to one bound.
+
+| Weighting | Target | Matched coverage | Robust coverage | Worst group, matched → robust | Mean half-width, matched → robust |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Dependent | Initial gas | 73.25% | 96.30% | 55.47 → 91.88% | 0.77 → 1.27 K |
+| Dependent | Sensor bias | 53.21% | 95.92% | 13.44 → 90.47% | 2.51 → 6.08 kPa |
+| Dependent | Whole pressure trace | 71.20% | 94.60% | 54.69 → 90.63% | 1.90 → 2.38 kPa |
+| Independent | Initial gas | 83.37% | 94.88% | 74.53 → 91.56% | 0.96 → 1.22 K |
+| Independent | Sensor bias | 53.51% | 96.28% | 12.34 → 90.63% | 2.54 → 6.13 kPa |
+| Independent | Whole pressure trace | 77.15% | 94.06% | 67.66 → 90.00% | 2.02 → 2.54 kPa |
+
+With dependent weights and matched calibration, the (+0.8, +0.8) group covered 579 pressure traces. Changing only capacity correlation to −0.8 cut that to 350. Changing only pressure correlation cut it to 548. For sensor bias the respective counts were 573, 565 and 121. These synthetic effects point to different measurement priorities for forecasting and sensor calibration.
+
+The robust dependent band covered 5,449 traces versus 4,101 for the matched calibration. Its mean half-width increased by 0.48 kPa. The bias interval more than doubled in width. These gains use four calibration batches instead of one, and individual splits can fall below 90%. Next compare against a matched or pooled baseline with an equal calibration budget, introduce model mismatch and check independent physical records before assigning real confidence.

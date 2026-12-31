@@ -13,25 +13,27 @@ from tire_uncertainty import FACTORS, combine, demo, scenario, study
 TARGETS = ('gas_k','bias_kpa','pressure_trace_kpa')
 
 
-def scenarios(rho):
+def scenarios(rho, pressure_rho=None):
     """Two binary pairs with identical symmetric marginals for every correlation."""
-    if not -1 < rho < 1:
+    if pressure_rho is None:
+        pressure_rho = rho
+    if not (-1 < rho < 1 and -1 < pressure_rho < 1):
         raise ValueError('Use an interior correlation.')
     rows = []
     for s,t,v,p in product((-1,1),repeat=4):
         m = dict.fromkeys(FACTORS,1.)
         m.update(skin=1+.15*s,tread=1+.15*t,volume_over_reference=1+.01*v,
                  reference_abs_kpa=1+.01*p)
-        rows.append(dict(name=f'{s}/{t}/{v}/{p}',weight=(1+rho*s*t)*(1+rho*v*p)/16,multipliers=m))
+        rows.append(dict(name=f'{s}/{t}/{v}/{p}',weight=(1+rho*s*t)*(1+pressure_rho*v*p)/16,multipliers=m))
     return rows
 
 
 def trial(args):
-    seed,rho = args
+    seed,*correlations = args
     rng = np.random.default_rng(seed)
     data,truth = demo()
     data.update(cutoffs_s=[300],scenarios=scenarios(.8))
-    population = scenarios(rho)
+    population = scenarios(*correlations)
     actual = rng.choice(population,p=[s['weight'] for s in population])
     network = scenario(data['network'],actual)
     for run in data['training']+data['evaluation']:

@@ -935,6 +935,17 @@ python thermal_dependencies.py --workers 4 --output output/dependency-test.json
 
 Choose new output paths. [V18](TRANSIENT_TIRE_RESEARCH.md#brush-v18-magnitude-and-direction) needs the original KIT archive. Inspect signed magnitude, direction share and predicted sliding region together. [T6](TIRE_HEAT.md#t6-dependency-stress-and-calibration) generates synthetic captures. Use `--calibration`, `--evaluation` and `--seed` to reproduce another split. Compare the frozen multipliers, covered trace counts and half-widths on matched and shifted groups separately.
 
+### Test Brush V19 and Thermal T7
+
+```powershell
+python brush_sliding.py output/kit.tar --output output/sliding.json
+python thermal_robustness.py --workers 4 --seed 19007 --output output/robustness.json
+```
+
+Choose new local output names. [V19](TRANSIENT_TIRE_RESEARCH.md#brush-v19-sliding-force-laws) needs the KIT archive used for V18. Compare `original`, `speed`, `dissipation` and `both` within each group. Inspect `excluded` for the measured rows outside the common support. Region labels come from the original brush.
+
+[T7](TIRE_HEAT.md#t7-independent-shifts-and-robust-bands) needs no files. It generates fresh calibration and test data. Each `rho` pair lists the capacity correlation first and the volume and pressure correlation second. Compare `covered` with `mean_half_width` for the same target and weighting. Use seeds 19007 through 19011 with separate output paths for the five splits. The default counts are per group.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.
