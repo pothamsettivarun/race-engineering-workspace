@@ -29,6 +29,26 @@ class PlatformTests(unittest.TestCase):
             self.assertEqual(channels[name]['values'],values)
             self.assertEqual(channels[name]['display'],'mm')
 
+    def test_native_platform_formulas_at_two_sample_rates(self):
+        with tempfile.TemporaryDirectory() as root:
+            for rate in (60, 120):
+                with self.subTest(rate=rate):
+                    path = Path(root)/f'platform-{rate}.ibt'
+                    wheel_log(path, rate=rate)
+                    run = dict(analyze(path), id='test', recording=retain(root, path))
+                    row = query(root, run, dict(lap_ids=[0], distance_range=[39.,41.], include_platform=True))
+                    self.assertEqual(row['rate'], rate)
+                    keys = [wheel+'rideHeight' for wheel in ('LF','RF','LR','RR')]
+                    raw = open_recording(root, run).read_samples(keys)
+                    a,b,c,d = [raw[key][row['sample']].astype(float)*1000 for key in keys]
+                    values = dict(FrontMean=(a+b)/2, RearMean=(c+d)/2, PlatformMean=(a+b+c+d)/4,
+                                  RearMinusFront=(c+d-a-b)/2, FrontSplit=b-a, RearSplit=d-c,
+                                  Diagonal=(a+d-b-c)/2)
+                    self.assertEqual(set(values), set(PLATFORM))
+                    for key, expected in values.items():
+                        np.testing.assert_allclose(row['channels'][key]['values'], expected, atol=1e-10, rtol=0)
+                    self.assertEqual(row['sample'][np.argmax(values['Diagonal'])], 24*rate)
+
     def test_dependencies_and_no_zero_fill(self):
         raw = inputs([None,10],[20,20],[30,30],[40,40])
         c = platform_channels(raw,2)

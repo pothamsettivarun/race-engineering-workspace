@@ -11,7 +11,7 @@
     ['SteeringWheelAngle','Steering','°','inputs']
   ];
   let order=[],fixed=null,zeroes=[],gaps=[],savedBounds=null,impactPasses=[];
-  let impacts=false, index=null, selectedEvent=null;
+  let impacts=false, index=null, selectedEvent=null, savedWheel=null;
   let dampers=false, bin=Damper.wings+1, width=10;
   let platform=false, formula='PlatformMean';
   const reasons={unavailable:'No inputs',missing:'Missing',invalid:'No valid data',array:'Array',text:'Text',units:'Check units',
@@ -60,7 +60,7 @@
     slots=[selected,reference].map(slot=>({...slot}));
     order=[];fixed=null;savedBounds=null;
     initial=[...range]; bounds=[...initial]; timed=false;
-    impacts=false;index=null;selectedEvent=null;
+    impacts=false;index=null;selectedEvent=null;savedWheel=null;
     $('impact-view').setAttribute('aria-pressed','false');
     dampers=false; bin=Damper.wings+1;
     $('damper-view').setAttribute('aria-pressed','false');
@@ -483,8 +483,8 @@
   }
 
   function impactLanes(){
-    if(!selectedEvent) return [...lanes.slice(0,4),['VertAccel','Vertical','m/s²','acceleration'],...lanes.slice(-3)];
-    const w=selectedEvent.wheel;
+    const w=selectedEvent?.wheel||savedWheel;
+    if(!w) return [...lanes.slice(0,4),['VertAccel','Vertical','m/s²','acceleration'],...lanes.slice(-3)];
     return [[w+'shockVel',w+' velocity','mm/s','velocity'],[w+'shockDefl',w+' travel','mm','travel'],
       [w+'rideHeight',w+' height','mm','height'],['VertAccel','Vertical','m/s²','acceleration'],
       ...lanes.filter(l=>l[3]==='inputs')];
@@ -492,6 +492,8 @@
 
   const names={height:'Height spike',isolated:'Single tick',candidate:'Candidate',supported:'Candidate + vertical'};
   async function openImpacts(restore=null){
+    // Retain a restored wheel's trace layout even if the new lap has no matching trigger.
+    savedWheel=restore?wheels.find(w=>restore.v.order.includes(w+'shockDefl')):null;
     impactPasses=[];
     if(!series.length) return;
     const id=token, run=slots[0].run, list=$('impact-event');

@@ -318,10 +318,44 @@ def main():
                 expect(page.locator('#impact-pass')).to_be_disabled()
                 page.select_option('#wheel-zone','full')
                 expect(page.locator('#impact-event option')).to_have_count(5)
+                # Lap three has no LF velocity trigger. Do not pick an unrelated event.
+                page.select_option('#wheel-lap','2')
+                expect(page.locator('#view-open')).to_be_enabled()
+                page.click('#view-open')
+                expect(page.locator('#view-revision option')).to_have_count(4)
+                page.select_option('#view-revision',index=0)
+                page.click('#view-apply')
+                expect(page.locator('#wheel-status')).to_contain_text('Mapped by distance')
+                expect(page.locator('#impact-summary')).to_contain_text('No matching saved event')
+                restored = export()
+                assert restored['impact']['event'] is None and not restored['impact']['passes']
+                assert 'LFshockDefl' in restored['settings']['order']
+                assert 'RFshockVel' not in restored['settings']['order']
+                page.select_option('#wheel-lap','0')
+                expect(page.locator('#impact-event option')).to_have_count(5)
                 page.select_option('#impact-event','1')
                 page.select_option('#impact-pass','2')
                 expect(page.locator('#wheel-evidence [data-side="1"] b')).to_contain_text('L3')
                 expect(page.locator('#wheel-ref')).to_have_value('2')
+                # Hold the real lap-one request until lap three has finished loading.
+                page.click('#wheel-close')
+                page.click('[data-tab=telemetry]')
+                pending = []
+                def delay_first(route):
+                    if route.request.post_data_json['lap_ids']==[0] and not pending:
+                        pending.append(route)
+                    else:
+                        route.continue_()
+                page.route('**/api/wheel-inspection',delay_first)
+                with page.expect_request(lambda r:r.url.endswith('/api/wheel-inspection')
+                                         and r.post_data_json['lap_ids']==[0]):
+                    page.click('#wheel-open')
+                page.select_option('#wheel-lap','2')
+                expect(page.locator('#wheel-evidence [data-side="0"] b')).to_contain_text('L3')
+                with page.expect_request_finished(lambda r:r==pending[0].request):
+                    pending[0].continue_()
+                assert export()['laps'][0]['number']==3
+                expect(page.locator('#wheel-evidence [data-side="0"] b')).to_contain_text('L3')
                 assert not errors,errors
                 browser.close()
                 print('Wheel inspection passed on desktop and phone including cross-file missing lanes and both axes.')

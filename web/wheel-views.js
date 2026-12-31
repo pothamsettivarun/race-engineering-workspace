@@ -27,7 +27,9 @@ const WheelViews=(()=>{
             }
             return y;
           });
-          Object.assign(entry,{low,high,cursor:values[r.sample.indexOf(source.cursor)]});
+          const tick=r.sample.indexOf(source.cursor);
+          const cursor=!source.gap&&tick>=0&&visible(s,tick)&&Number.isFinite(values[tick])?values[tick]:null;
+          Object.assign(entry,{low,high,cursor});
         }
         channels[key]=entry;
       }

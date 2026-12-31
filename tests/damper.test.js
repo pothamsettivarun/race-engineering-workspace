@@ -45,3 +45,16 @@ test('exclude breaks, bad endpoints, reversals, missing ticks and clock failures
   assert.equal(calculate([0]).coverage,null);
   assert.throws(()=>distribution({},'v',0,[]),RangeError);
 });
+
+test('evidence keeps original samples but withholds a gap or off-screen cursor',()=>{
+  const {evidence}=require('../web/wheel-views.js');
+  const r={sample:[5,6],distance:[10,11],elapsed:[0,1],cut:new Set(),
+    channels:{LFshockVel:{values:[22,48]}}};
+  for(const source of [{cursor:5,gap:true},{cursor:6},{cursor:7}]){
+    const out=evidence({sources:[{cursor:5},source],order:['LFshockVel']},[r,r],(_,i)=>i===0);
+    assert.equal(out.laps[0].channels.LFshockVel.cursor,22);
+    assert.deepEqual(out.laps[1].channels.LFshockVel.values,[22]);
+    assert.equal(out.laps[1].channels.LFshockVel.cursor,null);
+    assert.equal(out.comparison.selected_minus_reference.LFshockVel,null);
+  }
+});

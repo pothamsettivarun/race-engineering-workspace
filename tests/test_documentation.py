@@ -30,7 +30,8 @@ class OverviewTests(unittest.TestCase):
 
     def test_internal_references(self):
         for path in ('README.md', 'docs/OVERVIEW.md', 'docs/ROADMAP.md', 'docs/GUIDE.md', 'docs/UPGRADE.md',
-                     'docs/RELEASE_CANDIDATE_07.md', 'docs/VEHICLE_DYNAMICS_08.md'):
+                     'docs/RELEASE_CANDIDATE_07.md', 'docs/VEHICLE_DYNAMICS_08.md',
+                     'docs/RELEASE_CANDIDATE_08.md', 'docs/SIMULATION_REVIEW.md'):
             for link in re.findall(r'\]\(([^ )]+)\)', read(path)):
                 if link.startswith(('http://', 'https://')): continue
                 target, _, fragment = link.partition('#')
