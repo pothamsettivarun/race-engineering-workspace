@@ -143,7 +143,9 @@ Record the build, car, circuit, session time, expected result and observed resul
 
 ## Setup development and simulation evidence
 
-The first v0.7 work is available alongside v0.6 acceptance. [Matched laps](OVERVIEW.md#matched-laps) and the [offline inventory](GUIDE.md#reproduce-comparisons-from-original-recordings) link setup snapshots, build, source checksums, sample ranges, lap eligibility and pairing decisions. Name-based grouping of candidate adjustments, fuel and readouts is provisional. An identical setup filename does not guarantee identical settings. All inventoried sessions count as development evidence.
+**v0.7 remains in development.** The [release candidate audit](RELEASE_CANDIDATE_07.md) records the offline results, fixes and outstanding simulator evidence.
+
+Setup development is available alongside v0.6 acceptance. [Matched laps](OVERVIEW.md#matched-laps) and the [offline inventory](GUIDE.md#reproduce-comparisons-from-original-recordings) link setup snapshots, build, source checksums, sample ranges, lap eligibility and pairing decisions. Name-based grouping of candidate adjustments, fuel and readouts is provisional. An identical setup filename does not guarantee identical settings. All inventoried sessions count as development evidence.
 
 A local rehearsal reproduced the same 230 automatically eligible laps from eight recordings, with identical reports for all 28 comparisons after restoring the originals to a separate directory. Two recordings shared one known event. Five had no usable session identifier. The dataset remains private.
 

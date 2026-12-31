@@ -165,4 +165,21 @@ Seeds 19007 through 19011 completed all 9,600 synthetic captures. Each weighting
 
 With dependent weights and matched calibration, the (+0.8, +0.8) group covered 579 pressure traces. Changing only capacity correlation to −0.8 cut that to 350. Changing only pressure correlation cut it to 548. For sensor bias the respective counts were 573, 565 and 121. These synthetic effects point to different measurement priorities for forecasting and sensor calibration.
 
-The robust dependent band covered 5,449 traces versus 4,101 for the matched calibration. Its mean half-width increased by 0.48 kPa. The bias interval more than doubled in width. These gains use four calibration batches instead of one, and individual splits can fall below 90%. Next compare against a matched or pooled baseline with an equal calibration budget, introduce model mismatch and check independent physical records before assigning real confidence.
+The robust dependent band covered 5,449 traces versus 4,101 for the matched calibration. Its mean half-width increased by 0.48 kPa. The bias interval more than doubled in width. These gains use four calibration batches instead of one, and individual splits can fall below 90%. Next introduce model mismatch and check independent physical records before assigning real confidence.
+
+### Equal calibration budget check
+
+A retrospective check reused the exact same 768 calibration captures per seed for both methods. Pooling all four groups for a single rank (693 of 768) gave the dependent pressure forecast 89.18% coverage overall, 82.03% in its weakest group and a 2.20 kPa average half-width. Using the largest corner multiplier gave 94.60%, 90.63% and 2.38 kPa, respectively. The tradeoff persisted with equal data.
+
+Repeating with the first 48 captures at each corner, 192 in total per seed, gave 89.86% pooled versus 96.44% robust coverage at 2.22 versus 2.50 kPa. These are comparisons on the same evaluation draws. They add no independent validation.
+
+To reproduce the pooled comparator for a T7 JSON report loaded as `d`, use the same function for all nine evaluation groups and repeat for each seed. Sum `covered` over seeds for each location before finding the lowest rate.
+
+```python
+from thermal_dependencies import calibrate, evaluate
+
+per_corner = 192  # or 48 for the smaller budget
+pooled = calibrate([row for group in d["calibration"] for row in group["trials"][:per_corner]])
+results = [evaluate(g["trials"], pooled)["dependent"]["pressure_trace_kpa"]
+           for g in d["evaluation"]]
+```

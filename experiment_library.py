@@ -1,7 +1,6 @@
 """Private, append-only records of frozen setup experiments and their scored evidence."""
 from datetime import datetime, timezone
 import json
-import math
 from pathlib import Path
 import re
 
@@ -26,23 +25,8 @@ def _id(value):
 
 def validate(frozen):
     p=checked_plan(frozen)
-    try:
-        key=p['setting']
-        a,b=p['baseline'],p['variant']
-        valid=(isinstance(key,str) and isinstance(a,dict) and isinstance(b,dict) and a
-               and a.keys()==b.keys() and [k for k in a if a[k]!=b[k]]==([key] if key else [])
-               and all(isinstance(x,(str,int,float)) and str(x).strip() for x in [*a.values(),*b.values()])
-               and (p['orders'] in (['AB','BA'],['BA','AB']) if key else p['orders']==['AA','AA'])
-               and type(p['minimum']) is int and 1<=p['minimum']<=50
-               and len(p['scope'])==5 and p['scope'][4]==fingerprint(p['analysis'])
-               and math.isfinite(p['latest_history_s']) and isinstance(p['sessions'],list)
-               and isinstance(p['recordings'],list) and len(p['recordings'])>=2)
-        for token in p['recordings']+p['sessions']:
-            _id(token)
-    except (TypeError,KeyError,IndexError,OverflowError) as exc:
-        raise ValueError('Incomplete experiment plan.') from exc
-    if not valid:
-        raise ValueError('Check schedule, pair minimum, scope and single setup change.')
+    for token in p['recordings']+p['sessions']:
+        _id(token)
     return dict(plan=p,plan_id=frozen['plan_id'])
 
 

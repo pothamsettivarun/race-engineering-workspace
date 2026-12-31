@@ -3,6 +3,7 @@ import argparse
 from collections import Counter, defaultdict
 from datetime import datetime
 import json
+import math
 from pathlib import Path
 from statistics import median
 
@@ -116,11 +117,25 @@ def checked_plan(frozen):
         if p['protocol'] != PROTOCOL:
             raise ValueError('Plan protocol changed.')
         if fingerprint(p) != frozen['plan_id']:
-            if type(p['latest_history_s']) is not int:
-                raise ValueError('Plan contents changed.')
-            p = dict(p, protocol=PROTOCOL, latest_history_s=float(p['latest_history_s']))
+            # Browser JSON normalizes whole-valued limits even with a fractional cutoff.
+            cutoff = p['latest_history_s']
+            p = dict(p, protocol=PROTOCOL, latest_history_s=float(cutoff) if type(cutoff) is int else cutoff)
         if fingerprint(p) != frozen['plan_id']:
             raise ValueError('Plan contents changed.')
+        key = p['setting']
+        a,b = p['baseline'],p['variant']
+        orders = (['AB','BA'],['BA','AB']) if key else (['AA','AA'],)
+        valid = (isinstance(key,str) and isinstance(a,dict) and isinstance(b,dict) and a
+                 and a.keys()==b.keys() and [k for k in a if a[k]!=b[k]]==([key] if key else [])
+                 and all(isinstance(x,(str,int,float)) and str(x).strip() for x in [*a.values(),*b.values()])
+                 and p['orders'] in orders and type(p['minimum']) is int and 1<=p['minimum']<=50
+                 and isinstance(p['scope'],list) and len(p['scope'])==5 and p['scope'][4]==fingerprint(p['analysis'])
+                 and type(p['latest_history_s']) in (int,float) and math.isfinite(p['latest_history_s'])
+                 and isinstance(p['sessions'],list) and isinstance(p['recordings'],list) and len(p['recordings'])>=2
+                 and all(isinstance(k,str) and k.strip() for k in p['sessions']+p['recordings'])
+                 and all(len(set(p[field]))==len(p[field]) for field in ('recordings','sessions')))
+        if not valid:
+            raise ValueError('Check schedule, pair minimum, scope and single setup change.')
         return p
     except (KeyError, TypeError, OverflowError) as exc:
         raise ValueError('Invalid controlled setup plan.') from exc

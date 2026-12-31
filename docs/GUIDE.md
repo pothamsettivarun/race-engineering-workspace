@@ -562,6 +562,8 @@ After logging stops, import each completed IBT. Open **Compare Stints → Experi
 5. After verifying all four runs, choose **Score selected runs**. To score a previous check, choose that revision and **Select saved runs** first. Stint matches recordings by their contents, so reimporting the same IBT under a new workspace ID still works. Scoring reopens the originals and checks each tire record against the selected revision.
 6. If the evidence changed, review the files and choose **Verify and save progress** again before scoring. Earlier checks and results remain available. Changing a checkbox starts a manual selection. Scoring a manual selection uses current evidence without requiring a saved check.
 
+**If a frozen plan fails to import**, use the unchanged JSON from the library. Stint recognizes browser formatting of whole-valued protocol limits and preserves fractional recording timestamps. Both the library and the offline scorer check the original fingerprint and experiment design. If the schedule, pair minimum or setup change needs revision, create a new plan before collecting runs.
+
 #### Check against same-setup drift
 
 Start with two same-setup A/A sessions, then run a separate two-session crossover. Save both plans with the same A configuration, car, layout, simulator build, analysis settings and pair minimum. Aim for at least one more eligible pair per session than the frozen minimum. Document tires for every run.

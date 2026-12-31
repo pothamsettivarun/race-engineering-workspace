@@ -2579,6 +2579,8 @@ The following capabilities are either documented in the backlog or absent from t
 
 The [release check command](../tests/verify_release.py) runs the core checks and checks the syntax of every browser script. The [roadmap](ROADMAP.md#repeat-the-software-checks) covers the optional Windows browser checks and both accelerated eight-hour workloads. The [offline acceptance record](ROADMAP.md#offline-acceptance-record) documents where player-only playback and the original recordings differ.
 
+The [v0.7 release candidate audit](RELEASE_CANDIDATE_07.md) separates the clean install and recovery results from the controlled runs and simulator checks still required. Both the experiment library and offline scorer check the frozen schedule, settings, pair minimum and history before computing pace.
+
 The [automated test workflow](../.github/workflows/tests.yml) uses the [core release runner](../tests/verify_release.py) on Windows and Linux for the Python suite, published Indianapolis measurements, Spotter logic and syntax checks on every browser script. These checks work without a simulator. Node.js is needed for JavaScript verification. Running Stint itself requires no Node.js installation.
 
 ```sh
