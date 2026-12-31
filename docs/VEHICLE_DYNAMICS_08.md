@@ -1,0 +1,83 @@
+# Stint v0.8 · Vehicle dynamics
+
+[Roadmap](ROADMAP.md) · [What Telemetry does today](OVERVIEW.md#section-9) · [v0.7 acceptance](RELEASE_CANDIDATE_07.md)
+
+**Proposed scope.** Help an engineer answer one question from a completed recording. When the car reacted at a particular corner, what moved first, how did the driver respond and did it happen again? The first useful delivery is a synchronized view of all four damper velocities, ride heights and driver inputs. Every value must lead back to the original samples.
+
+This is a plan. The workspace stays on `0.7.0-dev` during acceptance. Planning can proceed in parallel with v0.7 driving sessions. The offline tire models have separate validation requirements. No grip percentage, perfect lap prediction, damper force estimate or automatic setup adjustment is part of v0.8.
+
+## Evidence behind the priorities
+
+A local read-only inventory covered 16 retained IBTs and 2,220,116 samples. All were recorded at 60 Hz. Each contained 286–293 channel headers. All 16 exposed four corner shock deflections (m), shock velocities (m/s), ride heights (m), pitch, roll, vertical acceleration and the main driver inputs. Only two exposed the additional HF and HR shock channels. These counts describe the local sample, with no guarantee of coverage on other cars or simulator builds.
+
+For the timing check, keep on-track samples outside pit road at 10 m/s or faster. Of 2,135,843 retained samples, 2,135,572 adjacent intervals had both endpoints selected and duration within 1 ms of the nominal tick. Compare change in shock deflection divided by elapsed time against native shock velocity at the start, end and mean of the two endpoints. Across 64 recording and wheel combinations, the median correlations were 0.879, 0.872 and 0.973. The endpoint mean led in all 64. Use it for an interval consistency check. Keep the native velocity at its original timestamp for plotting.
+
+Applying the additional eligible-lap mask left 1,498,943 samples across the 287 eligible laps. At least one ride height was negative on 412 samples and above 300 mm on 67 samples. Several consecutive samples can describe one event. The 300 mm cutoff was an inventory probe only.
+
+| Observation in an eligible lap | Acceptance fixture to build |
+| --- | --- |
+| Right-front height went from about 61 to 615 and back to 62 mm in three ticks. Shock deflection stayed close to 28 mm. | Preserve the isolated reading and flag the disagreement. A single extreme must not generate a confirmed impact. |
+| Right-front height reached −30.77 mm during a multi-sample dip. | Preserve the sign, show neighboring values and distinguish surface-relative height from proof of floor contact. |
+| Vertical acceleration reached 201.09 m/s² during rapid shock motion. | Keep the native peak visible when zoomed out. Show corroborating channels and allow review even if the sample is flagged. |
+
+Recreate these patterns with synthetic fixtures. Private recording IDs, telemetry and crew records stay local.
+
+## Delivery order and acceptance
+
+| Priority | Milestone | Outcome and release check |
+| --- | --- | --- |
+| P0 · M1 | Channel catalog and sample quality | Search the selected file's channels by name and group. Show raw name, recorded unit, display unit, rate, type, count and availability on both laps. Unknown units stay raw. Missing, unsupported array and summary-only states have separate explanations. Read the requested range on demand. |
+| P0 · M2 | Four-wheel inspection | Pin four damper velocities and four ride heights with brake, throttle and steering. Link the cursor, corner and track marker. Move between distance comparison and elapsed time around an event. Jumping to an extreme must select the same original index in either mode. |
+| P0 · M3 | Derived platform channels | Add axle means, left/right differences, rear minus front height, four-corner mean and diagonal difference. Show equations, inputs and validity beside the channel. Verify symmetric heave, roll-like motion and one missing wheel against hand calculations. |
+| P1 · M4 | Damper distributions | Display signed shaft velocity by wheel for the visible range, corner, lap or matched laps. Share bins across comparisons. Show included seconds, excluded time, overflow and coverage. All bins must reconcile to usable duration. Selecting a bin highlights the contributing intervals. |
+| P1 · M5 | Impact and driver review | Group candidate disturbances by time and position. Inspect the approach, peak and recovery with wheel motion, acceleration, brake release, steering and throttle. Reopen corresponding passes with and without events. Verify isolated glitches, double hits, gaps and a timing-line crossing. |
+| P1 · M6 | Saved views and evidence | Save the channel order, scales, filters, bins and event settings locally. Reopen on another recording with missing channels shown in place. Export the exact sample ranges, settings and comparison results. Test backup recovery and reopening past revisions. |
+| P2 | Later extensions | Evaluate custom expressions, advanced spectral analysis, additional vehicle-specific sensors and video synchronization after the core checks. Keep independent evidence for each new measurement or claim. |
+
+**Dependencies.** M1 precedes every query. M2 is the first usable milestone and provides the cursor and time selection for M3–M5. M4 and M5 both require the M3 validity rules. Build saved-view versioning alongside M2 and complete cross-file restoration and export in M6.
+
+## Proposed engineering rules
+
+### Samples, units and timing
+
+- Reuse the header reader and typed range reads in [telemetry.py](../telemetry.py), recording verification in [recordings.py](../recordings.py) and the original-sample paths in [plot_stats.py](../plot_stats.py). Keep the saved import summary small. Resolve supported channels from a catalog shared by the server, browser and exports.
+- Separate the 60 Hz samples in these files from the live collector's update rate. Map time to the recording clock and distance to the existing [lap comparison](../lap_comparison.py) alignment. A distance cursor can select different times in two laps. Record each side's timestamp and index independently. Distinguish a nearest measured point from an interpolated comparison value.
+- Split calculations at session changes, nonpositive time steps, missing endpoints and recording gaps. Begin with a proposed 1.5 nominal tick limit for motion derivatives and test it against actual timestamp jitter. Do not apply the more permissive lap crossing tolerance to a damper derivative. Never differentiate across a discontinuity.
+- Keep unfiltered values accessible. Compute statistics and events before [display reduction](../trace_samples.py). Preserve min/max acquisition order and gaps. Make any smoothing optional and report the filter, phase behavior, window and excluded edge samples.
+- A unit label alone does not establish scaling. In this inventory the brake and throttle channels declared percent and stored values from zero to one. Use explicit channel-specific conversion rules. Require checked conventions before assigning bump and rebound labels to signed shaft velocity.
+
+### Platform definitions
+
+Let LF, RF, LR and RR represent simultaneous ride-height readings in mm. These quantities require all listed inputs at that instant. Preserve unavailable values when a required channel is absent.
+
+| Display | Calculation |
+| --- | --- |
+| Front and rear means | F = (LF + RF) / 2, R = (LR + RR) / 2 |
+| Platform mean | (F + R) / 2 |
+| Fore-aft difference | R − F |
+| Right minus left | RF − LF at the front, RR − LR at the rear |
+| Diagonal difference | (LF + RR − RF − LR) / 2 |
+
+Display native pitch and roll as separate channels. A height difference alone cannot establish a body angle or wheel load. Converting shaft travel to wheel travel needs validated geometry and motion ratios. A velocity distribution alone cannot establish damper force, energy dissipation or the correct clicker setting.
+
+### Distributions and event evidence
+
+Use elapsed time for the histogram. Assign each valid interval's duration to the bin containing its mean endpoint velocity. Represent intervals crossing a selected window edge only for the time inside the window. Include underflow and overflow explicitly. Keep a shared zero and bin boundaries when comparing laps. Document exact edge inclusion and verify that doubling the sample rate of a constant-speed segment leaves its time share unchanged.
+
+Start with named presets and configurable bin widths. Leave the low/high-speed split unset until the user supplies a value or a car-specific reference exists. These choices draw on [Racecar Engineering's data acquisition discussion](https://www.racecar-engineering.com/tech-explained/tech-explained-data-acquisition/) and [Racelogic's histogram controls](https://support-centre.racelogic.co.uk/motorsport/software/ct3/ug/toolbar/reports/).
+
+Label events as candidate disturbances. Define thresholds, rearm hysteresis, merge gaps and recovery windows in physical units. Record the triggering channels and samples. Require a second corroborating signal for stronger labels. Flag suspect isolated values separately. Sort by location and wheel before ranking by amplitude. Preserve event-free passes and the number of eligible passes at that location. A driver input after a disturbance is a timing observation only.
+
+## First implementation ticket
+
+On a retained recording, an engineer selects a lap and reference, searches for shock velocity and pins all four corners. The system reads only those original ranges, shows the four signed traces in mm/s and jumps from a visible extreme to the correct sample. A reference without one wheel retains an empty labeled lane. Switching to an older summary gives a clear path to attach the original. Existing plots and exports must still work with no reimport.
+
+Test the channel contract and sample index first. Then connect the existing channel selector and shared cursor in [web/app.js](../web/app.js). Use the current [server plot route](../server.py) where its range and channel limits suffice. Cache by source fingerprint, lap, window, channel definition, units and filter settings. Test rapid switching between laps so a delayed response cannot replace a newer selection.
+
+## Release gates
+
+- Reproduce raw values and conversions for supported scalars, including missing channels, invalid entries, mixed layouts and summary-only runs. No implicit zero fill.
+- Verify all formulas and bin totals with synthetic signals at more than one sample rate. Repeat on the local recordings and log unsupported cases separately.
+- Check that peak locations, timestamps and original indices agree at wide zoom, native zoom and export. Validate event labels against manually reviewed positives and negatives before claiming curb recognition.
+- Test desktop and narrow layouts, keyboard selection, stale requests, saved-view migration and workspace restoration. Compare import size and plot latency against v0.7 on the same files and hardware.
+- Repeat the core and browser checks and record the outstanding [v0.7 live evidence](RELEASE_CANDIDATE_07.md) independently. A simulation research milestone cannot clear a workstation acceptance check.

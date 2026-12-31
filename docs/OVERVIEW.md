@@ -1088,6 +1088,8 @@ The ride-height selection displays four individual traces for the selected lap.
 - LR
 - RR
 
+The [v0.8 plan](VEHICLE_DYNAMICS_08.md) proposes four-wheel shock velocity and deflection, configurable views and disturbance review. The current channel list is shown above.
+
 ### 9.3 Synchronized chart inspection
 
 Moving the cursor across a chart updates the other linked charts at the same lap-distance percentage.

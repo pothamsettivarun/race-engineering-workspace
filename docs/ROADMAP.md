@@ -207,12 +207,16 @@ The [tire bench study](TIRE_RESEARCH.md) now evaluates seven steady-state force 
 
 For the iRacing track, collect overlapping coast speeds in adjacent gears with clear brake lines, then evaluate a frozen rolling reference on a separate event. Collect controlled changes in brake bias at comparable speeds with verified settings. Separate axle torque calibration from total braking response and constrain speed-dependent vertical load before fitting the controller. Collect repeated braking with and without overlap at the same location. Freeze the model before fresh-event scoring. Check independent geometry, legal edge coverage and corner alignment. Gather controlled coast-downs and braking data, test gear coverage and validate against fresh sessions before advancing to transient vehicle and tire-state estimates. Publish errors, uncertainty and unsupported conditions by channel. **Tire Use** will distinguish physical saturation from time consequences. **Perfect Lap** will compare session-specific and standardized scenarios with conservative and exploratory boundaries, using fixed cockpit settings before optional adjustment optimization. Both require independent validation. Automatic garage optimization remains a research idea.
 
+## v0.8 · Vehicle dynamics planning
+
+The [v0.8 plan](VEHICLE_DYNAMICS_08.md) starts with original-sample channel access and four-wheel inspection. A local inventory across 16 IBTs found all four shock velocities, deflections and ride heights in every file. The proposed sequence then adds derived platform channels, time-weighted damper distributions, disturbance review with driver inputs and saved views. Each milestone has acceptance checks. Implementation is pending.
+
 ## Later releases
 
 | Version | Focus | Intended outcome |
 | --- | --- | --- |
 | 0.7 | Setup development | Detect recordings, import setup sheets, track revisions and in-car changes, match laps, estimate repeatability and export an experiment report. Validate a Daytona profile against evidence. |
-| 0.8 | Vehicle dynamics | Explore native and calculated channels, platform and damper motion, curb events and driver inputs in configurable views. |
+| 0.8 | [Vehicle dynamics](VEHICLE_DYNAMICS_08.md) | Explore native and calculated channels, platform and damper motion, curb events and driver inputs in configurable views. |
 | 0.9 | Endurance engineering | Hand over race state, estimate fuel-saving and traffic effects, measure pit loss and communicate strategy uncertainty. |
 | 1.0 | Complete workstation | Validate AI experiment planning, replay synchronization, knowledge ingestion, reporting, updates and recovery. |
 
