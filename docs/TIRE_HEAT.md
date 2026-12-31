@@ -74,3 +74,21 @@ The T2 demo holdout starts with hidden temperatures of 344, 346, 341, 329, 323 a
 | 300 s | 0.120 / 0.157 / 0.204 | 0.27 | 15.00 | 0.48 |
 
 The five-second estimate degraded this forecast. More samples reduce conditional variance but cannot guarantee smaller errors on a particular run. The initial gas SD remains 14.998 K after 300 s. A good surface forecast does not establish gas recovery. Future work should compare independent cavity observations and perturb capacities and initial skin before interpreting these uncertainties on real tires.
+
+## T4 pressure and thermal capacity
+
+[Hyttinen et al. (2024)](https://doi.org/10.4271/2024-01-5002) compared pressure with tire temperatures in wind-tunnel and road measurements. T4 uses a sealed cavity and constant test volume during each unpowered trace. It requires an independent gas temperature and absolute pressure reference at known relative volume. Gas pressure in kPa equals reference absolute pressure times gas kelvin divided by reference kelvin and the test-to-reference volume ratio. Gauge readings require local atmospheric pressure before conversion. No tread measurement substitutes for gas temperature.
+
+After the T3 skin update, condition all six correlated hidden starts and one common, zero-mean pressure sensor bias on independent prefix pressure observations. Solve the standardized system by QR with a unit prior. Forecast the measured channel including bias and propagate conditional covariance plus measurement noise. Report the forecast against a skin-only estimate assuming zero bias. Keep the later skin and pressure samples outside the updates. Perturb one solid capacity group at a time by ±15% and the fixed volume ratio by ±1%, holding the T2 conductance fit fixed. Neither sweep represents a probability distribution.
+
+### Synthetic observation timing
+
+The demo uses 270 kPa absolute at 300 K, equal volumes, 0.4 kPa pressure noise, a shared 0.6 kPa offset with a 1 kPa prior SD and a true starting gas temperature of 323 K. Observe through 300 s, then score from 360 s. All three timing cases use the same skin history.
+
+| First pressure sample | Estimated gas start | Conditional SD | Pressure forecast RMSE |
+| --- | ---: | ---: | ---: |
+| 0.50 s | 323.28 K | 0.27 K | 0.495 kPa |
+| 5.00 s | 320.46 K | 2.34 K | 0.472 kPa |
+| 34.10 s | 329.97 K | 15.00 K | 0.485 kPa |
+
+Similar pressure forecasts can conceal loss of initial-state information. In the nominal case, skin alone left 15.00 K gas uncertainty. Reducing the assumed skin capacity by 15% moved the pressure-assisted estimate to 324.72 K with a reported SD of just 0.27 K. A 1% volume increase shifted the inferred sensor offset from 0.36 to 3.19 kPa. These examples expose sensitivity to model errors outside the covariance calculation. Next, separate fill, bias and volume errors with independent reference measurements and propagate capacity uncertainty. No live tire pressure source or iRacing gas state is certified here.

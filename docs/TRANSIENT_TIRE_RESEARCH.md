@@ -256,3 +256,22 @@ Replace longitudinal stiffness, longitudinal peak and tail, and lateral properti
 The two 4 kN traction slopes were 187,251 and 144,694 N per unit slip. The gap persists without a sign reversal and at constant 4 kN load (223.54 N for corner exit). Doubling integration refinement changed the paired differences by less than 0.0001 N RMS on either axis. Removing that load changes both references, moving corner-exit Fx by 47.88 and 158.92 N RMS. A smaller gap alone cannot justify removing an anchor.
 
 These are sensitivity experiments. No replacement is promoted to the force model. Next, test sensitivity to the sparse low-slip samples, force zero, fit window and slip origin on both pure repeats. Reserve independent data for accuracy checks. Static measurements by Philipp Bühler, [KIT dry-asphalt tests](https://doi.org/10.35097/p0rr2jc5wmf0drf8), 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived files remain local.
+
+## Brush V16 low-slip sensitivity
+
+Repeat the V15 study with six predetermined hypotheses on each zero-camber longitudinal branch. Fit positive recorded slip magnitudes through 2% by default. Also test 1.2% and 3%, subtract the measured zero-slip force and recompute peak, or shift the branch origin by ±0.001 slip. A positive origin reduces effective magnitude. The original sample selection stays fixed during shifts. These are diagnostic changes, not measured calibration errors. The [rolling-radius discussion in this tire estimation study](https://www.tandfonline.com/doi/full/10.1080/00423114.2026.2730699) motivates testing slip sensitivity. A radius error is not generally a constant slip shift.
+
+The fit regresses inverted brush demand on slip magnitude divided by one plus signed slip. Each point's squared regressor divided by their sum of squares measures leverage. At least two supported samples are required. The 2% point has 72.0% leverage in the 4 kN traction fit. Omitting that point leaves slopes of 172,068 and 135,980 N per unit slip. The discrepancy survives.
+
+| Case | Traction slopes at 4 kN (N) | Predict repeat 2 / repeat 1 RMSE (N) | Simulated corner-exit Fx gap (N RMS) | Mean normalized error |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 187251 / 144694 | 375.99 / 363.39 | 202.16 | 4.473% |
+| 1.2% | 172068 / 135980 | 248.51 / 448.46 | 180.01 | 5.709% |
+| 3% | 180842 / 150495 | 322.72 / 310.41 | 144.00 | 3.982% |
+| Force zero | 207203 / 166462 | 373.86 / 330.62 | 177.33 | 4.390% |
+| Earlier origin | 175222 / 135532 | 382.07 / 394.96 | 196.95 | 4.571% |
+| Later origin | 200588 / 154827 | 376.21 / 338.68 | 207.16 | 4.745% |
+
+Predict the opposite repeat at all positive recorded magnitudes through 3%, using only the training offset, peak and origin. Average RMSE divided by nominal load equally across 12 checks (three loads, two directions, two training choices). The wider window improved seven checks. Force zero improved ten but by less on average. Each corner-exit replay changes only the 4 kN traction stiffness in each original bank. It does not apply the offset to the transient trace. No case establishes a preferred correction on unseen tires. Next, test transfer to independent combined-slip sweeps before choosing a fit.
+
+Static inputs by Philipp Bühler, [KIT dry-asphalt tests](https://doi.org/10.35097/p0rr2jc5wmf0drf8), 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived files remain local.

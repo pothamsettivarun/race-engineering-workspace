@@ -1752,6 +1752,8 @@ Stint has an optional [offline bench experiment](GUIDE.md#run-the-tire-bench-stu
 
 [Brush V15 and Thermal T3](GUIDE.md#diagnose-brush-v15-and-estimate-t3-starting-temperatures) isolate the effect of each signed stiffness anchor and estimate hidden tire starting temperatures from a short cooling record. Compare predictions on the same withheld interval. Gas temperature remains weakly observed in the synthetic example.
 
+[Brush V16 and Thermal T4](GUIDE.md#check-brush-v16-and-t4-pressure-sensitivity) compare low-slip fits across both static repeats and add pressure-assisted cooling estimates. Check individual point leverage, first pressure time, shared bias and heat capacity sensitivity. Both studies run offline.
+
 #### Predicted wheel speeds and brake modulation
 
 The experiment follows the separation between wheel torque and vehicle motion in MathWorks’ [Longitudinal Wheel](https://www.mathworks.com/help/vdynblks/ref/longitudinalwheel.html) and [Vehicle Body](https://www.mathworks.com/help/vdynblks/ref/vehiclebody1doflongitudinal.html) references. The [tire-road interaction reference](https://www.mathworks.com/help/sdl/ref/tireroadinteractionmagicformula.html) describes the signed slip convention. The [ABS example](https://www.mathworks.com/help/simulink/slref/modeling-an-anti-lock-braking-system.html) illustrates feedback from predicted slip. The friction curve, controller rates and vehicle assumptions here are illustrative choices. No Corvette coefficients came from those examples.
