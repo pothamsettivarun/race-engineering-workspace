@@ -956,6 +956,17 @@ python brush_transition.py output/kit.tar --output output/transition.json
 
 Use the same KIT measurements as V19 and a new output path. In [V20](TRANSIENT_TIRE_RESEARCH.md#brush-v20-continuous-sliding-direction), compare each transition with `speed` in `summary`, then inspect `fold_regions` for reversals by load, direction and repeat. The lateral variant was added after inspecting the first two. All cases preserve the same exclusions.
 
+### Stress Thermal T8 against missing physics
+
+Use a [T7 report](#test-brush-v19-and-thermal-t7) with the original calibration rows. This example uses its 19007 split. Choose fresh paths for each run.
+
+```powershell
+python thermal_mismatch.py output/robustness.json --workers 4 --seed 20008 --output output/mismatch-1.json
+python thermal_mismatch_summary.py output/mismatch-1.json --output output/mismatch-summary.json
+```
+
+For [the five-split study](TIRE_HEAT.md#t8-structural-mismatch), advance both seeds together through 19011 and 20012. Pass all five T8 paths before `--output` in the summary command. Inspect `pressure_trace_kpa` for coverage and half-width, `diagnostics` for control passes lost or gained and `forecast_time_s` for the time axis of the signed mean errors. Positive errors indicate overprediction. Reports include raw synthetic outcomes. Do not use these intervals for real pressure targets.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

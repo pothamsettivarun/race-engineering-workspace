@@ -1766,7 +1766,7 @@ Stint has an optional [offline bench experiment](GUIDE.md#run-the-tire-bench-stu
 
 [Brush V19 and Thermal T7](GUIDE.md#test-brush-v19-and-thermal-t7) compare two changes to sliding force on identical measurements and test how much wider the thermal forecast must become when two input correlations vary independently.
 
-[Brush V20](GUIDE.md#compare-brush-v20-transitions) compares smooth transitions between two predicted sliding directions and exposes braking regressions by load and repeat.
+[Brush V20](GUIDE.md#compare-brush-v20-transitions) compares smooth transitions between two predicted sliding directions and exposes braking regressions by load and repeat. [Thermal T8](GUIDE.md#stress-thermal-t8-against-missing-physics) tests the frozen pressure forecast with a hidden heat reservoir and a change in cooling. Results use synthetic measurements.
 
 #### Predicted wheel speeds and brake modulation
 

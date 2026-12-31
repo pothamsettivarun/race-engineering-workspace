@@ -183,3 +183,43 @@ pooled = calibrate([row for group in d["calibration"] for row in group["trials"]
 results = [evaluate(g["trials"], pooled)["dependent"]["pressure_trace_kpa"]
            for g in d["evaluation"]]
 ```
+
+## T8 structural mismatch
+
+T7 varied correlations within the same physical equations used by the estimator. T8 tests what happens when those equations omit a heat source or the cooling conditions change. The [Chalmers motorsport study](https://publications.lib.chalmers.se/records/fulltext/253961/253961.pdf#page=46) motivates a thermal path from hot brakes through the wheel to the cavity. [TRT EVO](https://journals.sagepub.com/doi/10.1177/0954407018808992) provides context on heat exchange and external thermal effects. The following constants are illustrative stress inputs chosen for Stint. No sensor or tire calibration is inferred from those publications.
+
+### Five paired cases
+
+| Generator | Reservoir at start | Air conductance after 300 s |
+| --- | --- | ---: |
+| Control | None | Unchanged |
+| Warm | Rim +40 K | Unchanged |
+| Hot | Rim +100 K | Unchanged |
+| Air | None | 75% of initial |
+| Combined | Rim +100 K | 75% of initial |
+
+The optional tenth node represents a passive brake-side mass with 3,000 J/K heat capacity. It exchanges heat with the rim at 3 W/K and ambient air at 6 W/K. The rim receives the same power the reservoir loses through that link. No brake power enters after initialization. The cooling change acts on all air conductances, including that extra mass where present. The exact linear solver carries every node through the 300 s boundary even when no sample lands there. There is no modeled relationship between car speed and the size of this change.
+
+Within each group the five cases use identical scenario draws, cooling training data, starting tire state, pressure bias and measurement noise. Only the synthetic evaluation generator changes. The estimator remains the original nine-node network. It sees observations through 300 s, and scores the 13 recorded pressure samples from 387.67 to 1,800 s. There is no sample exactly at the 360 s forecast threshold. A forecast passes only when every sample is inside its band. The pressure error sign is prediction minus observation.
+
+Each run checks the saved T7 calibration against its four batches and takes the frozen robust multipliers. The T8 draws use new random streams. Seeds 20008–20012 correspond in order to T7 seeds 19007–19011. Each split has 32 paired groups at each of nine correlation combinations. This gives 1,440 groups and 7,200 case evaluations. Each split keeps its own thresholds when pooling.
+
+### Results with T7 calibration held fixed
+
+Pressure coverage counts complete traces out of 1,440 per case, using the same captures for both weighting schemes. The last three columns use dependent weights. RMSE pools the signed residuals before taking the root of the mean square. Losses are control passes that became misses. Gains are the reverse.
+
+| Case | Dependent | Independent | Pressure RMSE | Mean half-width | Lost / gained |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Control | 1,372 (95.28%) | 1,362 (94.58%) | 1.022 kPa | 2.366 kPa | 0 / 0 |
+| Warm | 1,081 (75.07%) | 1,080 (75.00%) | 1.041 kPa | 2.343 kPa | 305 / 14 |
+| Hot | 537 (37.29%) | 678 (47.08%) | 2.162 kPa | 2.311 kPa | 848 / 13 |
+| Air | 715 (49.65%) | 705 (48.96%) | 1.384 kPa | 2.366 kPa | 669 / 12 |
+| Combined | 3 (0.21%) | 22 (1.53%) | 3.432 kPa | 2.311 kPa | 1,369 / 0 |
+
+The combined case had 0, 1, 0, 1 and 1 covered traces in the five dependent splits. Its worst mean underprediction reached 3.775 kPa at 835.35 s. The hot case alone peaked in mean underprediction at 500.73 s, while the air-only case peaked at 1,226.23 s. Warm reservoir coverage dropped by 20 percentage points with little change in RMSE. Whole-trace failures can be easy to miss when reading only an average error.
+
+The future cooling change left the initial gas and pressure bias scores unchanged within numerical tolerance for each paired capture. Under dependent weights, the hot reservoir reduced initial gas coverage from 1,385 to 1,144 and bias coverage from 1,377 to 1,262. The estimator partly absorbed unmodeled heat into its starting conditions. Its intervals did not widen to reflect the missing dynamics.
+
+**Interpretation.** These are deliberate synthetic stress levels. They do not establish real brake heat transfer coefficients or predict iRacing coverage. This experiment changes the evaluation equations and breaks T7's within-family assumption. The result does not measure how often either failure occurs on track.
+
+Next, compare the nominal model with a finite reservoir estimated from pre-cutoff observations. Test whether independent rim or brake temperatures can separate stored heat from gas initialization and pressure bias. A future change in airflow cannot be inferred from two identical observation histories alone. Test observed boundary inputs and explicit cooling scenarios separately.

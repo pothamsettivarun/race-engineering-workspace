@@ -10,7 +10,7 @@ from tire_heat import EDGES, NODES, _array
 NAMES = ('internal', 'air', 'road')
 
 
-def response(network, run, scales):
+def response(network, run, scales, *, reservoir=None):
     """Exact linear cooling at fixed boundaries. Temperatures and capacities use SI."""
     n = len(NODES)
     c = _array(network['capacities_j_k'], n)
@@ -25,8 +25,20 @@ def response(network, run, scales):
             or air[7]!=0 or t.ndim!=1 or not len(t) or not np.isfinite(t).all()
             or t[0]<0 or np.any(np.diff(t)<=0)):
         raise ValueError('Check thermal inputs, positive capacities and increasing times.')
+    links = EDGES
+    if reservoir is not None:
+        # Extra passive mass connected only to the rim and ambient air.
+        capacity,temp,link,convection = _array(reservoir,4)
+        if min(capacity,temp,link)<=0 or convection<0:
+            raise ValueError('Invalid rim reservoir.')
+        c = np.r_[c,capacity]
+        initial = np.r_[initial,temp]
+        air = np.r_[air,convection]
+        road = np.r_[road,0.]
+        links = (*EDGES,(NODES.index('rim'),n))
+        edges = np.r_[edges,link]
     matrix = np.diag(air+road)
-    for (i,j),g in zip(EDGES,edges):
+    for (i,j),g in zip(links,edges,strict=True):
         matrix[i,i]+=g
         matrix[j,j]+=g
         matrix[i,j]-=g

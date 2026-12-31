@@ -29,6 +29,11 @@ def scenarios(rho, pressure_rho=None):
 
 
 def trial(args):
+    return capture(args)
+
+
+def capture(args, *, evaluation_response=None):
+    """Change the synthetic holdout physics only. Inference always uses the nominal model."""
     seed,*correlations = args
     rng = np.random.default_rng(seed)
     data,truth = demo()
@@ -36,9 +41,13 @@ def trial(args):
     population = scenarios(*correlations)
     actual = rng.choice(population,p=[s['weight'] for s in population])
     network = scenario(data['network'],actual)
+    if len(data['evaluation'])!=1:
+        raise ValueError('Need exactly one evaluation capture.')
     for run in data['training']+data['evaluation']:
         initial = run['initial_k'] if 'initial_k' in run else run['initial_skin_k']+truth['hidden_initial_k']
-        temps = response(network,dict(run,initial_k=initial),[1.2,.85,1.4])[0]
+        holdout = run is data['evaluation'][0]
+        generate = evaluation_response if holdout and evaluation_response is not None else response
+        temps = generate(network,dict(run,initial_k=initial),[1.2,.85,1.4])[0]
         run['skin_k'] = (temps[:,:3]+rng.normal(0,.15,temps[:,:3].shape)).tolist()
     bias = rng.normal()
     m = actual['multipliers']
@@ -63,6 +72,9 @@ def trial(args):
             return dict(score=float(np.max(abs(target-mean)/sd)),mean_sd=float(np.mean(sd)))
         row[name] = dict(gas_k=measure(truth['hidden_initial_k'][4],gas,4),bias_kpa=measure(bias,b),
                          pressure_trace_kpa=measure(held,forecast))
+        if evaluation_response is not None:
+            error = np.asarray(forecast['mean'])-held
+            row[name]['pressure_error_kpa'] = error.tolist()
     return row
 
 
