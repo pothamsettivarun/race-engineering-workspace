@@ -1,5 +1,7 @@
 """Check the served workspace in a fresh data directory with no simulator connection."""
+from contextlib import ExitStack
 from html.parser import HTMLParser
+import socket
 import json
 from pathlib import Path
 import tempfile
@@ -24,6 +26,16 @@ class Assets(HTMLParser):
 
 
 class StartupTests(unittest.TestCase):
+    def test_cold_start_accepts_a_burst_before_dispatch(self):
+        # Exercise the actual listen backlog while dispatch is paused. Two
+        # browser windows can each open six parallel HTTP/1 connections.
+        with tempfile.TemporaryDirectory() as folder, ExitStack() as stack:
+            stack.callback(setattr,server,'DATA',server.DATA)
+            server.DATA = Path(folder)/'data'
+            http = stack.enter_context(server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler,remote_port=0))
+            for _ in range(12):
+                stack.enter_context(socket.create_connection(http.server_address,timeout=2))
+
     def test_empty_library_and_local_assets(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

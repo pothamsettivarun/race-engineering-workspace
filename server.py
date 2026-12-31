@@ -76,6 +76,9 @@ SERVER_CODE_REVISION = code_revision()
 
 class ThreadingHTTPServer(BaseThreadingHTTPServer):
     daemon_threads = True
+    # A cold worksheet can open more connections than the default five
+    # before the Windows accept loop gets its next turn.
+    request_queue_size = max(32, BaseThreadingHTTPServer.request_queue_size)
 
     def __init__(self, address, handler, *, live_source=None, remote_port=8766):
         super().__init__(address, handler)
