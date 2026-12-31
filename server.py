@@ -36,6 +36,7 @@ from codex_bridge import CodexBridge
 from recordings import retain, validate_attachment, open_recording, file_version, inspect_candidate, local_candidates
 import channel_catalog
 import wheel_inspection
+import wheel_views
 import disturbances
 from session_store import archive_path, catalog, index_entry, read_run as _read_run, removed_sessions, restore_session, valid_id
 from corner_map import map_for, mapped_corners, save_profile, load_profile
@@ -848,6 +849,7 @@ class Handler(BaseHTTPRequestHandler):
                 filename = {'/': 'index.html', '/spotter': 'index.html', '/spotter.js': 'spotter.js',
                             '/spotter-state.js': 'spotter-state.js',
                             '/wheel-inspection.js': 'wheel-inspection.js',
+                            '/wheel-views.js': 'wheel-views.js',
                             '/damper.js': 'damper.js',
                             '/channel-catalog.js': 'channel-catalog.js', '/recording.js': 'recording.js', '/review.js': 'review.js', '/experiment-library.js': 'experiment-library.js', '/garage.js': 'garage.js', '/app.js': 'app.js', '/live.js': 'live.js',
                             '/live-controls.js': 'live-controls.js', '/lap-comparison.js': 'lap-comparison.js', '/style.css': 'style.css'}.get(url.path)
@@ -958,6 +960,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(restore_run(body))
             elif url.path == '/api/wheel-inspection':
                 self.reply(wheel_inspection.query(DATA, worksheet_run(body.get('run_id')), body))
+            elif url.path == '/api/wheel-views':
+                self.reply(wheel_views.library(DATA))
+            elif url.path == '/api/wheel-views/save':
+                with LOCK:
+                    self.reply(wheel_views.save(DATA,body,atomic_json))
             elif url.path == '/api/disturbances':
                 self.reply(disturbances.review(DATA,worksheet_run(body.get('run_id'))))
             elif url.path == '/api/channel-catalog':

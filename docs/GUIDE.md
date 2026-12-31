@@ -1171,6 +1171,18 @@ Coverage uses positive elapsed time in the selection. Gaps, session changes, rev
 4. **Compare** selects another eligible lap from the selected recording as the inspector reference. This replaces a cross-file reference inside the inspector. The count includes the selected lap when eligible. Only passes with continuous shaft velocity coverage across the entire band qualify. Each lap counts once per wheel, even with several triggers. **None in band** means that no threshold crossing or flagged height spike was found there. Check missing channels and adjacent motion before drawing conclusions.
 5. For an isolated height reading, examine the neighboring samples and shock travel. A single speed tick is labeled separately. **Candidate + vertical** means a nearby vertical reading also exceeded the exploratory threshold. Review [the rules and limitations](VEHICLE_DYNAMICS_08.md#m5-implementation) before inferring curb or floor contact.
 
+## Save views and export evidence
+
+1. Open **Four wheels** from Telemetry or Lap comparison. Choose the lap pair, window, channels and inspector mode. **Views** opens the revision library. The upper selector chooses an existing revision. The lower section edits the current inspector.
+2. For trace views, select a channel and use **Up** or **Down**. **Keep current trace scales** freezes the displayed limits. Uncheck it to rescale if a new recording exceeds the saved bounds. The damper grid has fixed wheel positions and recalculates its shared percentage scale.
+3. Enter a name and choose **Save revision**. Reusing a name adds a revision. **Apply** reopens the chosen version. A matching recording fingerprint restores the saved lap selection and native cursor. For a different file, first open it in Four wheels. Applying the same revision keeps the current laps and maps the saved anchors by lap distance. Confirm the circuit and configuration yourself. A percentage on a different layout may represent another corner.
+4. Missing channels remain labeled. Impacts uses the saved wheel and trigger channel near the saved location on another recording. If no event matches, choose an available candidate or switch to Wheels. Review the status before drawing conclusions.
+5. Select **Export JSON** for a local, machine-readable snapshot of the current comparison. Saving a revision is optional. The download contains private telemetry. Share it only with people who should see these measurements.
+
+The [evidence format](VEHICLE_DYNAMICS_08.md#m6-implementation) records original sample IDs, inclusive spans, elapsed seconds, distance, source digests, extrema and the settings used. Cursor differences are selected minus reference in display units. Damper differences are percentage points, with clipped interval endpoints included for auditing. A gap suppresses cursor differences. JSON evidence is a report. Restore the workspace and original recordings to reopen an interactive view.
+
+Named revisions live under `data/wheel_views` and travel with the existing workspace backup. A damaged revision is counted separately. Restore a verified backup before saving additional revisions. Older browser-only visibility and time preferences still initialize the inspector. Save a named view to include them in the workspace.
+
 ## Original telemetry and numbered corners (v0.3)
 Imports retain a content-addressed, checksum-verified original IBT in `data/recordings`.
 Existing runs have an **Attach original recording** action; attachment checks session,

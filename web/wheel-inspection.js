@@ -10,6 +10,7 @@
     ['Brake','Brake','%','inputs'],['Throttle','Throttle','%','inputs'],
     ['SteeringWheelAngle','Steering','°','inputs']
   ];
+  let order=[],fixed=null,zeroes=[],gaps=[],savedBounds=null,impactPasses=[];
   let impacts=false, index=null, selectedEvent=null;
   let dampers=false, bin=Damper.wings+1, width=10;
   let platform=false, formula='PlatformMean';
@@ -57,6 +58,7 @@
   }
   function open(selected,reference,range,pin=false){
     slots=[selected,reference].map(slot=>({...slot}));
+    order=[];fixed=null;savedBounds=null;
     initial=[...range]; bounds=[...initial]; timed=false;
     impacts=false;index=null;selectedEvent=null;
     $('impact-view').setAttribute('aria-pressed','false');
@@ -103,7 +105,8 @@
     return r;
   }
 
-  async function load(){
+  async function load(restore=null){
+    setReady(false);
     const id=++token;
     rows=[]; series=[]; deck.replaceChildren(); $('wheel-evidence').replaceChildren();
     $('wheel-work').hidden=true;
@@ -128,8 +131,10 @@
       picks=series.map((_,s)=>nearest(s,(bounds[0]+bounds[1])/2));
       center=at(0,picks[0]);
       picks=series.map((_,s)=>nearest(s,center));
-      if(impacts) await openImpacts();
-      else render();
+      if(impacts) await openImpacts(restore);
+      if(!dialog.open||id!==token) return;
+      if(restore) restoreCursor(restore);
+      else if(!impacts) render();
     } catch(e){ if(id===token) status.textContent=e.message; }
   }
 
@@ -137,6 +142,7 @@
     if(!series.length||next===timed) return;
     if(next){
       // Zero each lap at its own measured tick nearest the active distance.
+      zeroes=[...picks];
       anchor=series.map((r,s)=>r.elapsed[picks[s]]);
       timed=true;
       center=0;
@@ -183,6 +189,7 @@
       const j=at(s,i)<center?i+1:i;
       return r.cut.has(j);
     });
+    gaps=missing;
     const zone=zones.find(z=>position>=z.start&&position<=z.end);
     $('wheel-position').textContent=(zone?.label||'Lap')+' · '+fmt(position,3)+'%'+(timed?' · '+fmt(center,3)+' s':'');
     if(path.length){
@@ -270,6 +277,7 @@
   }
   function render(){
     if(!series.length||!dialog.open) return;
+    setReady(true);
     domain=timed?[-span(),span()]:bounds;
     $('wheel-distance').setAttribute('aria-pressed',!timed);
     $('wheel-time').setAttribute('aria-pressed',timed);
@@ -295,7 +303,8 @@
     rows=[];
     const visible=new Set(pins.filter(p=>p.checked).map(p=>p.value));
     const selectedLanes=impacts?impactLanes():platform?platformLanes():lanes;
-    for(const [key,label,unit,group] of selectedLanes){
+    const rank=k=>order.includes(k)?order.indexOf(k):Infinity;
+    for(const [key,label,unit,group] of [...selectedLanes].sort((a,b)=>rank(a[0])-rank(b[0]))){
       if(!platform&&!impacts&&!visible.has(group)) continue;
       const host=document.createElement('div');
       host.className='wheel-row'; host.dataset.channel=key;
@@ -351,7 +360,7 @@
       canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);point(e);deck.focus({preventScroll:true});};
       canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)) point(e);};
       deck.append(host);
-      rows.push({key,scale,canvas,values});
+      rows.push({key,label,unit,scale,canvas,values});
     }
     for(const [name,scale] of Object.entries(scales)){
       if(!Number.isFinite(scale[0])){scale[0]=0;scale[1]=1;}
@@ -363,6 +372,7 @@
       if(scale[0]===scale[1]){scale[0]--;scale[1]++;}
     }
     for(const row of rows){
+      if(fixed?.[row.key]) row.scale=[...fixed[row.key]];
       row.canvas.title=fmt(row.scale[0])+' to '+fmt(row.scale[1]);
       draw(row);
     }
@@ -481,10 +491,12 @@
   }
 
   const names={height:'Height spike',isolated:'Single tick',candidate:'Candidate',supported:'Candidate + vertical'};
-  async function openImpacts(){
+  async function openImpacts(restore=null){
+    impactPasses=[];
     if(!series.length) return;
     const id=token, run=slots[0].run, list=$('impact-event');
     if(!index){
+      setReady(false);
       $('wheel-work').hidden=true;
       $('damper-tools').hidden=$('platform-inspect').hidden=true;
       $('impact-tools').hidden=false;
@@ -534,7 +546,19 @@
       focusPeak(e);
     };
     list.onchange=()=>select(events[Number(list.value)]);
-    select(events.includes(selectedEvent)?selectedEvent:nearestEvent);
+    if(restore){
+      const e=restore.v.event;
+      const found=e&&events.filter(x=>x.channel===e.channel&&(restore.match?x.sample===e.sample:
+        Math.abs(x.distance-e.distance)<=index.radius)).sort((a,b)=>Math.abs(a.distance-e.distance)-Math.abs(b.distance-e.distance))[0];
+      if(!found){
+        selectedEvent=null;list.selectedIndex=-1;
+        $('impact-summary').textContent='No matching saved event. Choose a candidate to inspect.';
+        $('impact-count').textContent='';$('impact-pass').replaceChildren();$('impact-pass').disabled=true;
+        $('impact-phases').replaceChildren();
+        return;
+      }
+      select(found);
+    }else select(events.includes(selectedEvent)?selectedEvent:nearestEvent);
   }
 
   function focusPeak(e){
@@ -549,6 +573,7 @@
   function explainImpact(e){
     const compare=$('impact-pass');
     compare.replaceChildren(new Option('Choose reference…',''));
+    impactPasses=[];
     let covered=0,hits=0;
     const lo=Math.max(0,e.distance-index.radius),hi=Math.min(100,e.distance+index.radius);
     for(const lap of index.laps){
@@ -558,6 +583,7 @@
         (other.trigger_pct||[other.distance]).some(d=>d>=lo&&d<=hi));
       const hit=local.some(other=>other.kind!=='height');
       if(hit) hits++;
+      impactPasses.push({lap:lap.id,number:lap.number,trigger:hit,samples:local.map(x=>x.sample)});
       if(lap.id===slots[0].lap) continue;
       const label=hit?'Trigger in band':local.length?'Height spike':'None in band';
       compare.add(new Option('L'+lap.number+' · '+label,lap.id));
@@ -625,7 +651,7 @@
     if($('platform-driver').checked) items.push(...lanes.filter(l=>l[3]==='inputs'));
     return items;
   }
-  function setView(active,histogram=false,review=false){
+  function setModeButtons(active,histogram,review){
     impacts=review;
     $('impact-view').setAttribute('aria-pressed',impacts);
     dampers=histogram;
@@ -634,6 +660,9 @@
     $('wheel-view').setAttribute('aria-pressed',!active&&!dampers&&!impacts);
     $('platform-view').setAttribute('aria-pressed',active);
     deck.scrollTop=0;
+  }
+  function setView(active,histogram=false,review=false){
+    setModeButtons(active,histogram,review);
     if(impacts) openImpacts();
     else {
       if(series.length) $('wheel-work').hidden=false;
@@ -645,6 +674,107 @@
   $('wheel-view').onclick=()=>setView(false);
   $('platform-view').onclick=()=>setView(true);
   $('platform-angles').onchange=$('platform-driver').onchange=render;
+  function setReady(ready){
+    $('view-open').disabled=$('view-export').disabled=!ready;
+  }
+  function snapshot(){
+    const event=impacts&&selectedEvent;
+    return {version:2,mode:impacts?'impacts':dampers?'dampers':platform?'platform':'wheels',
+      pins:pins.filter(p=>p.checked).map(p=>p.value),angles:$('platform-angles').checked,
+      driver:$('platform-driver').checked,formula,width,bin,bounds:[...bounds],span:span(),timed,owner,
+      order:dampers?wheels.map(w=>w+'shockVel'):rows.map(row=>row.key),
+      scales:Object.fromEntries(rows.map(row=>[row.key,[...row.scale]])),lock:!dampers&&fixed!==null,
+      filter:'native',detector:'m5-1',
+      event:event?{wheel:event.wheel,channel:event.channel,sample:event.sample,distance:event.distance}:null,
+      sources:series.map((r,s)=>{
+        const z=timed?zeroes[s]:picks[s];
+        return {sha:r.recording_sha256,lap:r.lap_id,cursor:r.sample[picks[s]],zero:r.sample[z],
+          distance:r.distance[picks[s]],origin:r.distance[z],gap:!!gaps[s]};
+      })};
+  }
+
+  function matches(v){
+    return v.sources.every((source,s)=>slots[s].run.recording?.sha256===source.sha&&
+      slots[s].run.laps.some(l=>l.id===source.lap));
+  }
+  function activate(revision){
+    const v=revision.settings;
+    const match=matches(v);
+    if(match){
+      slots.forEach((slot,s)=>slot.lap=v.sources[s]?.lap??null);
+      pickers.forEach(fillPicker);
+    }
+    for(const p of pins) p.checked=v.pins.includes(p.value);
+    $('platform-angles').checked=v.angles;
+    $('platform-driver').checked=v.driver;
+    formula=v.formula;bin=v.bin;width=v.width;
+    $('damper-width').value=width;
+    $('damper-preset').value=[5,10,25].includes(width)?String(width):'';
+    $('wheel-span').value=String(v.span);
+    bounds=[...v.bounds];
+    const chooser=$('wheel-zone');
+    chooser.querySelector('[value="saved"]')?.remove();
+    chooser.add(new Option('Saved · '+bounds.map(x=>fmt(x,2)).join('–')+'%','saved'));
+    chooser.value='saved';
+    savedBounds=[...bounds];
+    order=[...v.order];fixed=v.lock?v.scales:null;
+    selectedEvent=null;
+    setModeButtons(v.mode==='platform',v.mode==='dampers',v.mode==='impacts');
+    load({v,match,label:revision.name+' · r'+revision.revision});
+  }
+
+  function restoreCursor({v,match,label}){
+    // Recover a measured tick on each lap. Sample IDs never transfer between files.
+    timed=false;domain=bounds;
+    function locate(s,field,position){
+      const source=v.sources[s]||v.sources[0];
+      const i=match?series[s].sample.indexOf(source[field]):-1;
+      if(i>=0&&inView(at(s,i))) return i;
+      return nearest(s,source[position]);
+    }
+    zeroes=series.map((_,s)=>locate(s,'zero','origin'));
+    anchor=series.map((r,s)=>r.elapsed[zeroes[s]]);
+    timed=v.timed;domain=timed?[-span(),span()]:bounds;
+    owner=Math.min(v.owner,series.length-1);
+    const source=v.sources[owner];
+    const exact=match?series[owner].sample.indexOf(source.cursor):-1;
+    let i=exact;
+    if(i<0||!inView(at(owner,i))){
+      i=timed?zeroes[owner]:nearest(owner,source.distance);
+      if(timed){
+        let best=Infinity;
+        series[owner].distance.forEach((x,j)=>{
+          if(inView(at(owner,j))&&Math.abs(x-source.distance)<best){i=j;best=Math.abs(x-source.distance);}
+        });
+      }
+    }
+    center=at(owner,i);
+    picks=series.map((_,s)=>s===owner?i:nearest(s,center));
+    status.textContent=[status.textContent,label,match&&i===exact?'Restored from recording':'Mapped by distance on current laps',
+      fixed?'Saved scales active. Out-of-range values may clip.':''].filter(Boolean).join(' · ');
+    render();
+  }
+
+  WheelViews.attach({snapshot,activate,matches,
+    labels:()=>Object.fromEntries(rows.map(r=>[r.key,r.label+' ('+r.unit+')'])),
+    reorder(key,d){
+      const keys=rows.map(r=>r.key),i=keys.indexOf(key);
+      if(i<0||i+d<0||i+d>=keys.length) return;
+      [keys[i],keys[i+d]]=[keys[i+d],keys[i]];
+      order=keys;render();
+    },
+    lock(active){
+      fixed=active?snapshot().scales:null;
+      render();
+    }
+  });
+  $('view-export').onclick=()=>{
+    const context=impacts&&index?{event:selectedEvent,
+      rules:Object.fromEntries(Object.entries(index).filter(([k])=>k!=='laps')),
+      passes:impactPasses}:null;
+    WheelViews.download(WheelViews.evidence(snapshot(),series,(s,i)=>inView(at(s,i)),context));
+  };
+
   function save(){
     const settings={pins:pins.filter(p=>p.checked).map(p=>p.value),span:$('wheel-span').value};
     try{localStorage.setItem(pref,JSON.stringify(settings));}catch{}
@@ -659,12 +789,13 @@
   });
   $('wheel-zone').onchange=e=>{
     const key=e.target.value,z=zones[key];
-    bounds=key==='initial'?initial:key==='full'?[0,100]:[z.start,z.end];
+    bounds=key==='saved'?savedBounds:key==='initial'?initial:key==='full'?[0,100]:[z.start,z.end];
     load();
   };
   $('wheel-span').onchange=()=>{
     if(!series.length) return;
     if(Math.abs(center)>span()){
+      zeroes=[...picks];
       anchor=series.map((r,s)=>r.elapsed[picks[s]]);
       center=0;
     }

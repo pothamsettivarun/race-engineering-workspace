@@ -4,7 +4,7 @@
 
 **Proposed scope.** Help an engineer answer one question from a completed recording. When the car reacted at a particular corner, what moved first, how did the driver respond and did it happen again? The first useful delivery is a synchronized view of all four damper velocities, ride heights and driver inputs. Every value must lead back to the original samples.
 
-**M1–M5 are implemented.** [Inspect one original channel](GUIDE.md#inspect-a-recorded-channel), [compare four wheels](GUIDE.md#inspect-four-wheels), [review platform motion](GUIDE.md#review-platform-motion), [compare damper histograms](GUIDE.md#compare-damper-histograms) or [review a disturbance](GUIDE.md#review-a-disturbance). The workspace stays on `0.7.0-dev` during acceptance. M6 remains planned. The offline tire models have separate validation requirements. No grip percentage, perfect lap prediction, damper force estimate or automatic setup adjustment is part of v0.8.
+**M1–M6 are implemented.** [Inspect one original channel](GUIDE.md#inspect-a-recorded-channel), [compare four wheels](GUIDE.md#inspect-four-wheels), [review platform motion](GUIDE.md#review-platform-motion), [compare damper histograms](GUIDE.md#compare-damper-histograms) or [review a disturbance](GUIDE.md#review-a-disturbance). The workspace stays on `0.7.0-dev` during acceptance. [Save a view or export evidence](GUIDE.md#save-views-and-export-evidence). The release candidate audit remains open. The offline tire models have separate validation requirements. No grip percentage, perfect lap prediction, damper force estimate or automatic setup adjustment is part of v0.8.
 
 ## Evidence behind the priorities
 
@@ -78,7 +78,7 @@ Run `python tests/validate_channel_catalog.py data` for the optional local check
 
 The [native reader](../wheel_inspection.py) uses M1's verified recording, selection rules and conversions. It reads the alignment axes for one lap and the 11 signals in matching spans. The [inspector](../web/wheel-inspection.js) keeps every native tick and both axes together for up to 50,000 samples per lap. Minima and maxima use the first finite occurrence in the visible window. Breaks cover nonpositive or over-1.5-tick intervals, missing positions, distance reversals and session changes. No smoothing, interpolation or automatic impact classification is applied.
 
-The inspector holds up to four reads for the current opening, keyed by source fingerprint, run, lap and distance range. The channel definition and units are fixed. An older response cannot replace a newer selection. Group visibility and time span use a versioned browser preference. Saved layouts and cross-file restoration remain M6 work.
+The inspector holds up to four reads for the current opening, keyed by source fingerprint, run, lap and distance range. The channel definition and units are fixed. An older response cannot replace a newer selection. Group visibility and time span use a versioned browser preference. M6 adds named revisions and cross-file restoration.
 
 The optional read-only check `python tests/validate_wheel_inspection.py data` compares the first two eligible laps in each retained file at full lap and 15–25% distance. On 16 local files, 64 windows yielded 704 matching signal arrays and 1,408 matching extreme indices after JSON transfer. The separate [Edge check](../tests/browser_wheels.py) uses generated data to check the cursor, both axes, a GPS marker, a missing reference wheel and desktop and phone layouts.
 
@@ -106,9 +106,15 @@ The review records trigger distances, original sample numbers and changes in eac
 
 [Generated cases](../tests/test_disturbances.py) cover isolated glitches, double hits, missing readings, timing-line boundaries, exclusions and quiet passes. The [browser check](../tests/browser_wheels.py) follows recovery and switches reference passes on desktop and phone. Run `python tests/validate_disturbances.py data` for the optional direct IBT comparison. On 16 retained recordings and 287 eligible laps, 41,608 threshold ticks produced 7,428 per-wheel groups. Of these, 2,249 had only one trigger tick and 470 multi-tick groups had nearby vertical evidence. Ten height spikes were flagged separately. All trigger memberships, peak indices and 22,254 available driver deltas matched the originals. This checks extraction. Manual labeling of physical events remains open.
 
-## M6 next
+## M6 implementation
 
-Save layouts and analysis settings locally. Restore a view on a different recording, expose missing channels and export sample ranges, settings and comparison evidence.
+The [workspace library](../wheel_views.py) writes a separate validated version 2 file for every save, under the server's write lock. Names are case-insensitive for revision numbering. Source identity uses the recording digest and lap ID. Revisions hold settings and sample references only. Existing version 1 browser preferences continue to supply channel groups and span. Opening a revision does not edit the original run.
+
+Trace views preserve channel order, visibility, native filtering, optional fixed scales, cursor and event zero separately. Platform retains the calculation and angle and driver switches. Dampers retains speed width and selected bin. Impact review retains its M5 rule version and event identity. On different sources the same wheel and channel must match within the location band. Trace comparisons remap the original position to measured ticks on the current laps. A remap does not verify track equivalence.
+
+The [exporter](../web/wheel-views.js) produces `stint-wheel-evidence-v1`. Each lap contains its original sample indices, inclusive uninterrupted spans, elapsed seconds, lap distance in percent, channel status and unrounded display values with conversions and first extrema. Platform adds formula inputs. Dampers adds bin edges, shares, counts of clock failures and contributing intervals with original endpoint velocities, times and clipping fractions. Those endpoints may lie just outside the selection. Impacts adds the selected event, rule values and eligible pass evidence. The summary compares cursor readings or corresponding bin shares. The files contain no rendered chart pixels.
+
+[Backup tests](../tests/test_wheel_views.py) preserve two revisions and isolate corrupt files. [Edge tests](../tests/browser_wheels.py) cover all four modes, older preferences, custom bins, reference changes, missing signals and exact restoration of a shifted cursor. The optional `python tests/validate_view_exports.py data` compares the JavaScript exporter against direct IBT samples at 15–25% distance and a nested ±1 s window. Across 16 files and 64 exports, all 704 checked arrays and 1,408 extrema agreed. This sample does not establish performance on an entire endurance recording.
 
 ## Release gates
 

@@ -1,4 +1,5 @@
 """Edge acceptance of native wheel inspection on generated IBTs."""
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -33,6 +34,16 @@ def main():
                 errors = []
                 page.on('pageerror',lambda e:errors.append(str(e)))
                 page.goto(f'http://127.0.0.1:{http.server_port}')
+                def export():
+                    with page.expect_download() as download:
+                        page.click('#view-export')
+                    return json.loads(download.value.path().read_text(encoding='utf8'))
+
+                def save_view(name,rev):
+                    page.fill('#view-name',name)
+                    page.click('#view-save')
+                    expect(page.locator('#view-message')).to_contain_text('revision '+str(rev))
+
                 page.click('[data-tab=telemetry]')
                 page.click('#catalog-open')
                 page.fill('#catalog-search','shock velocity')
@@ -59,6 +70,21 @@ def main():
                 page.keyboard.press('ArrowLeft')
                 expect(sel).to_have_attribute('data-sample','1440')
                 assert marker.get_attribute('cx')==point
+                page.click('#wheel-next')
+                page.click('#view-open')
+                page.select_option('#view-channel','RFrideHeight')
+                page.click('#view-up')
+                page.check('#view-lock')
+                save_view('Turn 4 suspension',1)
+                page.click('#view-close')
+                evidence = export()
+                assert evidence['settings']['order'][4]=='RFrideHeight'
+                assert evidence['settings']['sources'][0]['zero']==1440
+                assert evidence['settings']['sources'][0]['cursor']==1441
+                assert evidence['laps'][0]['channels']['RFrideHeight']['low']['sample']==1440
+                assert evidence['laps'][0]['source']['sha']==first['recording']['sha256']
+                assert evidence['laps'][0]['sample'][0]==1320
+                page.click('#wheel-prev')
                 for width,height in [(1440,900),(390,844)]:
                     page.set_viewport_size(dict(width=width,height=height))
                     page.wait_for_function("""() => {
@@ -91,6 +117,24 @@ def main():
                             ['wheel-deck','wheel-inspector','platform-inspect'].every(id=>$(id).scrollWidth<=$(id).clientWidth+1);
                     }""")
                     page.screenshot(path=shots/f'platform23-{width}.png')
+                    if width==1440:
+                        report = export()
+                        assert report['settings']['formula']=='Diagonal'
+                        ch = report['laps'][0]['channels']
+                        assert ch['Diagonal']['high']['sample']==1440
+                        assert all(w+'rideHeight' in ch for w in ('LF','RF','LR','RR'))
+                        page.click('#view-open')
+                        save_view('Turn 4 suspension',2)
+                        page.click('#view-close')
+                    page.click('#view-open')
+                    expect(page.locator('#view-revision option')).to_have_count(2)
+                    page.select_option('#view-revision',index=1)
+                    page.wait_for_function("""() => {
+                        const el=$('view-library');
+                        return el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1;
+                    }""")
+                    page.screenshot(path=shots/f'views26-{width}.png')
+                    page.click('#view-close')
                     page.click('#platform-driver')
                     expect(page.locator('.wheel-row')).to_have_count(12)
                     page.click('#platform-driver')
@@ -111,6 +155,11 @@ def main():
                     expect(page.locator('#impact-summary')).to_contain_text('283 ms')
                     expect(page.locator('#impact-pass option[value="2"]')).to_contain_text('None in band')
                     assert '-0.0 pp' not in page.locator('#impact-summary').inner_text()
+                    if width==1440:
+                        report = export()
+                        assert report['impact']['event']['sample']==1439
+                        assert len(report['impact']['passes'])==3
+                        assert report['impact']['rules']['trigger']==200
                     page.click('#impact-phases button:has-text("Recovery")')
                     expect(sel).to_have_attribute('data-sample','1456')
                     page.click('#impact-phases button[data-peak]')
@@ -143,6 +192,11 @@ def main():
                         id=>$(id).scrollWidth<=$(id).clientWidth+1)""")
                     assert '-0.00 pp' not in page.locator('#wheel-deck').inner_text()
                     page.screenshot(path=shots/f'dampers24-{width}.png')
+                    if width==1440:
+                        report = export()
+                        h = report['laps'][0]['dampers']['LFshockVel']
+                        assert abs(sum(b['seconds'] for b in h['bins'])-4)<1e-8
+                        assert report['comparison']['metric']=='bin_share_pp'
                     page.click('[data-wheel="LF"] [data-bin="21"]')
                     expect(page.locator('#damper-bin')).to_have_text('≥ 100 mm/s')
                     expect(page.locator('[data-wheel="LF"] [data-side="1"] .damper-strip')).to_be_enabled()
@@ -174,8 +228,49 @@ def main():
                 expect(page.locator(peak)).to_have_attribute('data-sample','1440')
                 page.keyboard.press('Escape')
                 page.set_viewport_size(dict(width=1440,height=900))
+                page.evaluate("""localStorage.setItem('stint.wheelInspection.v1',JSON.stringify({pins:['height'],span:'5'}))""")
                 page.click('#wheel-open')
                 expect(page.locator(peak)).to_have_attribute('data-sample','1440')
+                expect(page.locator('.wheel-row')).to_have_count(4)
+                expect(page.locator('#wheel-span')).to_have_value('5')
+                page.check('#wheel-pins input[value="velocity"]')
+                page.check('#wheel-pins input[value="inputs"]')
+                page.click('#view-open')
+                expect(page.locator('#view-revision option')).to_have_count(2)
+                page.select_option('#view-revision',index=1)
+                page.click('#view-apply')
+                expect(sel).to_have_attribute('data-sample','1441')
+                assert export()['settings']==evidence['settings']
+                page.click('#damper-view')
+                page.fill('#damper-width','7')
+                page.locator('#damper-width').blur()
+                page.click('[data-wheel="LF"] [data-bin="20"]')
+                page.click('#view-open')
+                expect(page.locator('#view-save')).to_be_enabled()
+                save_view('Damper tails',1)
+                page.click('#view-close')
+                page.select_option('#damper-preset','25')
+                page.click('#view-open')
+                expect(page.locator('#view-revision option')).to_have_count(3)
+                page.click('#view-apply')
+                expect(page.locator('#wheel-status')).to_contain_text('Damper tails')
+                expect(page.locator('#damper-bin')).to_have_text('[63, 70) mm/s')
+                assert export()['histogram']['edges_mm_s']==list(range(-70,71,7))
+                page.click('#impact-view')
+                expect(page.locator('#impact-event option')).to_have_count(5)
+                page.select_option('#impact-event','1')
+                page.click('#impact-phases button:has-text("Recovery")')
+                page.click('#view-open')
+                expect(page.locator('#view-save')).to_be_enabled()
+                save_view('Recovery',1)
+                page.click('#view-close')
+                page.click('#platform-view')
+                page.click('#view-open')
+                expect(page.locator('#view-revision option')).to_have_count(4)
+                page.click('#view-apply')
+                expect(page.locator('#wheel-status')).to_contain_text('Recovery')
+                expect(sel).to_have_attribute('data-sample','1456')
+                assert export()['impact']['event']['sample']==1439
                 page.click('#wheel-close')
                 assert page.evaluate('state.lap===0 && state.reference===1 && state.zoom.join()==="0,100"')
                 other = root/'reference.ibt'
@@ -188,6 +283,16 @@ def main():
                 page.select_option('#lc-run-reference',second['id'])
                 page.click('#lc-wheels',timeout=12000)
                 expect(page.locator('.wheel-row[data-channel="RRshockVel"] [data-side="1"] b')).to_have_text('Missing')
+                page.click('#view-open')
+                expect(page.locator('#view-revision option')).to_have_count(4)
+                page.select_option('#view-revision',index=3)
+                page.click('#view-apply')
+                expect(page.locator('#wheel-status')).to_contain_text('Mapped by distance')
+                mapped = export()
+                assert mapped['laps'][1]['channels']['RRshockVel']['status']=='missing'
+                assert mapped['laps'][1]['source']['sha']==second['recording']['sha256']
+                assert mapped['settings']['order']==evidence['settings']['order']
+                page.click('#wheel-distance')
                 page.click('.wheel-row[data-channel="LFshockVel"] [data-side="1"] .wheel-max')
                 expect(ref).to_have_class('active')
                 page.click('#wheel-time')

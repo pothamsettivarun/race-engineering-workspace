@@ -759,3 +759,26 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
  #impact-phases{gap:2px}
  #wheel-inspector #impact-phases button{font-size:10px;padding:3px}
 }
+
+/* Local revisions are separate from the live inspector toolbar. */
+#view-library{width:min(492px,95vw);max-height:94dvh;padding:0;background:#0b121a;border:1px solid #53677c;color:#e8f0f7;overflow:auto}
+#view-library::backdrop{background:#020509ad}
+#view-library header,#view-library section{padding:16px 18px;border-bottom:1px solid #2a3a4a}
+#view-library header{display:flex;align-items:center;justify-content:space-between;background:#111f2c}
+#view-library h2{font-size:16px;margin:0}
+#view-library section,#view-order:not([hidden]){display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
+#view-library section>div:not(#view-order),#view-order>div,.view-check{display:flex;gap:6px;align-items:center}
+#view-library select,#view-name{min-width:0;flex:1}
+#view-library select,#view-name,#view-library button{min-height:32px;font-size:12px;padding:6px 9px}
+#view-library section label{margin:0}
+#view-library p{color:#a8bdcf;font-size:12px;line-height:1.45;margin:0}
+#view-context{font:13px Consolas,monospace;color:#78c6ff;margin-bottom:3px}
+#view-library .view-check{margin:3px 0 8px}
+#view-library #view-save,#wheel-inspector #view-open{border-color:#227cbf;background:#0e3656;color:white}
+#view-message{color:#ffda8d;overflow-wrap:anywhere}
+#view-message:empty{display:none}
+@media(max-width:700px){
+ #view-library header,#view-library section{padding:12px}
+ #wheel-inspector #view-open{margin-left:0}
+ #wheel-inspector #wheel-position{font-size:10px}
+}
