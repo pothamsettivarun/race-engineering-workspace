@@ -724,3 +724,38 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
  #wheel-inspector .damper-strip{height:21px;padding:5px 0}
  #wheel-inspector .damper-bars button{padding:0 1px}
 }
+
+/* Candidate evidence and navigation share the original wheel cursor. */
+#impact-tools:not([hidden]){display:grid;gap:8px;padding:9px 12px;background:#0a141e;border-bottom:1px solid #374b60;flex:none}
+.impact-choices,#impact-summary,#impact-phases{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
+.impact-choices label{display:flex;align-items:center;gap:8px;color:#c1d0df;min-width:0}
+.impact-choices label:last-child{margin-left:auto}
+#impact-event{width:min(39vw,370px);color:#ffd166}
+#impact-pass{width:185px}
+#impact-count{color:#8dcfff;font-size:12px}
+#impact-summary{color:#a9bdcc}
+#impact-summary b{color:#eef5fa;font:13px Consolas,monospace}
+#impact-phases{gap:4px}
+#impact-phases:empty{display:none}
+#wheel-inspector #impact-phases button[data-peak]{background:#302714;color:#ffdb8a;border-color:#95752b}
+@media(max-width:950px){
+ #impact-tools:not([hidden]){padding:5px 8px;gap:6px}
+ .impact-choices,#impact-summary{gap:5px 10px;font-size:11px}
+ #impact-summary b,#impact-count{font-size:11px}
+ .impact-choices label:last-child{margin-left:0}
+}
+@media(max-width:700px){
+ #wheel-inspector header{gap:4px}
+ #wheel-inspector #wheel-title{font-size:12px;margin:0}
+ #wheel-inspector #wheel-mode{margin:0;gap:1px}
+ #wheel-inspector #wheel-mode button{padding:3px}
+ .impact-choices{display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .impact-choices label:first-child{grid-column:1/-1}
+ #impact-event{min-width:0;flex:1}
+ #impact-pass{width:144px}
+ #impact-count{font-size:10px;line-height:1.4}
+ #impact-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;font-size:10px}
+ #impact-summary b{display:block;overflow-wrap:anywhere}
+ #impact-phases{gap:2px}
+ #wheel-inspector #impact-phases button{font-size:10px;padding:3px}
+}

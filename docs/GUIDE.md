@@ -1152,6 +1152,14 @@ The calculation uses unrounded simultaneous readings, including negative values.
 
 Coverage uses positive elapsed time in the selection. Gaps, session changes, reversals and invalid velocity pairs count toward excluded seconds. A duplicate or reversed clock has no positive duration and is counted separately. There is no extrapolation past the available lap samples. Missing channels remain unavailable. See [calculation and checks](VEHICLE_DYNAMICS_08.md#m4-implementation) for edge handling.
 
+## Review a disturbance
+
+1. Open **Four wheels → Impacts** from Telemetry or Lap comparison. The first opening scans original laps in the selected recording. The review list follows track position and shows the wheel and evidence type within the current distance range. Choose **Full lap** for events outside a corner.
+2. Select an entry. The event clock centers on the selected shaft-speed peak or suspect height reading. The reference clock aligns to its nearest measured distance. The blue band marks the selected lap's ±0.25 percentage points of lap distance. A peak outside it can still appear on the chart.
+3. Use **Approach**, **Onset**, **Peak**, **Vertical**, **Recovery** and **+250 ms** to jump to original samples when available. Driver changes compare the peak and the tick nearest 250 ms later. Negative brake change means less brake. Pedal changes use percentage points and steering uses degrees. They cannot establish why the driver moved a control.
+4. **Compare** selects another eligible lap from the selected recording as the inspector reference. This replaces a cross-file reference inside the inspector. The count includes the selected lap when eligible. Only passes with continuous shaft velocity coverage across the entire band qualify. Each lap counts once per wheel, even with several triggers. **None in band** means that no threshold crossing or flagged height spike was found there. Check missing channels and adjacent motion before drawing conclusions.
+5. For an isolated height reading, examine the neighboring samples and shock travel. A single speed tick is labeled separately. **Candidate + vertical** means a nearby vertical reading also exceeded the exploratory threshold. Review [the rules and limitations](VEHICLE_DYNAMICS_08.md#m5-implementation) before inferring curb or floor contact.
+
 ## Original telemetry and numbered corners (v0.3)
 Imports retain a content-addressed, checksum-verified original IBT in `data/recordings`.
 Existing runs have an **Attach original recording** action; attachment checks session,

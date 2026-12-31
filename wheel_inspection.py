@@ -11,6 +11,7 @@ UNITS = {**{wheel+name:unit for wheel in ('LF','RF','LR','RR')
          'Brake':'%', 'Throttle':'%', 'SteeringWheelAngle':'°'}
 MAX_SAMPLES = 50000
 ATTITUDE = {'Pitch':'°','Roll':'°'}
+MOTION = {'VertAccel':'m/s^2',**{w+'shockDefl':'mm' for w in ('LF','RF','LR','RR')}}
 # Signed integer coefficients in LF, RF, LR, RR order. Zero means no dependency.
 PLATFORM = {
     'FrontMean':('Front mean','(LF + RF) / 2',(1,1,0,0),2),
@@ -56,7 +57,8 @@ def query(data,run,args):
         raise ValueError('Choose one lap per synchronized read.')
     include_platform = args.get('include_platform',False)
     edges = args.get('include_edges',False)
-    if type(include_platform)!=bool or type(edges)!=bool:
+    motion = args.get('include_motion',False)
+    if any(type(option)!=bool for option in (include_platform,edges,motion)):
         raise ValueError('Expected boolean inspector options.')
     lap = laps[ids[0]]
     result = dict(run_id=run['id'],lap_id=ids[0],number=lap['number'],distance_range=bounds)
@@ -89,6 +91,8 @@ def query(data,run,args):
         raise ValueError('Too many disjoint spans. Select a shorter interval.')
     channels = {}
     units = UNITS | ATTITUDE if include_platform else UNITS
+    if motion:
+        units = units | MOTION
     for key,unit in units.items():
         if key not in log.headers:
             channels[key] = dict(status='missing')

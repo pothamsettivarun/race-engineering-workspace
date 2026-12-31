@@ -4,7 +4,7 @@
 
 **Proposed scope.** Help an engineer answer one question from a completed recording. When the car reacted at a particular corner, what moved first, how did the driver respond and did it happen again? The first useful delivery is a synchronized view of all four damper velocities, ride heights and driver inputs. Every value must lead back to the original samples.
 
-**M1–M4 are implemented.** [Inspect one original channel](GUIDE.md#inspect-a-recorded-channel), [compare four wheels](GUIDE.md#inspect-four-wheels), [review platform motion](GUIDE.md#review-platform-motion) or [compare damper histograms](GUIDE.md#compare-damper-histograms). The workspace stays on `0.7.0-dev` during acceptance. M5 and M6 remain planned. The offline tire models have separate validation requirements. No grip percentage, perfect lap prediction, damper force estimate or automatic setup adjustment is part of v0.8.
+**M1–M5 are implemented.** [Inspect one original channel](GUIDE.md#inspect-a-recorded-channel), [compare four wheels](GUIDE.md#inspect-four-wheels), [review platform motion](GUIDE.md#review-platform-motion), [compare damper histograms](GUIDE.md#compare-damper-histograms) or [review a disturbance](GUIDE.md#review-a-disturbance). The workspace stays on `0.7.0-dev` during acceptance. M6 remains planned. The offline tire models have separate validation requirements. No grip percentage, perfect lap prediction, damper force estimate or automatic setup adjustment is part of v0.8.
 
 ## Evidence behind the priorities
 
@@ -96,9 +96,19 @@ Use the M2 break criteria. Count excluded positive seconds once, with discontinu
 
 [Node checks](../tests/damper.test.js) cover exact boundaries, different rates, bad clocks, discontinuities and fractional windows. Run `python tests/validate_dampers.py data` for the optional local comparison against independent NumPy binning. It reads the first two eligible laps per recording over the full lap and 15–25% distance, with and without an additional ±1.003 s event window. All 512 histograms across 16 files and 128 windows matched, including 11,264 bin durations and their included and excluded totals to within 10⁻⁸ s. No wheel was unsupported in this sample. [Edge checks](../tests/browser_wheels.py) exercise custom widths, keyboard bin selection, matching intervals, absent reference channels and both layouts.
 
-## M5 next
+## M5 implementation
 
-Group candidate disturbances and compare approach, peak and recovery to driver inputs. Include single-tick glitches, repeated hits and clean comparison passes before labeling impacts.
+The [detector](../disturbances.py) scans each wheel on each recorded lap when Impacts opens. A speed magnitude of at least 200 mm/s triggers review. Merge active samples until speed stays below 100 mm/s for 120 ms. Use the first threshold tick for onset and the first maximum absolute speed for the signed peak. Report the first quiet tick as recovery only if the hold finishes within one second of the peak. Stop at missing velocity, M2 discontinuities or lap boundaries. A disturbance straddling the timing line can produce two partial groups. No inferred recovery crosses that line.
+
+One trigger tick stays labeled separately. A multi-tick group receives a second signal when absolute recorded vertical acceleration reaches 25 m/s² within 50 ms of the shaft peak. The recorded acceleration is shared across wheels. A height reading differing by at least 100 mm from both neighbors while those neighbors agree within 20 mm is a suspect spike. Display the three-tick shock travel range where available. All thresholds are exploratory.
+
+The review records trigger distances, original sample numbers and changes in each driver control through the nearest tick to +250 ms, within 0.75 nominal tick. A missing control inside the interval suppresses that delta. The pass count uses eligible, non-excluded laps with continuous velocity coverage over the review band. Compare each wheel's actual trigger positions within ±0.25 percentage points, clipped to lap limits. Keep events ordered by distance then wheel. A reference may have a disturbance nearby outside the band.
+
+[Generated cases](../tests/test_disturbances.py) cover isolated glitches, double hits, missing readings, timing-line boundaries, exclusions and quiet passes. The [browser check](../tests/browser_wheels.py) follows recovery and switches reference passes on desktop and phone. Run `python tests/validate_disturbances.py data` for the optional direct IBT comparison. On 16 retained recordings and 287 eligible laps, 41,608 threshold ticks produced 7,428 per-wheel groups. Of these, 2,249 had only one trigger tick and 470 multi-tick groups had nearby vertical evidence. Ten height spikes were flagged separately. All trigger memberships, peak indices and 22,254 available driver deltas matched the originals. This checks extraction. Manual labeling of physical events remains open.
+
+## M6 next
+
+Save layouts and analysis settings locally. Restore a view on a different recording, expose missing channels and export sample ranges, settings and comparison evidence.
 
 ## Release gates
 

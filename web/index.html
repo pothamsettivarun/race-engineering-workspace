@@ -77,6 +77,7 @@
       <button type="button" id="wheel-view" aria-pressed="true">Wheels</button>
       <button type="button" id="platform-view" aria-pressed="false">Platform</button>
       <button type="button" id="damper-view" aria-pressed="false">Dampers</button>
+      <button type="button" id="impact-view" aria-pressed="false">Impacts</button>
     </div>
     <label>Selected <select id="wheel-lap"></select></label>
     <label>Reference <select id="wheel-ref"></select></label>
@@ -101,6 +102,15 @@
     <span id="damper-bin" aria-live="polite"></span>
     <span id="damper-scale"></span>
   </section>
+  <section id="impact-tools" hidden aria-label="Candidate disturbances">
+    <div class="impact-choices">
+      <label>Review <select id="impact-event" aria-label="Disturbance on selected lap"></select></label>
+      <span id="impact-count"></span>
+      <label>Compare <select id="impact-pass" aria-label="Compare a pass from this recording"></select></label>
+    </div>
+    <div id="impact-summary" aria-live="polite"></div>
+    <div id="impact-phases"></div>
+  </section>
   <div id="wheel-work">
     <aside>
       <div id="wheel-map"></div>
@@ -115,6 +125,7 @@
         <label><input id="platform-driver" type="checkbox"/> Driver inputs</label>
         <p>Choose a height channel to see its inputs. Pitch and roll come directly from the recording.</p>
       </div>
+      <p id="impact-help" hidden>The blue band marks the selected lap’s review range. Each pass uses its own distance. Candidate disturbances only. Shaft speed triggers at 200 mm/s. Recovery requires 120 ms below 100 mm/s. Check the original readings before inferring contact. Driver changes are measured from the peak to the nearest tick 250 ms later.</p>
       <p id="damper-help" hidden>Choose a bar to highlight that speed range across all four wheels. Select a time strip to step through matches. Each bar shows the share of usable time. Speeds retain their recorded sign. Brackets include the lower edge and exclude the upper edge.</p>
       <p id="wheel-help">Click or drag a trace to inspect a sample. Use the arrows to step through the active lap. Select a minimum or maximum to jump to it.</p>
     </aside>

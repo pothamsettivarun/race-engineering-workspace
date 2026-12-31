@@ -36,6 +36,7 @@ from codex_bridge import CodexBridge
 from recordings import retain, validate_attachment, open_recording, file_version, inspect_candidate, local_candidates
 import channel_catalog
 import wheel_inspection
+import disturbances
 from session_store import archive_path, catalog, index_entry, read_run as _read_run, removed_sessions, restore_session, valid_id
 from corner_map import map_for, mapped_corners, save_profile, load_profile
 from evidence import Investigation, TOOLS, encode
@@ -957,6 +958,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(restore_run(body))
             elif url.path == '/api/wheel-inspection':
                 self.reply(wheel_inspection.query(DATA, worksheet_run(body.get('run_id')), body))
+            elif url.path == '/api/disturbances':
+                self.reply(disturbances.review(DATA,worksheet_run(body.get('run_id'))))
             elif url.path == '/api/channel-catalog':
                 self.reply(channel_catalog.query(DATA, worksheet_run(body.get('run_id')), body))
             elif url.path == '/api/plot-stats':

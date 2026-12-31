@@ -29,6 +29,7 @@ def wheel_log(path,*,missing=None,rate=60):
     extra = {w+k:unit for k,unit in [('shockVel','m/s'),('rideHeight','m')]
              for w in ('LF','RF','LR','RR') if w+k not in ('LFrideHeight',*omitted)}
     extra.update(Lat='deg',Lon='deg',Pitch='rad',Roll='rad')
+    extra.update(VertAccel='m/s^2',**{w+'shockDefl':'m' for w in ('LF','RF','LR','RR')})
     for key in omitted:
         extra.pop(key,None)
     for i,(name,unit) in enumerate(extra.items()):
@@ -55,10 +56,16 @@ def wheel_log(path,*,missing=None,rate=60):
                       Pitch=.008*math.sin(phase*.9),Roll=.012*math.cos(phase*.7),
                       Lat=39.8+.006*math.cos(a)+.002*math.sin(3*a),Lon=-86.2+.007*math.sin(a))
         for j,w in enumerate(('LF','RF','LR','RR')):
+            values[w+'shockDefl'] = .028+.003*math.sin(4*phase)
             s = phase-.07*j
             bump = math.exp(-((s-24)/.24)**2)
             values[w+'shockVel'] = .033*math.sin(4*s)+.018*math.sin(13*s)+.29*bump*math.sin(26*s)
             values[w+'rideHeight'] = .05+.004*j+.007*math.sin(s*1.6)-.012*brake-.03*bump
+        values['VertAccel'] = 9.81+191.28*math.exp(-((phase-24.07)/.07)**2)
+        if lap==2:
+            values['LFshockVel'] = .012*math.sin(t)
+        if i==12*rate:
+            values['RFrideHeight'] = .615
         if i==24*rate:
             values['RFrideHeight'] = -.03077
         for key in ('LFrideHeight','Brake','Throttle','SteeringWheelAngle'):
