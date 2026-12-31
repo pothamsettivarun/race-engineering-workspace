@@ -316,3 +316,17 @@ Change conductance by 0.3 W/K toward nominal, either immediately or over 300 s u
 | Tread capacity only | 0.182 | 0.470 | 23/512 | 159/512 |
 
 On seed 23012 the adaptive model crossed half for 413 drifting sensors and only 39 gradual physical changes. With skin and pressure alone the score never crossed half in either seed. Explicit drift hypotheses helped the drifting sensor but increased stable error in both seeds. Under changed capacity even the original adaptive model had pressure RMSE 0.739 kPa vs 0.581 for the target alone on seed 23011. A good link estimate can coexist with a poor forecast. Keep the diagnostic experimental. Next test independent sensor calibration and tighter drift priors across unseen shifts.
+
+## T14 independent rim reference
+
+[T14](../thermal_reference.py) tests a synthetic calibration performed separately from the run. Eight independent endpoint pairs observe the same 300 s rim drift with 0.5 K noise per reading. Their mean difference has 0.25 K standard deviation. Compare direct subtraction with three equally weighted candidate corrections centered on that estimate and spaced to preserve its variance. Only early target observations determine the conditional weights. A stale control swaps the stable and drifting reference conditions. All prior [T13](#t13-gradual-changes-and-sensor-drift) scores replayed exactly for both seeds.
+
+| Seed 23011, 512 cases per row | Adaptive link RMSE | Direct correction | Constrained correction | Stale constrained |
+| --- | ---: | ---: | ---: | ---: |
+| Stable | 0.183 | 0.194 | 0.204 | 0.417 |
+| ±1.5 K rim drift | 0.547 | 0.194 | 0.204 | 0.483 |
+| Step | 0.352 | 0.359 | 0.362 | — |
+| Ramp | 0.409 | 0.408 | 0.406 | — |
+| Capacity | 0.182 | 0.193 | 0.216 | — |
+
+All errors are W/K. In the drift case the constrained correction reduced redraw indications above half from 394 to 44. Stale calibration yielded 322. Seed 23012 gave 29 vs 335. Stable and matched-drift results coincide after correction because the paired synthetic drift cancels exactly, leaving the same reference noise. That ideal transfer assumption is strong. Pressure RMSE in the drift case stayed near 0.58 kPa on seed 23011. Fresh calibration did little for a real thermal ramp or changed capacity. Test partial transfer and independent rechecks before using this technique outside the study.

@@ -449,3 +449,18 @@ Score each fitted model on three separate noiseless commands at 2° and 4% braki
 Both seeds (2501, 2502) favored 7% for recovering parameters and 5% for predicting held forces under mismatch. For the 7% pair and equal noise, matching laws reduced held RMS to 0.87% from 1.87% with mismatched laws. The higher-noise 5% pair hit a parameter bound in 1.05% of mismatched trials on seed 2501. Keep these fits in the score. Next test whether a third command can distinguish the direction law while preserving parameter recovery. Synthetic predictions cannot validate real intermediate-angle response.
 
 Pure fits use [Philipp Bühler, KIT, 2025](https://doi.org/10.35097/p0rr2jc5wmf0drf8), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep derived files local.
+
+## Brush V26 third command selection
+
+[V26](../brush_identify26.py) keeps the 3° at 1% and 4° at 7% braking pair from V25. Exclude V25's three held commands from all selection and fitting. Consider each of the other 19 commands at 2–4° and 1–8% braking. For each generated observation, minimize squared noise-normalized residual over all 441 parameter pairs separately for each of four laws. Count the correct law only if uniquely best within a 10⁻⁸ loss tolerance. Ties use the first minimum for force and parameter reporting. Pick the third command maximizing the lower of the two training noise-profile accuracies, breaking ties by lower mean parameter error. Freeze that choice before reporting performance on the other load.
+
+| Seed 2601 · train → test | Third command | Correct law, pair → triple | Held vector RMS / load | Joint parameter RMS |
+| --- | --- | --- | --- | --- |
+| 4 → 6 kN, equal noise | 4° at 4% | 33.33 → 52.34% | 2.02 → 1.40% | 3.80 → 3.91% |
+| 4 → 6 kN, higher Fy noise | 4° at 4% | 32.90 → 51.52% | 2.25 → 1.45% | 5.81 → 5.65% |
+| 6 → 4 kN, equal noise | 3° at 4% | 31.34 → 41.54% | 1.65 → 1.39% | 3.89 → 4.18% |
+| 6 → 4 kN, higher Fy noise | 3° at 4% | 30.95 → 41.41% | 1.83 → 1.53% | 5.71 → 6.06% |
+
+Each row has 2,304 paired trials across two pure fits, four generating laws, four off-grid truths, nine offsets and eight noise repeats. Seed 2602 selected 3° at 4% and 4° at 3% respectively. Held error improved in all eight comparisons across both seeds. The command choice and parameter recovery were less consistent. This transfers the design only. Each synthetic fit still uses the target load's own pure axes. Neither randomization nor cross-load selection supplies measured validation.
+
+Pure fits use [Philipp Bühler, KIT, 2025](https://doi.org/10.35097/p0rr2jc5wmf0drf8), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived tables stay local.

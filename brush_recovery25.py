@@ -23,8 +23,8 @@ GRID = np.array(list(product(np.arange(-10,11)*.02,repeat=2)))
 TRUTH = np.array(list(product([-.05,.05],[-.03,.03])))
 
 
-def bank(anchor,law,parameters,offsets):
-    shifted = COMMANDS[None,:,:]+np.asarray(offsets)[:,None,:]
+def bank(anchor,law,parameters,offsets,*,commands=COMMANDS):
+    shifted = commands[None,:,:]+np.asarray(offsets)[:,None,:]
     k,a = shifted.reshape(-1,2).T
     return np.stack([predict(perturb(anchor,1+s,1+p),k,a,law).reshape(*shifted.shape)/anchor.load_n
                      for s,p in parameters])

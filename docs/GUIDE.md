@@ -1038,6 +1038,17 @@ python thermal_drift.py --seed 23011 --output output/t13.json
 
 Repeat with seeds 2502 and 23012. Compare [V25](TRANSIENT_TIRE_RESEARCH.md#brush-v25-nonlinear-recovery) matched and mismatched laws on both parameter and held force errors. In [T13](TIRE_HEAT.md#t13-gradual-changes-and-sensor-drift), check stable false indications alongside changes in conductance, sensor readings and capacity. Both are offline synthetic experiments.
 
+### Check Brush V26 and Thermal T14
+
+Use the KIT archive below and fresh report paths. Repeat with seeds 2602 and 23012.
+
+```powershell
+python brush_identify26.py output/kit.tar --seed 2601 --output output/v26.json
+python thermal_reference.py --seed 23011 --output output/t14.json
+```
+
+Compare [third-command selection](TRANSIENT_TIRE_RESEARCH.md#brush-v26-third-command-selection) across loads. Take square roots of the stored force and parameter mean squares for RMS. Compare the matched and stale controls in the [rim reference study](TIRE_HEAT.md#t14-independent-rim-reference). The [architecture review](SIMULATION_REVIEW.md) explains the validation limits.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

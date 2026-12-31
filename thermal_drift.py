@@ -74,7 +74,7 @@ def marginal(logs,forecast):
     return z-np.log(len(logs)),(w[...,None]*forecast).sum(axis=0)
 
 
-def experiment(seed=23011,repeats=32):
+def experiment(seed=23011,repeats=32,*,calibration=None):
     if type(repeats)!=int or repeats<1:
         raise ValueError('Expected positive replicate count.')
     data,known = demo()
@@ -128,6 +128,8 @@ def experiment(seed=23011,repeats=32):
                        adaptive=score(logs[0],forecasts[0],True))
             if mode=='both':
                 out['drift_aware'] = score(*marginal(np.asarray(logs),np.asarray(forecasts)),True)
+                if calibration is not None:
+                    out.update(calibration(key,bank,y[:,early,:],times[early],score))
             result[mode][key] = out
     return dict(version='thermal-t13-1',synthetic=True,seed=seed,repeats=repeats,
                 cases_per_group=len(batches)*repeats,observed_until_s=SWITCH,forecast_s=times[times>=360].tolist(),
