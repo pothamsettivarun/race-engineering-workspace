@@ -23,6 +23,12 @@ def truth(network, run, scales, *, case):
     """Propagate a passive reservoir and carry all states across an airflow change."""
     rise,flow = CASES[case]
     reservoir = None if rise is None else (CAPACITY,run['initial_k'][8]+rise,LINK,AIR)
+    return propagate(network,run,scales,reservoir,flow)
+
+
+def propagate(network,run,scales,reservoir,flow):
+    if not np.isfinite(flow) or flow<=0:
+        raise ValueError('Require a positive cooling multiplier.')
     if flow==1.:
         return response(network,run,scales,reservoir=reservoir)
     times = np.asarray(run['time_s'],float)
@@ -36,7 +42,8 @@ def truth(network, run, scales, *, case):
         return early[:-1],None
     second = dict(run,time_s=late,initial_k=early[-1,:9],air_w_k=np.asarray(run['air_w_k'])*flow)
     if reservoir is not None:
-        reservoir = (CAPACITY,early[-1,9],LINK,AIR*flow)
+        capacity,_,link,air = reservoir
+        reservoir = (capacity,early[-1,9],link,air*flow)
     tail,_ = response(network,second,scales,reservoir=reservoir)
     return np.vstack((early[:-1],tail)),None
 

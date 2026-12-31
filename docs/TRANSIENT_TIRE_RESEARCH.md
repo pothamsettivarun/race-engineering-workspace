@@ -362,3 +362,18 @@ All V19 baselines, exclusions and predictions reproduced on 159 distinct measure
 Each transition improved partial sliding on 11 of 16 sweep and fit combinations compared with speed. The lateral taper reduced partial braking error at 6 kN from 4.677% to 4.044%, but increased it at 4 kN from 5.688% to 5.708%. All four 1° partial braking comparisons worsened. The improved mean cannot establish transfer. The full-sliding identity is by construction.
 
 Keep the existing default. Freeze these candidates for a separate check of direction under braking at intermediate angles and loads. The [KIT archive](https://doi.org/10.35097/p0rr2jc5wmf0drf8) has no third load for combined slip. Additional measurements are required for independent validation. Philipp Bühler, KIT, 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived rows stay local.
+
+## Brush V21 braking sensitivity
+
+[Run the diagnostic](GUIDE.md#probe-brush-v21-braking). Keep V20's speed and lateral laws and both pure fits frozen. On the [KIT archive](https://doi.org/10.35097/p0rr2jc5wmf0drf8) (Philipp Bühler, 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)), select braking rows called partial by both fits. One row had conflicting labels. Four more could not retain sign and support across all nine combinations of slip offsets (−0.001, 0, +0.001) and angle offsets (−0.1°, 0, +0.1°). Hold the remaining 33 rows fixed. Only model inputs move. These are hypothetical offsets on previously seen data, with no calibration or probability attached.
+
+| Load and angle | Rows | Nominal change, fit 1 / 2 (percentage points of load) | Lower error with lateral, fit 1 / 2 |
+| --- | ---: | ---: | ---: |
+| 6 kN, 1° | 9 | +0.002 / +0.281 | 4 of 9 / 3 of 9 |
+| 4 kN, 1° | 10 | +0.207 / +0.125 | 0 of 9 / 1 of 9 |
+| 6 kN, 5° | 7 | −1.348 / −1.180 | 9 of 9 / 9 of 9 |
+| 4 kN, 5° | 7 | −0.320 / −0.210 | 8 of 9 / 8 of 9 |
+
+Change is lateral minus speed in RMS vector error divided by load. Five of eight fits reverse preference within the grid. Each nominal force replays V20. Repeated fits and offsets share the same measurements.
+
+A separate virtual check uses V3 log-load interpolation at 5 kN with the lower anchor's tails. Across 40 commands per fit (1–5° and 1–8% braking slip), both laws passed reflection and dissipative sign checks. Peak predicted disagreement reached 212 and 192 N. No 5 kN observations exist in this archive. Keep both laws experimental and target independent measurements at 2–4° under braking. Derived rows stay local.

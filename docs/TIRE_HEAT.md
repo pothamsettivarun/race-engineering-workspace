@@ -223,3 +223,23 @@ The future cooling change left the initial gas and pressure bias scores unchange
 **Interpretation.** These are deliberate synthetic stress levels. They do not establish real brake heat transfer coefficients or predict iRacing coverage. This experiment changes the evaluation equations and breaks T7's within-family assumption. The result does not measure how often either failure occurs on track.
 
 Next, compare the nominal model with a finite reservoir estimated from pre-cutoff observations. Test whether independent rim or brake temperatures can separate stored heat from gas initialization and pressure bias. A future change in airflow cannot be inferred from two identical observation histories alone. Test observed boundary inputs and explicit cooling scenarios separately.
+
+## T9 brake heat observability
+
+[Run T9](GUIDE.md#compare-thermal-t9-sensors). Can three skin temperatures and pressure identify initial brake-side heat? Add T8's passive reservoir with a 360 ± 60 K prior. Fit the nine-state control or ten-state extension with a separate pressure offset. The linear network gives an affine map from initial states to readings. Whiten by the sensor deviations and solve the Gaussian update by singular value decomposition. Only readings through 300 s enter the estimate. Forecast pressure readings from 360 s onward.
+
+The [NASCAR thermal study](https://www.tandfonline.com/doi/full/10.1080/00423114.2024.2342534) distinguishes tire, wheel and brake measurements and models disc surfaces separately. Here rim and brake probes observe idealized lumped nodes directly. A real disc surface reading would need its own observation model. The assumed sensor deviations (0.15 K per skin, 0.4 kPa pressure, 0.5 K rim, 2 K brake) are illustrative.
+
+One fixed T2 fit, one initial tire condition, seed 21009 and 256 paired noise and pressure-bias draws per property combination. The varied population gives equal weight to all 16 combinations of skin and tread capacity (±15%) and reference pressure and volume ratio (±1%). Inference always assumes nominal properties. T8 used a different estimator. Compare columns within T9.
+
+| Pressure forecast RMSE (kPa) | Nine states | Ten states | Add rim | Add brake | Add both |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| No reservoir | 0.413 | 0.691 | 0.693 | — | — |
+| Hot (+100 K) | 2.153 | 0.473 | 0.422 | 0.414 | 0.410 |
+| Hot, half coupling | 1.379 | 0.639 | 0.622 | 0.943 | 0.829 |
+| Hot, varied properties | 2.506 | 2.198 | 1.586 | 1.356 | 1.454 |
+| Hot, varied properties and reduced airflow | 3.739 | 2.624 | 2.249 | 2.063 | 2.153 |
+
+For hot nominal tests, the hidden brake temperature had 7.92 K initial RMSE. Under varied properties that rose to 88.60 K. Adding rim reduced it to 9.73 K and a direct brake probe alone to 0.41 K. With half coupling at nominal properties the brake probe improved the state estimate from 43.03 to 1.25 K but worsened pressure prediction. A better sensor cannot repair an incorrect heat path.
+
+When the future 25% cooling reduction was supplied explicitly, the last row with both probes improved to 1.429 kPa. The supplied schedule is a scenario. The identical preceding histories cannot reveal that future change. These synthetic results give no vehicle-specific accuracy or pressure targets. Next separate coupling uncertainty from capacity and pressure calibration errors on held-out cooling sequences.

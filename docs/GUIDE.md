@@ -967,6 +967,22 @@ python thermal_mismatch_summary.py output/mismatch-1.json --output output/mismat
 
 For [the five-split study](TIRE_HEAT.md#t8-structural-mismatch), advance both seeds together through 19011 and 20012. Pass all five T8 paths before `--output` in the summary command. Inspect `pressure_trace_kpa` for coverage and half-width, `diagnostics` for control passes lost or gained and `forecast_time_s` for the time axis of the signed mean errors. Positive errors indicate overprediction. Reports include raw synthetic outcomes. Do not use these intervals for real pressure targets.
 
+### Probe Brush V21 braking
+
+```powershell
+python brush_braking.py output/kit.tar --output output/braking.json
+```
+
+Use the [same KIT archive as V20](TRANSIENT_TIRE_RESEARCH.md#brush-v21-braking-sensitivity). Check `region_disagreement` and `excluded` first. Each fold lists the shared source rows and nine offset comparisons. Negative `delta` favors lateral. The separate `virtual` grid contains predictions only.
+
+### Compare Thermal T9 sensors
+
+```powershell
+python brake_observer.py --repeats 256 --output output/observer.json
+```
+
+Choose unused paths. In [T9](TIRE_HEAT.md#t9-brake-heat-observability) compare `pressure_kpa` and `brake_k` RMSE under nominal and varied properties. The combined case also reports `scheduled_kpa` when the future cooling change is supplied. All observations are synthetic.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.
