@@ -377,3 +377,22 @@ Keep the existing default. Freeze these candidates for a separate check of direc
 Change is lateral minus speed in RMS vector error divided by load. Five of eight fits reverse preference within the grid. Each nominal force replays V20. Repeated fits and offsets share the same measurements.
 
 A separate virtual check uses V3 log-load interpolation at 5 kN with the lower anchor's tails. Across 40 commands per fit (1–5° and 1–8% braking slip), both laws passed reflection and dissipative sign checks. Peak predicted disagreement reached 212 and 192 N. No 5 kN observations exist in this archive. Keep both laws experimental and target independent measurements at 2–4° under braking. Derived rows stay local.
+
+## Brush V22 low-angle direction
+
+[Run V22](GUIDE.md#compare-brush-v22-direction-laws). Can the sliding direction depend on how hard the contact patch is loaded laterally? The [Lund brush-model discussion](https://lucris.lub.lu.se/ws/files/4401399/27004.pdf#page=25) gives background on partial sliding and combined forces. The following weights are experimental Stint hypotheses.
+
+Keep the V21 33-row intersection, all nine offset pairs and both pure-curve fits fixed. Replay speed and lateral exactly. For demand, form x and y from the elastic force demands divided by their respective peak forces, then use y²/(x²+y²) as the lateral share (zero at rest). Gated multiplies that share by u²(3−2u), with u = min(1, |y|/1.5). At the threshold, lateral demand alone would slide half the brush. Both keep the V20 transition, return to speed at full sliding and retain the common kinetic ellipse.
+
+| Weight | 1° mean error | 1° worst increase over speed | 5° mean error | 5° wins over speed |
+| --- | ---: | ---: | ---: | ---: |
+| Speed | 5.689% | — | 5.135% | — |
+| Lateral | 5.778% | 0.552 pp | 4.408% | 34/36 |
+| Demand | 5.721% | 0.252 pp | 4.512% | 34/36 |
+| Gated | 5.693% | 0.043 pp | 4.512% | 34/36 |
+
+Each entry averages per-fit vector RMS divided by load across the two loads, two fits and nine perturbations. The 1° gated law won only 11 of 36 comparisons. The smaller penalty is useful, but the mean still favors speed. At 5° the gate was fully open.
+
+Selecting by mean error across both angles at 4 kN chose gated. At 6 kN it improved on speed by 0.520 percentage points. Selecting at 6 kN chose lateral, improving by just 0.047 points at 4 kN. The rule transfers with target-load pure curves supplied. Selection is retrospective and the perturbed rows share measurements. Keep the default and next test sensitivity to lateral stiffness and peak variation independently at intermediate angles.
+
+Data from [Philipp Bühler, KIT, 2025](https://doi.org/10.35097/p0rr2jc5wmf0drf8), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived rows stay local.

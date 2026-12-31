@@ -243,3 +243,20 @@ One fixed T2 fit, one initial tire condition, seed 21009 and 256 paired noise an
 For hot nominal tests, the hidden brake temperature had 7.92 K initial RMSE. Under varied properties that rose to 88.60 K. Adding rim reduced it to 9.73 K and a direct brake probe alone to 0.41 K. With half coupling at nominal properties the brake probe improved the state estimate from 43.03 to 1.25 K but worsened pressure prediction. A better sensor cannot repair an incorrect heat path.
 
 When the future 25% cooling reduction was supplied explicitly, the last row with both probes improved to 1.429 kPa. The supplied schedule is a scenario. The identical preceding histories cannot reveal that future change. These synthetic results give no vehicle-specific accuracy or pressure targets. Next separate coupling uncertainty from capacity and pressure calibration errors on held-out cooling sequences.
+
+## T10 heat path uncertainty
+
+[Run T10](GUIDE.md#compare-thermal-t10-forecasts). T9 showed that observing brake temperature can worsen predictions when the coupling is wrong. T10 compares five assumptions on each identical synthetic hot-brake capture. Fix all properties, vary the brake-to-rim link alone, vary skin and tread capacities, vary pressure per kelvin, or vary all four jointly. The 81-point joint grid takes the product of three multipliers per axis. The central value is one, bounded by ±50% for coupling, ±15% separately for each capacity and ±1% for pressure gain. Gain represents the combined pressure-reference and volume effect. These are design ranges, without measured prior frequencies.
+
+Each model integrates out T9's uncertain initial temperatures and pressure offset. Given whitened residual r and prior-scaled response H, use C = I + HHᵀ. The [Gaussian marginal likelihood](https://files.is.tue.mpg.de/hjhuang/ebook/Rasmussen_Williams_2006/RW5.pdf#page=8) gives relative log weight −(rᵀC⁻¹r + log det C)/2 within each sensor layout. Use equal prior weights within a family, normalize after subtracting the maximum and average forecasts. Compute the quadratic via the regularized residual and the determinant via singular values. Only observations through 300 s enter weights. Score pressure readings from 360 s onward.
+
+With the fixed T2 fit, generate independent noise and bias for 128 captures at each combination of ±25% coupling, ±10% skin and tread capacity and ±0.7% gain. These 16 combinations fall between candidate parameters. All start with the same tire condition and a brake 100 K warmer than the rim. The table reports pressure RMSE in kPa for seed 22010.
+
+| Available probes | Fixed | Link | Capacity | Gain | Joint |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Skin and pressure | 1.516 | 1.271 | 1.035 | 1.506 | 0.842 |
+| Also rim and brake | 1.052 | 1.140 | 0.673 | 1.015 | 0.653 |
+
+Seed 22011 repeated the joint results at 0.841 and 0.654 kPa. Both seeds use the same physics. Under nominal properties and the first seed, skin and pressure alone slightly favored the fixed forecast (0.464 vs 0.477 kPa). On the half-link control with both extra probes, joint averaging reduced error from 0.822 to 0.407 kPa.
+
+**Identification remains open.** In the first off-grid run, skin and pressure alone gave coupling RMSE of 1.275 W/K for joint averaging versus 0.750 W/K for fixed nominal coupling. Brake temperature error remained 38.68 K. With both probes the corresponding joint errors were 0.719 W/K and 0.53 K. A better pressure prediction can mask a worse physical parameter estimate. Next, combine multiple starting temperatures with shared properties, then forecast a separate cooling run and check grid resolution. No real brake or tire accuracy is inferred.

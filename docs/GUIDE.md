@@ -983,6 +983,22 @@ python brake_observer.py --repeats 256 --output output/observer.json
 
 Choose unused paths. In [T9](TIRE_HEAT.md#t9-brake-heat-observability) compare `pressure_kpa` and `brake_k` RMSE under nominal and varied properties. The combined case also reports `scheduled_kpa` when the future cooling change is supplied. All observations are synthetic.
 
+### Compare Brush V22 direction laws
+
+```powershell
+python brush_direction.py output/kit.tar --output output/direction.json
+```
+
+Use the V21 KIT archive. [V22](TRANSIENT_TIRE_RESEARCH.md#brush-v22-low-angle-direction) reports offset and force errors by fit. Inspect `summary` for the worst low-angle penalty and `transfer` for the law selected at each load. Negative change favors the selected law over speed.
+
+### Compare Thermal T10 forecasts
+
+```powershell
+python thermal_coupling.py --repeats 128 --seed 22010 --output output/coupling.json
+```
+
+Repeat with seed 22011 and a fresh path. In [T10](TIRE_HEAT.md#t10-heat-path-uncertainty) compare `results` for latent and both-probe layouts, especially pressure and link RMSE under `off_grid`. Effective model count is the mean reciprocal sum of squared weights. All captures are synthetic.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

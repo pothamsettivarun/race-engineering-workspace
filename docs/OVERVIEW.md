@@ -1772,6 +1772,8 @@ Stint has an optional [offline bench experiment](GUIDE.md#run-the-tire-bench-stu
 
 [Brush V21](GUIDE.md#probe-brush-v21-braking) tests both fits on shared braking rows and compares predictions at a virtual intermediate load. [Thermal T9](GUIDE.md#compare-thermal-t9-sensors) compares simulated rim and brake probes when assumed tire properties or cooling differ from the test.
 
+[Brush V22](GUIDE.md#compare-brush-v22-direction-laws) tests whether reducing force rotation at small lateral demand transfers between braking loads. [Thermal T10](GUIDE.md#compare-thermal-t10-forecasts) compares pressure forecasts and physical parameter errors across 81 synthetic model variants.
+
 #### Predicted wheel speeds and brake modulation
 
 The experiment follows the separation between wheel torque and vehicle motion in MathWorks’ [Longitudinal Wheel](https://www.mathworks.com/help/vdynblks/ref/longitudinalwheel.html) and [Vehicle Body](https://www.mathworks.com/help/vdynblks/ref/vehiclebody1doflongitudinal.html) references. The [tire-road interaction reference](https://www.mathworks.com/help/sdl/ref/tireroadinteractionmagicformula.html) describes the signed slip convention. The [ABS example](https://www.mathworks.com/help/simulink/slref/modeling-an-anti-lock-braking-system.html) illustrates feedback from predicted slip. The friction curve, controller rates and vehicle assumptions here are illustrative choices. No Corvette coefficients came from those examples.

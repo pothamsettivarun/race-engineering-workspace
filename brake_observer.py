@@ -32,7 +32,7 @@ def signals(y, factor, bias):
 
 class Observer:
     """Exact affine response about the prior. Factorize once for each sensor layout."""
-    def __init__(self,network,run,scales,mode,cutoff=SWITCH,forecast=360.):
+    def __init__(self,network,run,scales,mode,cutoff=SWITCH,forecast=360.,*,link=LINK):
         if mode not in MODES or not 0<cutoff<=SWITCH<forecast or run.get('unpowered') is not True:
             raise ValueError('Check sensor mode and cooling window.')
         times = np.asarray(run['time_s'])
@@ -49,7 +49,7 @@ class Observer:
             raise ValueError('Invalid initial state or prior widths.')
         factor = pressure_factor(run)
         def curve(x,change):
-            y = trajectory(network,run,scales,np.r_[run['initial_skin_k'],x[:-1]],air_change=change)
+            y = trajectory(network,run,scales,np.r_[run['initial_skin_k'],x[:-1]],air_change=change,link=link)
             return signals(y,factor,x[-1])
         def linear(change):
             base = curve(self.prior,change)
@@ -61,6 +61,9 @@ class Observer:
         h = jac[use][:,self.columns,:]*widths/self.sigma[:,None]
         h = h.reshape(-1,len(widths))
         u,s,vh = np.linalg.svd(h,full_matrices=False)
+        self.design = h
+        self.widths = widths
+        self.logdet = np.log1p(s*s).sum()
         self.gain = widths[:,None]*(vh.T*(s/(1+s*s)))@u.T
         root = widths[:,None]*vh.T/np.sqrt(1+s*s)
         self.sd = np.linalg.norm(root,axis=1)
@@ -68,7 +71,7 @@ class Observer:
         for name,(b,j) in [('unchanged',(base,jac)),('scheduled',linear(True))]:
             self.forward[name] = (b[held,3],j[held,3])
 
-    def estimate(self,observations):
+    def estimate(self,observations,*,evidence=False):
         y = np.asarray(observations,float)
         if y.ndim!=3 or y.shape[1]!=len(self.center) or y.shape[2]<=max(self.columns) or not len(y):
             raise ValueError('Pass only the complete observation window.')
@@ -79,7 +82,14 @@ class Observer:
         initial = self.prior+delta
         if not np.isfinite(initial).all() or initial[:,:-1].min()<=0:
             raise ValueError('Unphysical inferred temperatures.')
-        return initial,{key:b+delta@j.T for key,(b,j) in self.forward.items()}
+        forecasts = {key:b+delta@j.T for key,(b,j) in self.forward.items()}
+        if not evidence:
+            return initial,forecasts
+        # Marginal log density up to a constant shared by equal sensor layouts.
+        # Evaluate the ridge objective directly to avoid subtracting large terms.
+        z = delta/self.widths
+        err = residual.reshape(len(y),-1)-z@self.design.T
+        return initial,forecasts,-.5*((err*err).sum(axis=1)+(z*z).sum(axis=1)+self.logdet)
 
 
 def experiment(seed=21009,repeats=32):
