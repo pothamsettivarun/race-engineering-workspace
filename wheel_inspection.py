@@ -55,8 +55,9 @@ def query(data,run,args):
     if len(ids)!=1:
         raise ValueError('Choose one lap per synchronized read.')
     include_platform = args.get('include_platform',False)
-    if type(include_platform)!=bool:
-        raise ValueError('Expected a boolean platform option.')
+    edges = args.get('include_edges',False)
+    if type(include_platform)!=bool or type(edges)!=bool:
+        raise ValueError('Expected boolean inspector options.')
     lap = laps[ids[0]]
     result = dict(run_id=run['id'],lap_id=ids[0],number=lap['number'],distance_range=bounds)
     if not run.get('recording'):
@@ -74,6 +75,13 @@ def query(data,run,args):
     pos = np.flatnonzero((dist>=bounds[0])&(dist<=bounds[1]))
     if not len(pos):
         return dict(result,status='empty')
+    if edges:
+        # One real neighbor on either side lets the histogram clip fractional
+        # intervals. Do not cross lap bounds or invent missing positions.
+        if not np.isfinite(axis['SessionTime'][pos]).all():
+            return dict(result,status='invalid_clock')
+        adjacent = np.unique(np.clip(np.concatenate((pos-1,pos,pos+1)),0,len(dist)-1))
+        pos = adjacent[(dist[adjacent]>=0)&(dist[adjacent]<=100)&np.isfinite(axis['SessionTime'][adjacent])]
     if len(pos)>MAX_SAMPLES:
         return dict(result,status='too_large')
     spans = np.split(pos,np.flatnonzero(np.diff(pos)!=1)+1)

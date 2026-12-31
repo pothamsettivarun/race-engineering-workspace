@@ -678,3 +678,49 @@ svg .zero-line{stroke:#aeb6bf;stroke-width:1.3;pointer-events:none}svg text.zero
  #platform-pins{width:100%;justify-content:space-around}
  #wheel-inspector [data-formula]{font-size:10px}
 }
+
+/* M4 · use the same percentage and speed scales at every corner. */
+#damper-tools:not([hidden]){display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:7px 12px;background:#0b151e;border-bottom:1px solid #34495d}
+#damper-tools label{display:flex;align-items:center;gap:5px}
+#damper-width{width:62px;padding:4px;font:12px Consolas,monospace}
+#damper-bin{color:#ffd166;font:600 14px Consolas,monospace}
+#damper-scale{margin-left:auto;color:#c2d1e1}
+#wheel-deck.damper-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(265px,1fr));background:#091017}
+.damper-panel{display:flex;flex-direction:column;border:1px solid #283845;min-width:0;padding:12px 16px;gap:6px}
+.damper-title,.damper-axis,.damper-readings>div>div{display:flex;align-items:baseline;justify-content:space-between;gap:7px}
+.damper-title{justify-content:flex-start;color:#aec0d0}
+.damper-title b{font-size:16px;color:#f3f7fa}
+.damper-title output{margin-left:auto;color:#ffd166;font:13px Consolas,monospace}
+.damper-bars{position:relative;display:flex;flex:1;background:linear-gradient(#243340 1px,transparent 1px) 0 0/100% 25%,#03080d;border-bottom:1px solid #415569}
+#wheel-inspector .damper-bars button{flex:1;min-width:0;display:flex;align-items:flex-end;justify-content:center;padding:0 1px;gap:1px;border-radius:0;border:0;background:transparent}
+#wheel-inspector .damper-bars button:is(:first-child,:last-child){background:#191d20}
+#wheel-inspector .damper-bars button:hover{background:#152535}
+#wheel-inspector .damper-bars button[aria-pressed=true]{background:#342d1c;box-shadow:inset 0 0 0 1px #ecbb58}
+.damper-bars i{flex:1;max-width:72%;background:#29a5ff}
+.damper-bars i[data-side="1"]{background:#dde6ec}
+.damper-bars:after,.damper-strip:after{content:"";position:absolute;top:0;bottom:0;left:50%;border-left:1px dashed #95a3af;pointer-events:none}
+.damper-axis{position:relative;color:#a9bac9;font:11px Consolas,monospace;height:15px}
+.damper-axis b,.damper-axis span:nth-child(even){position:absolute;left:50%;transform:translateX(-50%)}
+.damper-axis span:nth-child(2){left:27.27%}
+.damper-axis span:nth-child(4){left:72.73%}
+.damper-readings{display:grid;gap:6px;font:12px Consolas,monospace}
+.damper-readings [data-side="0"]{color:#59baff}
+.damper-readings [data-side="1"]{color:#eef3f7}
+.damper-readings span{color:#a9bdcc;margin-left:auto;font-size:11px}
+#wheel-inspector .damper-strip{position:relative;display:block;width:100%;height:17px;min-height:0;padding:3px 0;margin-top:2px;border:0;border-radius:0;background:#192733;color:inherit}
+.damper-strip svg{display:block;width:100%;height:100%}
+.damper-strip:after{left:var(--wheel-x);border-left:1px solid #ffcb60}
+.damper-ruler{display:flex;justify-content:space-between;font:11px Consolas,monospace;color:#a9bdcc}
+@media(max-width:1100px){
+ .damper-panel{padding:9px;gap:4px}
+ .damper-readings>div>div{flex-wrap:wrap;gap:3px 7px}
+ .damper-readings span{font-size:10px}
+}
+@media(max-width:760px){
+ #wheel-deck.damper-grid{grid-template-columns:1fr;grid-template-rows:repeat(4,280px)}
+ #damper-tools:not([hidden]){gap:5px 12px;padding:5px 8px;font-size:11px}
+ #damper-bin{font-size:12px}
+ .damper-title,.damper-readings{font-size:11px}
+ #wheel-inspector .damper-strip{height:21px;padding:5px 0}
+ #wheel-inspector .damper-bars button{padding:0 1px}
+}

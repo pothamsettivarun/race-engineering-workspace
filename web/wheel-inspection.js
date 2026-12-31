@@ -10,6 +10,7 @@
     ['Brake','Brake','%','inputs'],['Throttle','Throttle','%','inputs'],
     ['SteeringWheelAngle','Steering','°','inputs']
   ];
+  let dampers=false, bin=Damper.wings+1, width=10;
   let platform=false, formula='PlatformMean';
   const reasons={unavailable:'No inputs',missing:'Missing',invalid:'No valid data',array:'Array',text:'Text',units:'Check units',
     summary:'Summary only. Attach the original recording in Telemetry.',unverified:'Original recording unavailable.',
@@ -22,7 +23,11 @@
   let zones=[], path=[], rows=[], domain=[], center=0;
   const fmt=(n,d=1)=>Number.isFinite(n)?n.toFixed(d):'—';
   const span=()=>Number($('wheel-span').value);
-  const at=(s,i)=>timed?series[s].elapsed[i]-anchor[s]:series[s].distance[i];
+  // The extra sample outside each distance edge is only for interval clipping.
+  const at=(s,i)=>{
+    const d=series[s].distance[i];
+    return d<bounds[0]||d>bounds[1]?NaN:timed?series[s].elapsed[i]-anchor[s]:d;
+  };
   const xPos=x=>(x-domain[0])/(domain[1]-domain[0]);
   const inView=x=>x>=domain[0]&&x<=domain[1];
   function nearest(s,x){
@@ -41,6 +46,8 @@
   function open(selected,reference,range,pin=false){
     slots=[selected,reference].map(slot=>({...slot}));
     initial=[...range]; bounds=[...initial]; timed=false;
+    dampers=false; bin=Damper.wings+1;
+    $('damper-view').setAttribute('aria-pressed','false');
     platform=false; formula='PlatformMean';
     $('wheel-view').setAttribute('aria-pressed','true');
     $('platform-view').setAttribute('aria-pressed','false');
@@ -76,7 +83,7 @@
   }
 
   async function read(slot,id){
-    const body={run_id:slot.run.id,lap_ids:[slot.lap],distance_range:[...bounds],include_platform:true};
+    const body={run_id:slot.run.id,lap_ids:[slot.lap],distance_range:[...bounds],include_platform:true,include_edges:true};
     const sha=slot.run.recording?.sha256;
     const key=JSON.stringify([sha,body]);
     if(sha&&cache.has(key)) return cache.get(key);
@@ -96,6 +103,7 @@
     const id=++token;
     rows=[]; series=[]; deck.replaceChildren(); $('wheel-evidence').replaceChildren();
     $('wheel-work').hidden=true;
+    $('damper-tools').hidden=true;
     $('platform-inspect').hidden=true;
     status.textContent='Reading original samples…';
     timed=false; owner=0;
@@ -248,6 +256,14 @@
     $('wheel-time').setAttribute('aria-pressed',timed);
     $('wheel-time').disabled=false;
     $('wheel-span').disabled=!timed;
+    $('damper-tools').hidden=!dampers;
+    $('damper-help').hidden=!dampers;
+    $('wheel-help').hidden=dampers;
+    $('wheel-pins').hidden=platform||dampers;
+    $('platform-pins').hidden=!platform;
+    $('platform-inspect').hidden=!platform;
+    deck.classList.toggle('damper-grid',dampers);
+    if(dampers){renderDampers();cursor();return;}
     const axis=Array.from({length:7},(_,i)=>`<span>${fmt(domain[0]+i*(domain[1]-domain[0])/6,2)}${timed?'s':'%'}</span>`).join('');
     deck.innerHTML=`<div class="wheel-axis"><b>${timed?'From event':'Lap distance'}</b><div>${axis}</div>
       <div class="wheel-stats"><b>Nearest</b><span>Min</span><span>Max</span></div></div>`;
@@ -257,9 +273,6 @@
     const scales={};
     rows=[];
     const visible=new Set(pins.filter(p=>p.checked).map(p=>p.value));
-    $('wheel-pins').hidden=platform;
-    $('platform-pins').hidden=!platform;
-    $('platform-inspect').hidden=!platform;
     const selectedLanes=platform?platformLanes():lanes;
     for(const [key,label,unit,group] of selectedLanes){
       if(!platform&&!visible.has(group)) continue;
@@ -335,6 +348,109 @@
     cursor();
   }
 
+  function changeWidth(value){
+    if(!Number.isInteger(value)||value<1||value>1000){
+      $('damper-width').value=width;return;
+    }
+    width=value; $('damper-width').value=value;
+    $('damper-preset').value=[5,10,25].includes(value)?String(value):'';
+    render();
+  }
+  $('damper-width').onchange=e=>changeWidth(e.target.valueAsNumber);
+  $('damper-preset').onchange=e=>{
+    if(e.target.value) changeWidth(Number(e.target.value));
+    else $('damper-width').select();
+  };
+
+  function renderDampers(){
+    rows=[];deck.replaceChildren();
+    let maxShare=0;
+    const groups=wheels.map(w=>series.map((r,s)=>{
+      const time=timed?[anchor[s]-span(),anchor[s]+span()]:null;
+      const h=Damper.distribution(r,w+'shockVel',width,bounds,time);
+      for(const b of h.bins){
+        b.share=h.included?100*b.seconds/h.included:null;
+        maxShare=Math.max(maxShare,b.share||0);
+      }
+      return h;
+    }));
+    const ceiling=Math.max(5,Math.ceil(maxShare/5)*5);
+    $('damper-scale').textContent='Time share · 0–'+ceiling+'%';
+    const panels=groups.map((group,n)=>{
+      const panel=document.createElement('section'), wheel=wheels[n];
+      panel.className='damper-panel';panel.dataset.wheel=wheel;
+      panel.innerHTML=`<div class="damper-title"><b>${wheel}</b><span>Signed shaft speed · mm/s</span><output></output></div>
+        <div class="damper-bars" role="group" aria-label="${wheel} speed bins"></div>
+        <div class="damper-axis"><span>&lt; −${width*10}</span><span>−${width*5}</span><b>0</b><span>+${width*5}</span><span>≥ ${width*10}</span></div>
+        <div class="damper-readings"></div>`;
+      const chart=panel.querySelector('.damper-bars');
+      const bars=group[0].bins.map((_,i)=>{
+        const button=document.createElement('button');
+        button.type='button';button.dataset.bin=i;
+        const labels=group.map((h,s)=>{
+          const {share,seconds}=h.bins[i], bar=document.createElement('i');
+          bar.style.height=(100*(share||0)/ceiling)+'%';
+          bar.dataset.side=s;button.append(bar);
+          return 'L'+series[s].number+' '+(share==null?'unavailable':fmt(share,2)+'% · '+fmt(seconds,3)+' s');
+        });
+        button.title=wheel+' '+Damper.label(i,width)+' mm/s · '+labels.join(' · ');
+        button.setAttribute('aria-label',button.title);
+        button.onclick=()=>{bin=i;selectBin();};
+        chart.append(button);
+        return button;
+      });
+      const lines=group.map((h,s)=>{
+        const r=series[s], line=document.createElement('div');
+        line.dataset.side=s;
+        const coverage=h.coverage==null?'—':fmt(100*h.coverage,1)+'%';
+        const c=r.channels[wheel+'shockVel'];
+        const note=c.values?(h.included?'':'No valid intervals'):reasons[c.status];
+        line.innerHTML=`<div><b>L${r.number}</b><strong></strong><span>${fmt(h.included,3)} s used · ${fmt(h.excluded,3)} s out · ${coverage}</span></div>
+          <button type="button" class="damper-strip" aria-label="Next matching ${wheel} interval on lap ${r.number}"><svg preserveAspectRatio="none" viewBox="0 0 1000 10"></svg></button>`;
+        line.title=fmt(h.gaps,4)+' s discontinuities · '+fmt(h.invalid,4)+' s invalid · '+h.clock+' nonpositive clock steps';
+        if(h.clock) line.querySelector('span').textContent+=' · '+h.clock+' clock breaks';
+        panel.querySelector('.damper-readings').append(line);
+        const strip=line.querySelector('button');
+        const axis=i=>timed?r.elapsed[i]-anchor[s]:r.distance[i];
+        const position=({i},fraction)=>xPos(axis(i-1)+(axis(i)-axis(i-1))*fraction)*1000;
+        return ()=>{
+          const b=h.bins[bin],hits=b.intervals;
+          line.querySelector('strong').textContent=note||fmt(b.share,2)+'% · '+fmt(b.seconds,3)+' s';
+          strip.disabled=!hits.length;
+          strip.title=hits.length+' matching intervals · '+line.title;
+          const segments=hits.map(hit=>{
+            const x=position(hit,hit.lo),end=position(hit,hit.hi);
+            return 'M'+x.toFixed(3)+' 5H'+Math.max(x+.5,end).toFixed(3);
+          });
+          strip.firstChild.innerHTML='<path d="'+segments.join('')+'" stroke="currentColor" stroke-width="10"/>';
+          strip.onclick=()=>{
+            const target=({i})=>inView(at(s,i))?i:i-1;
+            const match=hits.find(hit=>target(hit)>picks[s])||hits[0];
+            if(match) seek(s,target(match));
+          };
+        };
+      });
+      const ruler=document.createElement('div');
+      ruler.className='damper-ruler';
+      const tick=x=>timed?x+' s':fmt(x,2)+'%';
+      ruler.innerHTML=`<span>${tick(domain[0])}</span><span>Matches · ${timed?'event time':'lap distance'}</span><span>${tick(domain[1])}</span>`;
+      panel.append(ruler);deck.append(panel);
+      return ()=>{
+        bars.forEach((b,i)=>{b.tabIndex=i===bin?0:-1;b.setAttribute('aria-pressed',i===bin);});
+        const delta=group[0].bins[bin].share,ref=group[1]?.bins[bin].share;
+        const difference=Math.round((delta-ref)*100)/100;
+        panel.querySelector('output').textContent=delta==null||ref==null?'':(difference>0?'+':'')+fmt(difference,2)+' pp';
+        panel.querySelector('output').title='Selected minus reference in percentage points';
+        lines.forEach(update=>update());
+      };
+    });
+    function selectBin(){
+      $('damper-bin').textContent=Damper.label(bin,width)+' mm/s';
+      panels.forEach(update=>update());
+    }
+    selectBin();
+  }
+
   function platformLanes(){
     const channels=series[0].channels;
     const items=Object.entries(channels).filter(([,c])=>c.formula).map(([k,c])=>
@@ -343,13 +459,16 @@
     if($('platform-driver').checked) items.push(...lanes.filter(l=>l[3]==='inputs'));
     return items;
   }
-  function setView(active){
+  function setView(active,histogram=false){
+    dampers=histogram;
+    $('damper-view').setAttribute('aria-pressed',dampers);
     platform=active;
-    $('wheel-view').setAttribute('aria-pressed',!active);
+    $('wheel-view').setAttribute('aria-pressed',!active&&!dampers);
     $('platform-view').setAttribute('aria-pressed',active);
     deck.scrollTop=0;
     render();
   }
+  $('damper-view').onclick=()=>setView(false,true);
   $('wheel-view').onclick=()=>setView(false);
   $('platform-view').onclick=()=>setView(true);
   $('platform-angles').onchange=$('platform-driver').onchange=render;
@@ -386,7 +505,12 @@
   $('wheel-close').onclick=()=>dialog.close();
   dialog.onkeydown=e=>{
     if(e.target.matches('select,input')||!['ArrowLeft','ArrowRight'].includes(e.key)) return;
-    e.preventDefault();step(e.key==='ArrowLeft'?-1:1);
+    const d=e.key==='ArrowLeft'?-1:1;
+    e.preventDefault();
+    if(dampers&&e.target.matches('[data-bin]')){
+      const next=e.target.parentNode.querySelector('[data-bin="'+(bin+d)+'"]');
+      if(next){ next.click(); next.focus(); }
+    } else step(d);
   };
   dialog.onclose=()=>{token++;series=[];rows=[];cache.clear();deck.replaceChildren();};
   new ResizeObserver(()=>{if(dialog.open) rows.forEach(draw);}).observe(deck);

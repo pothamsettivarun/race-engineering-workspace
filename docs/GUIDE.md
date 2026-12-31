@@ -1131,6 +1131,16 @@ The nearest reading is measured, with no interpolation. Gaps break the drawing a
 
 The calculation uses unrounded simultaneous readings, including negative values. Display rounding can make a hand calculation differ slightly. A single low reading can move several traces together. Check the individual inputs before attributing the change to chassis motion or contact. A ride-height difference alone does not measure body angle or wheel load.
 
+## Compare damper histograms
+
+1. Open **Four wheels** from Telemetry or Lap comparison. Choose a lap and an optional reference. Set a full lap, a corner or the original zoom. For a shorter comparison, select a sample and choose **Event time**. The time window stays inside the chosen distance range.
+2. Choose **Dampers**. The four charts share one percentage scale. Blue shows the selected lap and white shows the reference. Each bar represents a percentage of that wheel's usable seconds. The outermost bars show everything below and above the regular range, including the upper edge in overflow.
+3. Choose **Fine**, **Standard** or **Wide** for 5, 10 or 25 mm/s steps. Enter a whole width from 1 to 1,000 mm/s to set your own range. Ten bins sit on each side of zero. For example, [0, 10) includes zero and excludes 10. The recording supplies the sign. No bump direction or low-speed threshold is assumed.
+4. Select a bar or use left and right arrows while it has focus. All four charts highlight the same range. Read time share and seconds on each lap. The gold difference is selected minus reference in percentage points. Check seconds used, seconds excluded and coverage alongside each result. Hover over the row for invalid and discontinuous time.
+5. The strips below the bars mark matches along the current distance or time axis. Select a strip to step to the next contributing interval on that lap. Switch to **Wheels** to examine the original endpoints. The cursor uses a recorded tick inside the window. An interval's mean can differ from both endpoints.
+
+Coverage uses positive elapsed time in the selection. Gaps, session changes, reversals and invalid velocity pairs count toward excluded seconds. A duplicate or reversed clock has no positive duration and is counted separately. There is no extrapolation past the available lap samples. Missing channels remain unavailable. See [calculation and checks](VEHICLE_DYNAMICS_08.md#m4-implementation) for edge handling.
+
 ## Original telemetry and numbered corners (v0.3)
 Imports retain a content-addressed, checksum-verified original IBT in `data/recordings`.
 Existing runs have an **Attach original recording** action; attachment checks session,

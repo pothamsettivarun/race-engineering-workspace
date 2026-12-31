@@ -1094,7 +1094,7 @@ The [channel catalog](GUIDE.md#inspect-a-recorded-channel) extends this fixed st
 
 Switch to [Platform](GUIDE.md#review-platform-motion) without losing the active sample. Seven calculated traces show front, rear and overall mean ride height, rear minus front, right minus left at both axles and the difference between diagonal pairs. Choosing a trace exposes its equation and original inputs on both laps. Only required inputs determine validity. Recorded pitch and roll have separate degree traces. Driver inputs can be added for context.
 
-The [v0.8 plan](VEHICLE_DYNAMICS_08.md) next adds time-weighted damper distributions.
+Switch to [Dampers](GUIDE.md#compare-damper-histograms) for four signed velocity histograms over the same distance or event-time window. Each lap uses its own elapsed seconds and shares the same bins and percentage scale. Choose a bar to see when each wheel was in range, then jump to those intervals. Check excluded time and both tails before comparing laps. The [v0.8 plan](VEHICLE_DYNAMICS_08.md) next adds disturbance and driver review.
 
 ### 9.3 Synchronized chart inspection
 

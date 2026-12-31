@@ -22,6 +22,7 @@ def commands(node, *, browser=False, endurance=False):
     yield [*python, '-m', 'unittest', 'discover', '-s', 'tests', '-v']
     yield [*python, 'examples/indy-8-hour/summarize.py']
     yield [node, '--test', 'tests/spotter.test.js']
+    yield [node, '--test', 'tests/damper.test.js']
     for script in sorted((ROOT / 'web').glob('*.js')):
         yield [node, '--check', script.relative_to(ROOT).as_posix()]
     if browser:

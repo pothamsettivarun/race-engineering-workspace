@@ -126,3 +126,13 @@ class WheelTests(unittest.TestCase):
         self.assertEqual(self.ask(distance_range=[99.99,100])['status'],'empty')
         self.run_data.pop('recording')
         self.assertEqual(self.ask()['status'],'summary')
+
+    def test_histogram_context_stops_at_lap_edges(self):
+        r = self.ask(include_edges=True)
+        self.assertLess(r['distance'][0],39)
+        self.assertGreater(r['distance'][-1],41)
+        self.assertEqual(r['sample'][1:-1],self.ask()['sample'])
+        full = self.ask(include_edges=True,distance_range=[0,100])
+        self.assertEqual(full['sample'],list(range(600)))
+        with self.assertRaises(ValueError):
+            self.ask(include_edges=1)

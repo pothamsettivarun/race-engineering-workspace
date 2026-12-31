@@ -847,6 +847,7 @@ class Handler(BaseHTTPRequestHandler):
                 filename = {'/': 'index.html', '/spotter': 'index.html', '/spotter.js': 'spotter.js',
                             '/spotter-state.js': 'spotter-state.js',
                             '/wheel-inspection.js': 'wheel-inspection.js',
+                            '/damper.js': 'damper.js',
                             '/channel-catalog.js': 'channel-catalog.js', '/recording.js': 'recording.js', '/review.js': 'review.js', '/experiment-library.js': 'experiment-library.js', '/garage.js': 'garage.js', '/app.js': 'app.js', '/live.js': 'live.js',
                             '/live-controls.js': 'live-controls.js', '/lap-comparison.js': 'lap-comparison.js', '/style.css': 'style.css'}.get(url.path)
                 if not filename:

@@ -4,7 +4,7 @@
 
 **Proposed scope.** Help an engineer answer one question from a completed recording. When the car reacted at a particular corner, what moved first, how did the driver respond and did it happen again? The first useful delivery is a synchronized view of all four damper velocities, ride heights and driver inputs. Every value must lead back to the original samples.
 
-**M1–M3 are implemented.** [Inspect one original channel](GUIDE.md#inspect-a-recorded-channel), [compare four wheels](GUIDE.md#inspect-four-wheels) or [review platform motion](GUIDE.md#review-platform-motion). The workspace stays on `0.7.0-dev` during acceptance. M4–M6 remain planned. The offline tire models have separate validation requirements. No grip percentage, perfect lap prediction, damper force estimate or automatic setup adjustment is part of v0.8.
+**M1–M4 are implemented.** [Inspect one original channel](GUIDE.md#inspect-a-recorded-channel), [compare four wheels](GUIDE.md#inspect-four-wheels), [review platform motion](GUIDE.md#review-platform-motion) or [compare damper histograms](GUIDE.md#compare-damper-histograms). The workspace stays on `0.7.0-dev` during acceptance. M5 and M6 remain planned. The offline tire models have separate validation requirements. No grip percentage, perfect lap prediction, damper force estimate or automatic setup adjustment is part of v0.8.
 
 ## Evidence behind the priorities
 
@@ -88,9 +88,17 @@ The [reader](../wheel_inspection.py) accepts an optional `include_platform` bool
 
 [Hand calculations](../tests/test_platform.py) cover symmetric, fore-aft, lateral and diagonal motion, negative readings, missing wheels, unit mismatches and nonfinite samples. The [local validator](../tests/validate_wheel_inspection.py) now checks 13 recorded and seven derived signals. Across 16 retained IBTs and 64 windows, the 832 native and 448 derived arrays matched independent calculations after JSON transfer, including all 896 derived extreme indices. The [browser check](../tests/browser_wheels.py) verifies switching axes and views, sample retention and a missing wheel on another recording.
 
-## M4 next
+## M4 implementation
 
-Weight damper velocity bins by elapsed time, count underflow and overflow, separate invalid intervals and check identical motion at different sample rates. Keep the sign convention explicit until bump and rebound direction are verified.
+The [inspector](../web/wheel-inspection.js) requests one adjacent sample at each distance edge with `include_edges`. Those extra readings stay outside the trace cursor and extrema. Windows still require an in-range sample. The [histogram](../web/damper.js) intersects each interval with both requested axes, assuming linear progress within the interval for clipping only. Assign the resulting seconds to the signed arithmetic mean of the two original velocity readings. Keep regular bins lower-inclusive and upper-exclusive, plus both tails. Divide by each wheel's usable seconds. No force, shock direction or setup recommendation is inferred.
+
+Use the M2 break criteria. Count excluded positive seconds once, with discontinuities taking precedence over invalid speeds. Nonpositive clock steps have a separate count. Coverage is usable divided by usable plus excluded seconds. This describes recorded support inside the window. The system cannot account for time before the first sample or after the last.
+
+[Node checks](../tests/damper.test.js) cover exact boundaries, different rates, bad clocks, discontinuities and fractional windows. Run `python tests/validate_dampers.py data` for the optional local comparison against independent NumPy binning. It reads the first two eligible laps per recording over the full lap and 15–25% distance, with and without an additional ±1.003 s event window. All 512 histograms across 16 files and 128 windows matched, including 11,264 bin durations and their included and excluded totals to within 10⁻⁸ s. No wheel was unsupported in this sample. [Edge checks](../tests/browser_wheels.py) exercise custom widths, keyboard bin selection, matching intervals, absent reference channels and both layouts.
+
+## M5 next
+
+Group candidate disturbances and compare approach, peak and recovery to driver inputs. Include single-tick glitches, repeated hits and clean comparison passes before labeling impacts.
 
 ## Release gates
 
