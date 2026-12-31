@@ -904,6 +904,17 @@ Use new output paths. [V16](TRANSIENT_TIRE_RESEARCH.md#brush-v16-low-slip-sensit
 
 For [T4](TIRE_HEAT.md#t4-pressure-and-thermal-capacity), replace the demo's `inputs` with controlled measurements and use `--input captures.json`. Follow T3 conventions. Each evaluation capture needs a `pressure` object with independent `reference_abs_kpa`, `reference_gas_k`, fixed `volume_over_reference`, positive `noise_sd_kpa` and `bias_sd_kpa`, and `absolute_kpa` aligned to the skin sample times. Use null for missing readings. Only set `sealed` and `constant_volume` true when verified. Earlier windows without readings report `no_pressure`. Require pressure by the last cutoff and in the forecast interval. Check the delay and capacity probes before interpreting uncertainty.
 
+### Check Brush V17 and T5 uncertainty
+
+```powershell
+python brush_combined.py output/kit.tar --output output/combined-transfer.json
+python tire_uncertainty.py --demo --output output/thermal-uncertainty.json
+```
+
+Use new output paths. [V17](TRANSIENT_TIRE_RESEARCH.md#brush-v17-combined-slip-transfer) needs the original KIT archive. Compare both fit repeats and load groups under `summary`. The full and nonzero low-slip bands share rows.
+
+For [T5](TIRE_HEAT.md#t5-physical-parameter-uncertainty), copy the demo's `inputs` object, supply controlled T4 captures and run with `--input captures.json`. Set `capacity_scope` to `shared` to recalibrate with each capacity assumption or `evaluation_only` for variation after calibration. Give each scenario a distinct name, positive weight and all seven positive multipliers. Weights must sum to one. Include joint changes explicitly to represent dependencies. Check the calibration status, then compare `conditional_sd`, `scenario_sd` and `total_sd`. No probability of model correctness is inferred.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.

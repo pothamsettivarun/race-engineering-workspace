@@ -275,3 +275,22 @@ The fit regresses inverted brush demand on slip magnitude divided by one plus si
 Predict the opposite repeat at all positive recorded magnitudes through 3%, using only the training offset, peak and origin. Average RMSE divided by nominal load equally across 12 checks (three loads, two directions, two training choices). The wider window improved seven checks. Force zero improved ten but by less on average. Each corner-exit replay changes only the 4 kN traction stiffness in each original bank. It does not apply the offset to the transient trace. No case establishes a preferred correction on unseen tires. Next, test transfer to independent combined-slip sweeps before choosing a fit.
 
 Static inputs by Philipp Bühler, [KIT dry-asphalt tests](https://doi.org/10.35097/p0rr2jc5wmf0drf8), 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived files remain local.
+
+## Brush V17 combined-slip transfer
+
+Apply the six V16 longitudinal stiffness estimates to the existing combined-slip brush. Keep both peaks, lateral stiffness, tails, measured slip and angle fixed for each fit. Origin and force adjustments affect the inferred slope only. No combined force is used in fitting or selecting rows. These KIT sweeps were examined in earlier bench studies, so this is a retrospective transfer check.
+
+The separate H-axis measurements cover 4 and 6 kN, braking and traction, and nominal angles of 1° and 5°. Keep only the intended slip direction and intersect both pure repeats' input support. Across eight sweeps, 171 rows qualify, including 36 in the nonzero band through 3% slip. Within each sweep compute the square root of mean squared vector error divided by nominal vertical load. Average the two fits per target, then weight each sweep equally. The two fits share measurements.
+
+| Slope source | Full range | Low slip | Full sweeps improved under both fits |
+| --- | ---: | ---: | ---: |
+| Original | 8.474% | 3.974% | — |
+| Narrow window | 8.660% | 4.524% | 2 / 8 |
+| Wide window | 8.428% | 3.843% | 4 / 8 |
+| Force zero | 8.636% | 4.316% | 2 / 8 |
+| Earlier origin | 8.405% | 4.075% | 6 / 8 |
+| Later origin | 8.647% | 4.222% | 0 / 8 |
+
+The wider window reduced low-slip error from 3.621% to 3.244% at 4 kN and increased it from 4.327% to 4.441% at 6 kN. The earlier origin improved full-range error at 4 kN and degraded it at 6 kN. At 5° all full-range means were close to 10%. Keep the current model. Next separate force magnitude and direction errors by load, slip and saturation before changing the combined-force law. No 1,250 N combined or transient response claim follows.
+
+Static measurements by Philipp Bühler, [KIT dry-asphalt tests](https://doi.org/10.35097/p0rr2jc5wmf0drf8), 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived outputs stay local.

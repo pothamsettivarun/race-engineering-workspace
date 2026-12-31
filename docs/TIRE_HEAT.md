@@ -92,3 +92,18 @@ The demo uses 270 kPa absolute at 300 K, equal volumes, 0.4 kPa pressure noise, 
 | 34.10 s | 329.97 K | 15.00 K | 0.485 kPa |
 
 Similar pressure forecasts can conceal loss of initial-state information. In the nominal case, skin alone left 15.00 K gas uncertainty. Reducing the assumed skin capacity by 15% moved the pressure-assisted estimate to 324.72 K with a reported SD of just 0.27 K. A 1% volume increase shifted the inferred sensor offset from 0.36 to 3.19 kPa. These examples expose sensitivity to model errors outside the covariance calculation. Next, separate fill, bias and volume errors with independent reference measurements and propagate capacity uncertainty. No live tire pressure source or iRacing gas state is certified here.
+
+## T5 physical parameter uncertainty
+
+T5 takes a finite set of joint scenarios for skin, tread, carcass and rim heat capacities, cavity volume ratio, reference absolute pressure and reference gas temperature. All seven multipliers travel together within each scenario. Supply externally justified weights. The synthetic demo uses 30% nominal and 5% for each of 14 individual low or high perturbations (±15% capacity, ±1% volume, ±0.2% reference pressure or temperature). This is an illustrative sensitivity distribution. It omits simultaneous changes unless explicitly supplied.
+
+Under shared uncertainty, rerun T2 calibration with each set of capacities and apply it to the independent capture. Under evaluation-only uncertainty, retain nominal training capacities. The T4 pressure update uses just the observation prefix. A failed calibration stops aggregation. No scenario is removed or weighted using forecast errors.
+
+For each initial temperature, sensor bias and forecast sensor reading, return the weighted mean and three marginal standard deviations. Combine the weighted average conditional variance with the weighted variance of conditional means, then take the square root. This is fixed-weight propagation. It does not estimate posterior model probabilities or guarantee coverage. The [JCGM guidance on distribution propagation](https://www.bipm.org/en/doi/10.59161/jcgm101-2008) provides background. T5 enumerates the supplied scenarios exactly.
+
+| Synthetic gas start, 300 s prefix | Mean | Within scenarios | Between scenarios | Total SD |
+| --- | ---: | ---: | ---: | ---: |
+| Shared capacities | 323.252 K | 0.271 K | 0.186 K | 0.329 K |
+| Evaluation only | 323.289 K | 0.270 K | 0.610 K | 0.667 K |
+
+With shared capacities, the pressure bias SD rises from 0.141 kPa within scenarios to 0.955 kPa overall. Calibration can absorb some capacity changes. Reference errors can look like sensor offsets. Neither effect is resolved by increasing the sample count alone. The scenarios still assume known initial skin, fixed boundaries, constant gas mass and volume, and unpowered cooling. Independent fill measurements and physical cooling experiments remain necessary.
