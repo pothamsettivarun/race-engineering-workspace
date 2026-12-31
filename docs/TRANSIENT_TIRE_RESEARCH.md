@@ -237,3 +237,22 @@ With seed 14001 and 96 trials per batch, one calibration fit and five evaluation
 The matched reversal passed 90 and 89 times respectively. All new matched traces passed both limits. A threshold derived on a harder reversal can be insensitive on another maneuver. There is no nominal coverage guarantee across changed inputs or tire curves.
 
 At each sample subtract the reference from the prediction. Compute the RMS of the trial mean residual and the RMS scatter about that mean. Their squares sum to the squared total RMSE. The corner-exit alternate Fx residual had 201.60 N systematic RMS and 1.96 N scatter. This identifies sensitivity to the curve choice in this simulation. It cannot distinguish physical specimen variability, static test artifacts or model form error in a real tire. Next isolate longitudinal anchor selection, load interpolation and sign transitions, then repeat with independent force measurements.
+
+## Brush V15 longitudinal discrepancy
+
+V15 replays the V14 reference pair with the same commands, instruments and synthetic carcass. The difference is repeat 2 minus repeat 1, before comparison with noisy predictions. It reproduces all four original reference RMS differences. For example, the corner-exit reference gap of 202.16 N and V14's alternate prediction RMSE of 201.61 N use different baselines.
+
+Replace longitudinal stiffness, longitudinal peak and tail, and lateral properties in all eight combinations. Average the signed force increment from each family over all six replacement orders. These three effects add at each sample. Their RMS magnitudes can cancel or reinforce and must not be summed. The independent branch probes change just one signed stiffness, either introducing it into repeat 1 or restoring repeat 1's value in repeat 2. Every change runs the coupled dynamics again.
+
+| Command | Fx gap (N RMS) | Restore 4 kN traction stiffness | Restore 4 kN braking stiffness | Omit 4 kN from both banks |
+| --- | ---: | ---: | ---: | ---: |
+| Reversal | 97.16 | 15.66 | 99.49 | 43.14 |
+| Trail braking | 39.30 | 39.30 | 3.29 | 40.49 |
+| Slalom | 136.36 | 3.14 | 136.36 | 65.15 |
+| Corner exit | 202.16 | 1.90 | 202.16 | 90.83 |
+| Reversal with braking only | 31.36 | 31.36 | 9.22 | 22.51 |
+| Reversal with traction only | 193.06 | 14.55 | 193.06 | 82.84 |
+
+The two 4 kN traction slopes were 187,251 and 144,694 N per unit slip. The gap persists without a sign reversal and at constant 4 kN load (223.54 N for corner exit). Doubling integration refinement changed the paired differences by less than 0.0001 N RMS on either axis. Removing that load changes both references, moving corner-exit Fx by 47.88 and 158.92 N RMS. A smaller gap alone cannot justify removing an anchor.
+
+These are sensitivity experiments. No replacement is promoted to the force model. Next, test sensitivity to the sparse low-slip samples, force zero, fit window and slip origin on both pure repeats. Reserve independent data for accuracy checks. Static measurements by Philipp Bühler, [KIT dry-asphalt tests](https://doi.org/10.35097/p0rr2jc5wmf0drf8), 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Derived files remain local.

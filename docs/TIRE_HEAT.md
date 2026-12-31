@@ -54,3 +54,23 @@ Fit the three skin bands by damped steps in log scale with equal weight per trai
 One free cooling trace and one contact trace, each with 65 samples and independent 0.15 K surface noise, recovered internal, air and road multipliers of 1.2006, 0.8509 and 1.3916. The generator used 1.20, 0.85 and 1.40. The held-out trace changed the starting temperatures and boundary conductances. Skin RMSE was 0.135, 0.164 and 0.163 K versus 1.667, 1.702 and 1.668 K before fitting. The nine time constants ranged from 2.56 to 841.52 seconds for this fixture only.
 
 The generator shares the network equations with the fit. This tests parameter recovery. It does not identify iRacing properties. Live laps are powered, and their hidden initial temperatures and heat capacities are unknown. Next, estimate sensitivity to hidden initial states and validate against separate controlled cool-down measurements before fitting on-track heating.
+
+## T3 hidden initial temperatures
+
+The [SAE thermal observer study](https://tech.jsae.or.jp/paperinfo/en/content/sae2025-01.647/) describes correcting predictions using TPMS information and comparing surface predictions with infrared measurements. T3 asks a narrower question. How much can three skin bands alone tell us about the six hidden starting temperatures during unpowered cooling?
+
+Use T2 calibration captures with known starts to freeze three scales. For a separate capture, specify initial skin temperatures and independent Gaussian priors on the three tread nodes, carcass, gas and rim. At fixed boundaries the skin response is affine in those six unknowns. A unit change in each start gives an exact sensitivity column. Scale columns by the prior standard deviations and divide rows by the independent sensor noise. For each singular value s the standardized posterior variance along that direction is 1 / (1 + s²). Propagate the full covariance to the forecast and add sensor variance. These are conditional uncertainties. They omit uncertainty in fitted scales, starting skin, capacities, boundaries and model structure.
+
+### Synthetic cooling forecast
+
+The T2 demo holdout starts with hidden temperatures of 344, 346, 341, 329, 323 and 316 K. T3 receives only 330 ± 15 K priors and three known skin starts. All windows forecast the same 13 samples from 360 s onward. No forecast samples update the state. The generator and observer share the same network.
+
+| Observation cutoff | Skin forecast RMSE by band (K) | Carcass start SD (K) | Gas start SD (K) | Rim start SD (K) |
+| --- | --- | ---: | ---: | ---: |
+| Prior | 1.022 / 1.052 / 1.126 | 15 | 15 | 15 |
+| 5 s | 1.702 / 1.727 / 1.798 | 10.16 | 15.00 | 15.00 |
+| 30 s | 0.914 / 0.943 / 1.016 | 1.03 | 15.00 | 13.20 |
+| 120 s | 0.122 / 0.150 / 0.178 | 0.43 | 15.00 | 1.62 |
+| 300 s | 0.120 / 0.157 / 0.204 | 0.27 | 15.00 | 0.48 |
+
+The five-second estimate degraded this forecast. More samples reduce conditional variance but cannot guarantee smaller errors on a particular run. The initial gas SD remains 14.998 K after 300 s. A good surface forecast does not establish gas recovery. Future work should compare independent cavity observations and perturb capacities and initial skin before interpreting these uncertainties on real tires.

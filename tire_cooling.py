@@ -79,7 +79,7 @@ def fit(network, runs):
     return dict(status='unresolved',reason='Bounded or stalled cooling fit.')
 
 
-def study(data):
+def check_captures(data):
     train, test = data['training'],data['evaluation']
     runs=train+test
     if not train or not test or any(r.get('unpowered') is not True for r in runs):
@@ -91,6 +91,11 @@ def study(data):
     traces=[(np.asarray(r['time_s'],dtype=float).tobytes(),_observed(r).tobytes()) for r in runs]
     if len(set(traces))!=len(traces):
         raise ValueError('Duplicate cooling trace.')
+    return train,test
+
+
+def study(data):
+    train,test=check_captures(data)
     network=data['network']
     result=fit(network,train)
     if result['status']!='fitted':

@@ -859,6 +859,17 @@ Use new output paths. [Brush V14](TRANSIENT_TIRE_RESEARCH.md#brush-v14-maneuver-
 
 [T2](TIRE_HEAT.md#t2-cooling-identification) reports the fitted scales and nine time constants per evaluation capture. For measured tests copy just the demo output's `inputs` object into a new JSON file and replace all fixtures with independently measured values. Use `--input captures.json` instead of `--demo`. Follow `nodes` and `edges` order. Supply elapsed seconds, absolute temperatures in K, capacities in J/K, conductances in W/K and three skin temperatures per time. Only mark `unpowered` true when the experiment satisfies the cooling assumptions. Supply disjoint training and evaluation group IDs.
 
+### Diagnose Brush V15 and estimate T3 starting temperatures
+
+```powershell
+python brush_discrepancy.py output/kit.tar --output output/discrepancy.json
+python tire_observer.py --demo --output output/observer.json
+```
+
+Supply the separately obtained KIT archive and unused output names. [V15](TRANSIENT_TIRE_RESEARCH.md#brush-v15-longitudinal-discrepancy) lists force differences by parameter family, direction and load. Read the paired differences separately from V14 prediction errors.
+
+For [T3](TIRE_HEAT.md#t3-hidden-initial-temperatures), copy the demo's `inputs` object and use `--input captures.json` in place of `--demo`. Keep full starts for T2 training only. Evaluation requires `initial_skin_k` (three known skin temperatures), `hidden_mean_k` and `hidden_sd_k` (three tread bands, carcass, gas and rim). Use kelvin. Set `sensor_sd_k`, increasing `cutoffs_s` and a later common `forecast_s` before inspecting the forecast. Compare prior and forecast errors alongside the posterior standard deviations. Use unpowered captures with fixed boundaries only.
+
 ### Run the tire bench study
 
 This optional offline experiment is separate from iRacing replay. Read the [research notes and data limitations](TIRE_RESEARCH.md) first. Download the original version 1 BagIt tar archive from the [KIT dataset page](https://radar.kit.edu/radar/en/dataset/p0rr2jc5wmf0drf8) under its [CC BY-NC-SA 4.0 terms](https://creativecommons.org/licenses/by-nc-sa/4.0/). Keep it local. The command below assumes you named the archive `kit.tar` in the existing output directory.
