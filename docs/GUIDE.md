@@ -540,6 +540,17 @@ Open **Compare Stints → Experiment library**. The library is local to this Sti
 
 Plans and scored snapshots live in `data/setup-experiments/`. The saved results describe the files at scoring time. A later change to the evidence does not silently update those snapshots. Refresh and score again to check the new evidence. A damaged record is skipped and counted in the library. Preserve the local file for investigation.
 
+#### Run pre-session checks
+
+Open a saved plan under **Compare Stints → Experiment library → Pre-session checks** before collecting new test data. Read the run order and setting values. The target adds one usable lap per run above the required pair count so a removal check may be possible. Include extra margin for traffic, out-laps, unmatched conditions and exclusions.
+
+1. Select an original from the frozen history and choose **Check recording**. Only previously recorded files listed in the plan are available. New validation runs remain outside the rehearsal. The A and B labels compare all candidate setup values. Other means neither target matches.
+2. Check the historical session ID, setup and channel warnings. Stint verifies the retained IBT, reanalyzes it independently of manual exclusions and applies the existing condition and single-lap evidence checks. Usable laps have sufficient fuel, temperature, wetness, wheel distance, settings, continuity and traffic data. Tire records additionally require documented use on all wheels. Several reasons can apply to the same lap. No pace comparison is calculated.
+3. Confirm each checklist item manually at the simulator. Detected folders only show that a search location exists. They cannot establish active logging, current setup or future recording quality. Inspect a newly closed IBT after each run.
+4. **Export run sheet** saves private JSON with the plan ID, four ordered slots, tolerances, current confirmations and the optional rehearsal. These notes are separate from scoring and do not modify the plan. Changing the rehearsal selection clears its report. Reloading the plan clears the checklist.
+
+A successful historical check cannot guarantee valid pairs across files. After collecting two fresh sessions, score the recordings and check the exclusions.
+
 #### Check against same-setup drift
 
 Start with two same-setup A/A sessions, then run a separate two-session crossover. Save both plans with the same A configuration, car, layout, simulator build, analysis settings and pair minimum. Aim for at least one more eligible pair per session than the frozen minimum. Document tires for every run.

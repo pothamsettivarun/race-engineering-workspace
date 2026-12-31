@@ -37,6 +37,35 @@ def check(browser,url,root):
     lib=page.locator('#experiment-library')
     lib.get_by_text('No scored sessions yet.',exact=True).wait_for()
     assert lib.locator('.score-test').is_disabled()
+    prep=lib.locator('.preflight')
+    prep.locator('summary').click()
+    prep.locator('.prep-source').wait_for()
+    assert prep.locator('.prep-source').input_value()==a
+    assert 'Chassis / Front / ArbSetting' in prep.inner_text()
+    prep.locator('.prep-list input').first.check()
+    prep.locator('.prep-check').click()
+    prep.get_by_text('Insufficient tire records.',exact=False).wait_for()
+    with page.expect_download() as event:
+        prep.locator('.prep-export').click()
+    sheet=json.loads(event.value.path().read_text(encoding='utf8'))
+    assert sheet['rehearsal']['usable']==3 and sheet['rehearsal']['documented']==0
+    assert [r['confirmed'] for r in sheet['confirmations']]==[True,False,False,False]
+    assert [r['setup'] for r in sheet['sheet']['schedule']]==list('ABBA')
+    for w,h in [(1440,900),(390,844)]:
+        page.set_viewport_size({'width':w,'height':h})
+        page.set_viewport_size({'width':w,'height':max(h,int(prep.bounding_box()['height'])+310)})
+        prep.evaluate("el=>el.scrollIntoView({block:'center'})")
+        assert prep.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        if w>400:
+            assert abs(prep.locator('.prep-source').bounding_box()['y']-prep.locator('.prep-check').bounding_box()['y'])<2
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        prep.screenshot(path=f'test-results/library-prep-{w}.png')
+    page.set_viewport_size({'width':1440,'height':900})
+    prep.locator('.prep-source').select_option(b)
+    assert not prep.locator('.prep-report').text_content()
+    document([b])
+    prep.locator('.prep-check').click()
+    prep.get_by_text('Historical checks passed.').wait_for()
     ids=fixtures(root,2,6)
     page.reload()
     page.click('[data-tab=compare]')

@@ -97,6 +97,66 @@ const ExperimentLibrary=(()=>{
       finally{button.disabled=choice.disabled=false;}
     };
   }
+  function preflight(box,key){
+    const body=box.querySelector('.prep-body');
+    let loaded=false;
+    box.ontoggle=async()=>{
+      if(!box.open||loaded)return;
+      loaded=true;
+      body.textContent='Checking plan history…';
+      try{
+        const info=await post('/api/experiments/preflight',{id:key});
+        const {sheet:s,options}=info;
+        const manual=['Confirm IBT logging and a separate file for each run.',
+          'Use two fresh session IDs and the scheduled setup order.',
+          'Hold driver, weather, fuel target and warm-up procedure constant.',
+          'Record tire IDs, prior use and every service at all four wheels.'];
+        const setup=r=>r.setup+(s.setting?' · '+r.value:'');
+        const rows=[0,2].map(i=>[s.schedule[i].session,setup(s.schedule[i]),setup(s.schedule[i+1])]);
+        const action=options.length?
+          '<div class="result-actions"><label>Rehearse with a plan recording<select class="prep-source">'+
+          options.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.setup||'Other')+' · '+esc(r.filename)+'</option>').join('')+
+          '</select></label><button type="button" class="prep-check">Check recording</button></div>':
+          '<p class="reverse">No plan recordings in this library. Restore a historical IBT to rehearse.</p>';
+        body.innerHTML='<div class="score-panels"><section><h4>Run order</h4>'+
+          '<p class="quiet">'+esc(s.setting||'Same-setup repeat')+'</p>'+table(['Session','First','Second'],rows)+
+          '<p>Aim for <b>'+s.target_per_run+' usable laps per run</b> to allow a pair removal. Minimum '+s.minimum_pairs+' matched pairs per session.</p>'+
+          '<p class="quiet">Match starting fuel within '+s.matching.fuel_l+' L and track temperature within '+s.matching.track_c+' °C at the same wetness level.</p>'+
+          '</section><section class="prep-list"><h4>Confirm at the simulator</h4>'+
+          manual.map(t=>'<label><input type="checkbox"><span>'+t+'</span></label>').join('')+'</section></div>'+
+          (info.telemetry_folders?'<p>Telemetry folders found · '+info.telemetry_folders+'. Live logging is unverified.</p>':
+            '<p class="reverse">No telemetry folder detected. Check the logging path or import files manually.</p>')+
+          (info.unavailable?'<p class="reverse">Unavailable plan recordings · '+info.unavailable+'</p>':'')+
+          action+'<div class="prep-report" role="status"></div>'+
+          '<p class="quiet">Checks apply to a historical recording only. Confirmations reset when the plan reloads.</p>'+
+          '<button type="button" class="prep-export">Export run sheet</button>';
+        const save=body.querySelector('.prep-export'),report=body.querySelector('.prep-report');
+        const select=body.querySelector('.prep-source'),check=body.querySelector('.prep-check');
+        let snapshot=info;
+        save.onclick=()=>{
+          const {options,...sheet}=snapshot;
+          const confirmations=[...body.querySelectorAll('.prep-list input')].map((el,i)=>({item:manual[i],confirmed:el.checked}));
+          download(JSON.stringify({...sheet,confirmations,exported_at:new Date().toISOString()},null,2),'stint-preflight-'+key.slice(0,10));
+        };
+        if(!select)return;
+        select.onchange=()=>{report.replaceChildren();snapshot=info;};
+        check.onclick=async()=>{
+          check.disabled=select.disabled=save.disabled=true;
+          snapshot=info;
+          report.textContent='Checking original samples…';
+          try{
+            snapshot=await post('/api/experiments/preflight',{id:key,run:select.value});
+            const r=snapshot.rehearsal;
+            report.innerHTML='<p>Setup '+esc(r.setup||'outside plan')+' · Session ID '+(r.session_known?'present':'missing')+'</p>'+
+              table(['Eligible laps','Usable laps','With tire records'],[[r.eligible,r.usable,r.documented]])+
+              (r.issues.length?r.issues.map(x=>'<p class="reverse">'+esc(x)+'</p>').join(''):'<p>Historical checks passed.</p>')+
+              Object.entries(r.excluded).map(([k,n])=>'<p>'+esc(k)+' × '+n+'</p>').join('');
+          }catch(e){report.textContent=e.message;}
+          finally{check.disabled=select.disabled=save.disabled=false;}
+        };
+      }catch(e){loaded=false;body.textContent=e.message;}
+    };
+  }
   function display(data,preferred){
     const {frozen:f,results}=data,p=f.plan,k=p.setting;
     const options=data.candidates;
@@ -105,6 +165,7 @@ const ExperimentLibrary=(()=>{
     target.innerHTML=`<h4>${planLabel}</h4>
       <p>${p.orders.join(' / ')} · ${p.minimum}+ pairs per session · ${esc(p.scope[2]||'Default layout')} · Build ${esc(p.scope[3])}</p>
       <button type="button" class="export-plan">Download plan</button>
+      <details class="preflight"><summary>Pre-session checks</summary><div class="prep-body"></div></details>
       <details class="choose-test" ${results.length?'':'open'}><summary>Score four new recordings</summary>
       <p class="quiet">Select two runs from each of two new sessions. Stint checks order by recording time and rebuilds lap eligibility from the originals. Worksheet exclusions do not apply.</p>
       ${options.length?'<div class="test-files">'+options.map(r=>'<label><input type="checkbox" value="'+esc(r.id)+'"><span>'+esc(r.filename)+
@@ -115,6 +176,7 @@ const ExperimentLibrary=(()=>{
       ${results.length?`<div class="result-actions"><label>Saved results<select class="test-history">
       ${results.map((r,i)=>'<option value="'+i+'">'+esc(date(r.saved_at))+' · '+r.evidence.result.events.map(e=>e.provisional.pairs.length).join(' / ')+' pairs</option>').join('')}
       </select></label><button type="button" class="export-result">Export result</button></div><div class="test-analysis"></div>`:'<p class="quiet">No scored sessions yet.</p>'}`;
+    preflight(q('.preflight'),active);
     q('.export-plan').onclick=()=>download(data.download,'stint-plan-'+active.slice(0,10));
     const checks=[...target.querySelectorAll('.test-files input')],chosen=()=>checks.filter(x=>x.checked).map(x=>x.value);
     const score=q('.score-test'),status=q('.score-status');

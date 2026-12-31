@@ -6,6 +6,7 @@ import atexit
 import gzip
 import garage
 import experiment_library
+import setup_preflight
 from functools import lru_cache
 import hashlib
 import json
@@ -215,13 +216,14 @@ def _setup_record(path, signature):
     return {**setup_record(run), 'id': run['id'], 'filename': run['filename']}
 
 
-def setup_timeline(current_id):
-    def read(rid):
-        path = run_path(rid)
-        stat = path.stat()
-        return _setup_record(path, (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
+def setup_summary(rid):
+    path = run_path(rid)
+    stat = path.stat()
+    return _setup_record(path, (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
 
-    current = read(current_id)
+
+def setup_timeline(current_id):
+    current = setup_summary(current_id)
     fields = ('car_id', 'track_id', 'configuration', 'build')
     if not current['recording_sha256'] or not current['recorded_at']:
         raise ValueError('Attach a dated original recording to inspect its history.')
@@ -234,7 +236,7 @@ def setup_timeline(current_id):
         if entry['id'] == current_id:
             continue
         try:
-            row = read(entry['id'])
+            row = setup_summary(entry['id'])
         except (OSError, ValueError):
             skipped += 1
             continue
@@ -902,6 +904,11 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == '/api/experiments/save':
                 with LOCK:
                     self.reply(experiment_library.save(DATA,body.get('frozen'),body.get('name'),atomic_json))
+            elif url.path == '/api/experiments/preflight':
+                rid = body.get('run')
+                briefs = catalog(DATA)['runs'] if rid is None else []
+                self.reply(setup_preflight.prepare(DATA,body.get('id'),telemetry_dirs(),briefs,
+                                                   setup_summary,load_run,rid))
             elif url.path == '/api/experiments/validate':
                 self.reply(experiment_library.validate_results(DATA,body))
             elif url.path == '/api/experiments/score':

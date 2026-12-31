@@ -6,6 +6,7 @@ import unittest
 
 import server
 import experiment_library as library
+import setup_preflight
 from controlled_setup import checked_plan
 from test_workspace import make_log
 
@@ -77,6 +78,47 @@ class LibraryTests(unittest.TestCase):
         bad.mkdir()
         (bad/'plan.json').write_text('invalid')
         self.assertEqual(library.catalog(self.data)['issues'],1)
+
+    def test_preflight_uses_only_history_and_does_not_score(self):
+        self.save()
+        new=fixtures(self.root,2,3)[0]
+        def check(rid=None):
+            return setup_preflight.prepare(self.data,self.key,[],server.catalog(self.data)['runs'],
+                                           server.setup_summary,server.load_run,rid)
+        info=check()
+        self.assertEqual(info['telemetry_folders'],0)
+        self.assertEqual([r['id'] for r in info['options']],[self.a,self.b])
+        self.assertEqual([r['setup'] for r in info['sheet']['schedule']],list('ABBA'))
+        self.assertEqual(info['sheet']['target_per_run'],3)
+        with self.assertRaisesRegex(ValueError,'history'):
+            check(new)
+        result=check(self.a)['rehearsal']
+        self.assertEqual((result['usable'],result['documented']),(3,0))
+        self.assertTrue(result['issues'])
+        document([self.a])
+        self.assertEqual(check(self.a)['rehearsal']['issues'],[])
+        self.assertFalse(library.detail(self.data,self.key)['results'])
+        raw=self.data/'recordings'/(result['sha256']+'.ibt')
+        raw.write_bytes(b'changed fixture')
+        with self.assertRaisesRegex(ValueError,'changed'):
+            check(self.a)
+
+    def test_preflight_explains_acquisition_gaps(self):
+        path=self.root/'missing.ibt'
+        make_log(path,epoch=1700000000-3600)
+        rid=server.import_run(path)['id']
+        repeat=server.check_repeatability(server.load_run(self.b),server.load_run(self.a),dict(minimum=3))
+        report=setup_preflight.rehearsal(self.data,repeat['plan'],server.load_run(rid))
+        self.assertFalse(report['session_known'])
+        self.assertIn('LFodometer',report['missing_channels'])
+        self.assertIn('dcABS',report['missing_channels'])
+        self.assertEqual(report['usable'],0)
+        self.assertTrue(report['excluded'])
+        sheet=setup_preflight.sheet(repeat['plan'])
+        self.assertEqual([r['setup'] for r in sheet['schedule']],['A']*4)
+        other=setup_preflight.rehearsal(self.data,repeat['plan'],server.load_run(self.b))
+        self.assertIsNone(other['setup'])
+        self.assertTrue(any('minimum' in x for x in other['issues']))
 
     def test_validate_two_pinned_snapshots(self):
         from setup_validation import compare
