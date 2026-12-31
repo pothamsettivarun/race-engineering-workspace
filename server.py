@@ -34,6 +34,7 @@ from analysis_history import analysis_status, prepare_revision, record_exclusion
 from experiment import bind_verdict, comparison_revision, notes_revision, verdict_state
 from codex_bridge import CodexBridge
 from recordings import retain, validate_attachment, open_recording, file_version, inspect_candidate, local_candidates
+import channel_catalog
 from session_store import archive_path, catalog, index_entry, read_run as _read_run, removed_sessions, restore_session, valid_id
 from corner_map import map_for, mapped_corners, save_profile, load_profile
 from evidence import Investigation, TOOLS, encode
@@ -841,7 +842,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 filename = {'/': 'index.html', '/spotter': 'index.html', '/spotter.js': 'spotter.js',
                             '/spotter-state.js': 'spotter-state.js',
-                            '/recording.js': 'recording.js', '/review.js': 'review.js', '/experiment-library.js': 'experiment-library.js', '/garage.js': 'garage.js', '/app.js': 'app.js', '/live.js': 'live.js',
+                            '/channel-catalog.js': 'channel-catalog.js', '/recording.js': 'recording.js', '/review.js': 'review.js', '/experiment-library.js': 'experiment-library.js', '/garage.js': 'garage.js', '/app.js': 'app.js', '/live.js': 'live.js',
                             '/live-controls.js': 'live-controls.js', '/lap-comparison.js': 'lap-comparison.js', '/style.css': 'style.css'}.get(url.path)
                 if not filename:
                     self.reply({'error': 'Not found.'}, 404)
@@ -948,6 +949,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(remove_run(body.get('id')))
             elif url.path == '/api/restore-run':
                 self.reply(restore_run(body))
+            elif url.path == '/api/channel-catalog':
+                self.reply(channel_catalog.query(DATA, worksheet_run(body.get('run_id')), body))
             elif url.path == '/api/plot-stats':
                 self.reply(calculate_plot_stats(DATA, worksheet_run(body.get('run_id')), body,
                                                reference_run=worksheet_run(body['reference_run_id']) if body.get('reference_run_id') else None))

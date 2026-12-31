@@ -70,6 +70,33 @@ def main():
                 assert page.evaluate('state.run.notes.feedback')=='Check platform'
                 assert original.read_bytes()==saved
                 page.set_viewport_size(desktop)
+                page.click('#catalog-open')
+                page.wait_for_selector('#catalog-search:enabled')
+                assert page.locator('#catalog-list button').count() >= 20
+                page.select_option('#catalog-group', 'Motion')
+                assert page.locator('#catalog-list button[data-name="Speed"]').count()==1
+                page.fill('#catalog-search','no-such-signal')
+                assert 'No matching channel' in page.inner_text('#catalog-list')
+                page.select_option('#catalog-group','')
+                page.fill('#catalog-search','front left ride height')
+                assert page.locator('#catalog-list button[data-name="LFrideHeight"]').count()==1
+                page.fill('#catalog-search','driver brake')
+                assert page.locator('#catalog-list button').count()==1
+                page.click('#catalog-list button')
+                page.wait_for_selector('#catalog-values svg')
+                assert '#37' in page.inner_text('#catalog-values') and '#3637' in page.inner_text('#catalog-values')
+                page.fill('#catalog-search','')
+                page.click('#catalog-list button[data-name="Speed"]')
+                page.wait_for_selector('#catalog-values svg')
+                assert 'km/h' in page.inner_text('#catalog-detail')
+                for size in (desktop,mobile):
+                    page.set_viewport_size(size)
+                    page.wait_for_function("""() => ['channel-catalog','catalog-detail','catalog-list'].every(id=>{
+                        const el=document.getElementById(id); return el.scrollWidth<=el.clientWidth+1;
+                    })""")
+                    page.screenshot(path=shots/f"catalog21-{size['width']}.png")
+                page.keyboard.press('Escape')
+                page.set_viewport_size(desktop)
                 page.click('[data-browser-tab=channels]')
                 page.select_option('#channel-select', 'rideHeight')
                 peak = '#charts [data-channel="LFrideHeight"] button.stat-min[data-sample="37"]'
@@ -81,6 +108,14 @@ def main():
                 assert '#37' in page.locator('#charts .readout').nth(3).inner_text()
                 assert page.evaluate('state.zoom[1]<3')
                 page.screenshot(path=shots/'recorded-peak-1440.png')
+                page.click('#catalog-browser-open')
+                page.wait_for_selector('#catalog-search:enabled')
+                page.fill('#catalog-search','brake')
+                page.click('#catalog-list button[data-name="Brake"]')
+                page.wait_for_selector('#catalog-values svg')
+                assert '#37' in page.inner_text('#catalog-values')
+                assert 'Native samples' in page.inner_text('#catalog-values')
+                page.click('#catalog-close')
                 page.set_viewport_size(mobile)
                 page.wait_for_function("() => $('charts').dataset.renderSize===chartSize($('charts'))")
                 page.wait_for_selector(peak)

@@ -1088,7 +1088,9 @@ The ride-height selection displays four individual traces for the selected lap.
 - LR
 - RR
 
-The [v0.8 plan](VEHICLE_DYNAMICS_08.md) proposes four-wheel shock velocity and deflection, configurable views and disturbance review. The current channel list is shown above.
+The [channel catalog](GUIDE.md#inspect-a-recorded-channel) extends this fixed stack with a searchable list of the verified recording's headers. Open it from Telemetry or Channels. Inspect a numeric scalar for the selected and reference laps in the current distance range. The preview reports the recording rate, native type and element count, raw and display units, valid samples, invalid readings, timing gaps and original sample indices at the extremes. It distinguishes arrays, text, missing recordings and empty ranges. Unknown units stay raw. No reimport is required for retained originals.
+
+The [v0.8 plan](VEHICLE_DYNAMICS_08.md) next adds synchronized four-wheel inspection. The current catalog previews one signal at a time.
 
 ### 9.3 Synchronized chart inspection
 

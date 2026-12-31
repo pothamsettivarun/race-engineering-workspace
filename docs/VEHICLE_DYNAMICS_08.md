@@ -4,7 +4,7 @@
 
 **Proposed scope.** Help an engineer answer one question from a completed recording. When the car reacted at a particular corner, what moved first, how did the driver respond and did it happen again? The first useful delivery is a synchronized view of all four damper velocities, ride heights and driver inputs. Every value must lead back to the original samples.
 
-This is a plan. The workspace stays on `0.7.0-dev` during acceptance. Planning can proceed in parallel with v0.7 driving sessions. The offline tire models have separate validation requirements. No grip percentage, perfect lap prediction, damper force estimate or automatic setup adjustment is part of v0.8.
+**M1 is implemented.** [Inspect one original channel](GUIDE.md#inspect-a-recorded-channel) from Telemetry. The workspace stays on `0.7.0-dev` during acceptance. M2–M6 remain planned. The offline tire models have separate validation requirements. No grip percentage, perfect lap prediction, damper force estimate or automatic setup adjustment is part of v0.8.
 
 ## Evidence behind the priorities
 
@@ -68,7 +68,13 @@ Start with named presets and configurable bin widths. Leave the low/high-speed s
 
 Label events as candidate disturbances. Define thresholds, rearm hysteresis, merge gaps and recovery windows in physical units. Record the triggering channels and samples. Require a second corroborating signal for stronger labels. Flag suspect isolated values separately. Sort by location and wheel before ranking by amplitude. Preserve event-free passes and the number of eligible passes at that location. A driver input after a disturbance is a timing observation only.
 
-## First implementation ticket
+## M1 implementation
+
+[Channel catalog](../channel_catalog.py) describes every verified header. The [browser](../web/channel-catalog.js) filters these locally. Selecting a numeric scalar reads the lap timing and distance axes and only the matching spans of that signal. Summary-only, unverified, missing, array, text, absent bounds, empty and invalid outcomes stay distinct. The API carries the source fingerprint and returns each lap's original extrema before display reduction. The catalog is scoped to two laps from one recording. It does not write to the run or cache signal values across openings.
+
+Run `python tests/validate_channel_catalog.py data` for the optional local check. It reanalyzes the originals in memory, takes up to two eligible laps per file (first lap if none qualify) and checks 15–25% distance against direct reads of all twelve corner suspension signals. The development set covered 16 files with 286–293 headers, 384 channel windows and 768 extrema. All checked values and original indices matched. This covers a fixed sample window and does not certify other recordings or M2 interactions.
+
+## M2 implementation ticket
 
 On a retained recording, an engineer selects a lap and reference, searches for shock velocity and pins all four corners. The system reads only those original ranges, shows the four signed traces in mm/s and jumps from a visible extreme to the correct sample. A reference without one wheel retains an empty labeled lane. Switching to an older summary gives a clear path to attach the original. Existing plots and exports must still work with no reimport.
 

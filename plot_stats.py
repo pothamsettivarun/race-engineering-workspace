@@ -25,12 +25,14 @@ def aggregate(values, *, categorical=False):
             'valid_sample_count': int(len(valid)), 'invalid_sample_count': int(len(values) - len(valid))}
 
 
-def _trace(log, sample_start, axis, times, positions, values, bounds, pixels):
+def _trace(log, sample_start, axis, times, positions, values, bounds, pixels, *, timing_breaks=None):
     """Original points or a min/max envelope. Preserve order, invalid readings and gaps."""
     x = axis[positions]*100
     t = times[positions]
     breaks = np.r_[False, (np.diff(t) > gap_limit(log.tick_rate)) | (np.diff(t) < 0)
                    | (np.diff(x) < 0) | (np.diff(positions) != 1)]
+    if timing_breaks is not None:
+        breaks[1:] |= timing_breaks
     # A break marker is paired with the last sample before it.
     neighbors = breaks | np.r_[breaks[1:], False]
     ids = extrema_indices(x, [values], 2*pixels+2, bounds=bounds, breaks=neighbors)

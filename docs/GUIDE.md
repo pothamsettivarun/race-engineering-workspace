@@ -1057,6 +1057,16 @@ Dependencies: Python 3.11+, NumPy, PyYAML. ChatGPT subscription integration addi
 For a full software check, install Node.js and run `python tests/verify_release.py`. The [release roadmap](ROADMAP.md#repeat-the-software-checks) explains the browser and endurance options. See the [development backlog](../FUTURE.md) for later work.
 
 
+## Inspect a recorded channel
+
+1. In **Telemetry**, choose the selected and reference laps from the same recording. Zoom the worksheet to a corner or leave it at full lap.
+2. Open **Channel catalog** above the traces or **Channels → Catalog**. Search by raw name, group or suspension terms such as `left front shock velocity`. The list comes from the verified IBT headers. **Count** means elements per tick. The recording rate describes the file clock.
+3. Select one channel. Compare the recorded and display units, conversion factor and type. Shock velocity uses mm/s and deflection and ride height use mm when the corresponding floating-point headers specify m/s or m. Unknown conventions retain their original values. A dash in the list means no unit was declared.
+4. Inspect valid and invalid readings by lap. The blue solid trace is selected and white dashed is reference. The numbers after # identify original file samples at the extremes. The mean uses finite samples with equal weight. Boolean and bitfield channels omit it. A time gap marks adjacent original ticks with nonpositive duration or a separation greater than 1.5 nominal intervals. The preview breaks at those gaps, invalid readings and distance reversals. A min/max envelope reduces the drawing only.
+5. Close with **Close** or Escape. Change the lap or zoom on the worksheet and reopen to inspect a different window. The catalog leaves the main chart stack unchanged.
+
+A missing header affects both laps in a file. A present channel can still have no samples or no finite readings in one window. Arrays and text show their metadata only. For summary-only runs use **Attach original recording** in the Circuit pane. Restore an unavailable or unverified retained file before inspecting it. The catalog never substitutes cached chart values.
+
 ## Original telemetry and numbered corners (v0.3)
 Imports retain a content-addressed, checksum-verified original IBT in `data/recordings`.
 Existing runs have an **Attach original recording** action; attachment checks session,
